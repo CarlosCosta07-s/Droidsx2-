@@ -8,10 +8,10 @@ O roteiro prioriza alcançar um primeiro boot reproduzível antes de investir em
 - [x] Configurar Kotlin, Compose, CMake e NDK.
 - [x] Criar a fronteira inicial Kotlin/JNI/C++.
 - [x] Adicionar Gradle Wrapper 9.4.1 e alinhar AGP/Kotlin/NDK com a revisão de referência.
-- [ ] Validar sincronização Gradle e build em Android SDK/NDK.
-- [ ] Instalar e abrir o primeiro APK em dispositivo ARM64.
+- [x] Validar o build do shell de diagnóstico em CI e gerar o APK correspondente.
+- [ ] Instalar e abrir um APK em dispositivo ARM64.
 
-**Estado:** wrapper e versões alinhados; build ainda não verificado neste ambiente.
+**Estado:** o APK de diagnóstico foi gerado no CI; o teste em aparelho continua pendente.
 
 ## M1 — Escolher e integrar o núcleo ARM64 derivado do PCSX2
 
@@ -21,7 +21,10 @@ O roteiro prioriza alcançar um primeiro boot reproduzível antes de investir em
 - [x] Inspecionar o ponto de entrada CMake Android, o target JNI `emucore`, os serviços de superfície e os backends Oboe/SDL3/Vulkan.
 - [ ] Comparar em profundidade as alterações de EE, IOP, VU e GS com o PCSX2 correspondente.
 - [ ] Auditar licenças, dependências e avisos de terceiros antes de importar ou distribuir código.
-- [ ] Reproduzir o build Android com o NDK exigido pelo projeto candidato. O código de sessão e a superfície estão escritos, mas ainda não foram compilados.
+- [x] Configurar o CMake Android do ARMSX2 com NDK real e iniciar a compilação Ninja do target `emucore`.
+- [x] Preparar as dependências Shaderc nas revisões fixadas.
+- [x] Identificar a falta do target Rust `aarch64-linux-android` e adicionar sua instalação ao workflow de CI.
+- [ ] Concluir a compilação e linkagem de `emucore`; a primeira tentativa parou no `librashader` antes de gerar a biblioteca.
 - [x] Mapear callbacks exigidos por `initialize()` e criar a interface Java JNI mínima.
 - [x] Implementar o primeiro controlador de sessão com worker dedicado para `runVMThread()` e executor separado para pause/resume/shutdown.
 - [x] Despachar mudanças de estado Compose para a thread principal e descartar callbacks atrasados de sessões anteriores.
@@ -32,8 +35,8 @@ O roteiro prioriza alcançar um primeiro boot reproduzível antes de investir em
 - [x] Criar fluxo inicial de seleção/importação privada de BIOS e seleção de imagem por URI.
 - [ ] Revisar e validar o ciclo de vida da sessão em dispositivo ARM64.
 - [x] Adicionar modo Gradle experimental que aponta diretamente ao CMake do submódulo, sem inclusão incorreta via `add_subdirectory`.
-- [ ] Validar a configuração e compilação desse modo com NDK real.
-- [ ] Fazer o target nativo compilar para `arm64-v8a`.
+- [x] Validar a configuração CMake desse modo com NDK real.
+- [ ] Fazer o target nativo compilar e linkar para `arm64-v8a`.
 - [ ] Verificar a correção dos recompiladores EE, IOP, VU0 e VU1 contra o interpretador.
 
 **Critério de saída:** biblioteca nativa ligada ao núcleo real, validada em Android ARM64, sem símbolos de stub no caminho de inicialização.
