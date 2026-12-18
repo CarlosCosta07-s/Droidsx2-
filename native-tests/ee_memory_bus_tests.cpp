@@ -164,7 +164,7 @@ void testTranslationAndMemoryFaults() {
     check(unmappedKernelSegment.fault == EeMemoryFault::TlbMiss,
           "unmapped KSEG2/KSEG3 address reports a TLB miss");
 
-    installMapping(cop0, 3U, 0x01000000U, 0x10000U, 0x10001U, 0x6U);
+    installMapping(cop0, 3U, 0x01000000U, 0x20000U, 0x20001U, 0x6U);
     auto busError = bus.read32(0x01000000U, value);
     check(busError.fault == EeMemoryFault::BusError,
           "valid TLB translation to an unmapped physical region reports bus error");
