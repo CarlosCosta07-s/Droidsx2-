@@ -180,7 +180,8 @@ void EeArm64ExecutableBuffer::reset() noexcept {
 
 const void* EeArm64ExecutableBuffer::entryPoint() const noexcept {
     if (mapping_ == nullptr || codeBytes_ < sizeof(std::uint32_t)) return nullptr;
-    return static_cast<const std::uint8_t*>(mapping_) + sizeof(std::uint32_t);
+    // Indirect calls must land on the BTI C instruction at the start of the page.
+    return mapping_;
 }
 
 void EeArm64ExecutableCache::saturatingIncrement(

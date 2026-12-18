@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <iostream>
+#include <utility>
 
 namespace {
 using namespace droidsx2::core::ps2;
@@ -63,7 +64,7 @@ void testUnsupportedHostFallsBackWithoutPublishing() {
           "Android ARM64 publishes an immutable executable mapping");
     check(result.buffer->entryPoint() != nullptr &&
               (reinterpret_cast<std::uintptr_t>(result.buffer->entryPoint()) & 3U) == 0U,
-          "published entry skips the aligned BTI landing pad");
+          "published indirect-call entry starts at the aligned BTI landing pad");
 #else
     check(result.status == EeArm64ExecutableStatus::UnsupportedPlatform &&
               result.buffer == nullptr,
