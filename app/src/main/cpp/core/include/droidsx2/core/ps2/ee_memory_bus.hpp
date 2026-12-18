@@ -18,6 +18,13 @@ enum class EeMemoryFault : std::uint8_t {
     BusError
 };
 
+struct EeCodePageStamp final {
+    std::uint32_t virtualPageBase = 0U;
+    std::uint32_t physicalPageBase = 0U;
+    std::uint64_t generation = 0U;
+    std::uint8_t cacheMode = 0U;
+};
+
 struct EeMemoryAccessResult final {
     EeMemoryFault fault = EeMemoryFault::BusError;
     std::uint32_t virtualAddress = 0;
@@ -42,6 +49,10 @@ class EeMemoryBus final {
 public:
     EeMemoryBus(EeMemory& memory, EeCop0& cop0) noexcept
         : memory_(memory), cop0_(cop0) {}
+
+    bool getCodePageStamp(std::uint32_t virtualAddress,
+                          EeCodePageStamp& stamp) const noexcept;
+    bool isCodePageStampCurrent(const EeCodePageStamp& stamp) const noexcept;
 
     EeMemoryAccessResult translate(
         std::uint32_t virtualAddress,

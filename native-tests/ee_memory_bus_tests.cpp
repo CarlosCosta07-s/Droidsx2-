@@ -71,6 +71,52 @@ void testDirectMappedKernelSegments() {
           "write to direct-mapped BIOS ROM reports a physical bus error");
 }
 
+void testCodePageStampTracksWritesAndTlbRemaps() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t virtualBase = 0x80100000U;
+    EeCodePageStamp stamp{};
+    check(bus.getCodePageStamp(virtualBase + 0x20U, stamp),
+          "KSEG0 code address produces a physical page stamp");
+    check(stamp.virtualPageBase == virtualBase &&
+              stamp.physicalPageBase == 0x00100000U &&
+              stamp.cacheMode == 3U,
+          "code page stamp captures virtual and physical pages plus cache mode");
+    check(bus.isCodePageStampCurrent(stamp),
+          "new code page stamp validates before any write");
+
+    check(bus.write32(virtualBase + 0x20U, 0x24020001U).succeeded(),
+          "self-modifying EE code write reaches RAM");
+    check(!bus.isCodePageStampCurrent(stamp),
+          "write to a compiled code page invalidates its old stamp");
+    EeCodePageStamp updated{};
+    check(bus.getCodePageStamp(virtualBase, updated) &&
+              bus.isCodePageStampCurrent(updated),
+          "fresh code page stamp validates after a code write");
+
+    check(bus.write32(virtualBase + static_cast<std::uint32_t>(EeMemory::kCodePageSize),
+                      0x24030002U).succeeded(),
+          "write to a neighboring code page succeeds");
+    check(bus.isCodePageStampCurrent(updated),
+          "write to a neighboring page leaves this page stamp valid");
+
+    constexpr std::uint32_t tlbVirtualBase = 0x00400000U;
+    constexpr std::uint32_t flags = (3U << 3U) | 0x6U;
+    installMapping(cop0, 7U, tlbVirtualBase, 0x10U, 0x11U, flags);
+    EeCodePageStamp tlbStamp{};
+    check(bus.getCodePageStamp(tlbVirtualBase, tlbStamp) &&
+              tlbStamp.physicalPageBase == 0x00010000U,
+          "translated code page stamp records the current TLB physical mapping");
+
+    installMapping(cop0, 7U, tlbVirtualBase, 0x20U, 0x21U, flags);
+    check(!bus.isCodePageStampCurrent(tlbStamp),
+          "TLB remapping invalidates a stamp even when neither RAM page was written");
+}
+
 void testTlbReadWritePath() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -276,6 +322,7 @@ void testBootstrapMmioAndEeRootCounters() {
 
 int main() {
     testDirectMappedKernelSegments();
+    testCodePageStampTracksWritesAndTlbRemaps();
     testTlbReadWritePath();
     testTranslationAndMemoryFaults();
     test128BitAlignedMemoryAccess();

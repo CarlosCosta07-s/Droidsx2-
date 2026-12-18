@@ -132,6 +132,35 @@ EeMemoryAccessResult EeMemoryBus::translate(
     return result;
 }
 
+bool EeMemoryBus::getCodePageStamp(std::uint32_t virtualAddress,
+                                   EeCodePageStamp& stamp) const noexcept {
+    const EeMemoryAccessResult translated =
+        translate(virtualAddress, 1U, EeTlbAccess::Execute);
+    if (!translated.succeeded() || isDeviceRegion(translated.physicalAddress)) {
+        return false;
+    }
+
+    std::uint64_t generation = 0U;
+    if (!memory_.getCodePageVersion(translated.physicalAddress, generation)) {
+        return false;
+    }
+    constexpr std::uint32_t pageMask =
+        ~static_cast<std::uint32_t>(EeMemory::kCodePageSize - 1U);
+    stamp.virtualPageBase = virtualAddress & pageMask;
+    stamp.physicalPageBase = translated.physicalAddress & pageMask;
+    stamp.generation = generation;
+    stamp.cacheMode = translated.cacheMode;
+    return true;
+}
+
+bool EeMemoryBus::isCodePageStampCurrent(const EeCodePageStamp& stamp) const noexcept {
+    EeCodePageStamp current{};
+    return getCodePageStamp(stamp.virtualPageBase, current) &&
+           current.virtualPageBase == stamp.virtualPageBase &&
+           current.physicalPageBase == stamp.physicalPageBase &&
+           current.generation == stamp.generation &&
+           current.cacheMode == stamp.cacheMode;
+}
 
 EeExceptionResult EeMemoryBus::enterExceptionForFault(
     const EeMemoryAccessResult& accessResult,

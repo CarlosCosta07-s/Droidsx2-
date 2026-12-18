@@ -39,6 +39,7 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [ ] Criar benchmark repetível de fetch, load/store e execução EE para medir ganho real em aparelho ARM64 antes de ampliar o SIMD/JIT.
 - [ ] Ampliar cobertura do conjunto R5900 e validar contra programas de teste independentes.
 - [x] Instrumentar blocos básicos do EE com contador fixo, comprimento médio/máximo e seleção dos quatro candidatos mais quentes.
+- [x] Versionar páginas de código em RAM/scratchpad/BIOS e validar stamps virtuais/físicos pelo barramento, incluindo escrita self-modifying e remapeamento TLB.
 - [ ] Construir o decoder de blocos e a validação de versão das páginas de código antes de gerar código AArch64 executável.
 - [ ] Implementar VTLB/fast path somente após medir e validar o interpretador de referência.
 - [ ] Implementar ROM1/ROM2 e validação ROMDIR/ROMVER.

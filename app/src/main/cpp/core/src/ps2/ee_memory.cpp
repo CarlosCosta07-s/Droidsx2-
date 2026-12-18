@@ -86,6 +86,7 @@ bool EeMemory::loadBiosFile(const std::string& path, std::string* error) {
     }
 
     biosRom_.swap(bytes);
+    ++biosCodeVersion_;
     if (error != nullptr) {
         error->clear();
     }
@@ -104,6 +105,7 @@ bool EeMemory::loadBiosBytes(const std::uint8_t* bytes, std::size_t size, std::s
 
     std::vector<std::uint8_t> candidate(bytes, bytes + kBiosSize);
     biosRom_.swap(candidate);
+    ++biosCodeVersion_;
     if (error != nullptr) {
         error->clear();
     }
@@ -113,14 +115,51 @@ bool EeMemory::loadBiosBytes(const std::uint8_t* bytes, std::size_t size, std::s
 void EeMemory::reset() {
     std::fill(mainRam_.begin(), mainRam_.end(), 0U);
     scratchpad_.fill(0U);
+    for (auto& version : mainRamPageVersions_) ++version;
+    for (auto& version : scratchpadPageVersions_) ++version;
 }
 
 void EeMemory::unloadBios() noexcept {
     std::vector<std::uint8_t>().swap(biosRom_);
+    ++biosCodeVersion_;
 }
 
 bool EeMemory::hasBios() const noexcept {
     return biosRom_.size() == kBiosSize;
+}
+
+bool EeMemory::getCodePageVersion(std::uint32_t address,
+                                  std::uint64_t& version) const noexcept {
+    Mapping mapping{};
+    if (!resolve(address, 1U, mapping)) return false;
+    switch (mapping.region) {
+    case Region::MainRam:
+        version = mainRamPageVersions_[mapping.offset / kCodePageSize];
+        return true;
+    case Region::Scratchpad:
+        version = scratchpadPageVersions_[mapping.offset / kCodePageSize];
+        return true;
+    case Region::Bios:
+        version = biosCodeVersion_;
+        return !biosRom_.empty();
+    }
+    return false;
+}
+
+void EeMemory::markModified(const Mapping& mapping, std::size_t width) noexcept {
+    if (width == 0U) return;
+    const std::size_t firstPage = mapping.offset / kCodePageSize;
+    const std::size_t lastPage = (mapping.offset + width - 1U) / kCodePageSize;
+    switch (mapping.region) {
+    case Region::MainRam:
+        for (std::size_t page = firstPage; page <= lastPage; ++page) ++mainRamPageVersions_[page];
+        break;
+    case Region::Scratchpad:
+        for (std::size_t page = firstPage; page <= lastPage; ++page) ++scratchpadPageVersions_[page];
+        break;
+    case Region::Bios:
+        break;
+    }
 }
 
 bool EeMemory::resolve(std::uint32_t address, std::size_t width, Mapping& mapping) const noexcept {
@@ -234,6 +273,7 @@ bool EeMemory::write8(std::uint32_t address, std::uint8_t value) noexcept {
     auto* data = writableRegionData(mapping.region);
     if (data == nullptr || mapping.offset >= regionSize(mapping.region)) return false;
     data[mapping.offset] = value;
+    markModified(mapping, 1U);
     return true;
 }
 
@@ -243,6 +283,7 @@ bool EeMemory::write16(std::uint32_t address, std::uint16_t value) noexcept {
     auto* data = writableRegionData(mapping.region);
     if (data == nullptr) return false;
     writeLittleEndian(data + mapping.offset, value);
+    markModified(mapping, 2U);
     return true;
 }
 
@@ -252,6 +293,7 @@ bool EeMemory::write32(std::uint32_t address, std::uint32_t value) noexcept {
     auto* data = writableRegionData(mapping.region);
     if (data == nullptr) return false;
     writeLittleEndian(data + mapping.offset, value);
+    markModified(mapping, 4U);
     return true;
 }
 
@@ -261,6 +303,7 @@ bool EeMemory::write64(std::uint32_t address, std::uint64_t value) noexcept {
     auto* data = writableRegionData(mapping.region);
     if (data == nullptr) return false;
     writeLittleEndian(data + mapping.offset, value);
+    markModified(mapping, 8U);
     return true;
 }
 

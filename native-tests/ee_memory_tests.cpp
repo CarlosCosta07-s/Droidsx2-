@@ -52,6 +52,51 @@ void testRamAliasesAndWidths() {
           "unaligned 64-bit memory access preserves little-endian value");
 }
 
+void testCodePageGenerations() {
+    EeMemory memory;
+    constexpr std::uint32_t page0 = 0x00100000U;
+    constexpr std::uint32_t page1 = page0 + static_cast<std::uint32_t>(EeMemory::kCodePageSize);
+
+    std::uint64_t initial0 = 99U;
+    std::uint64_t initial1 = 99U;
+    check(memory.getCodePageVersion(page0, initial0) && initial0 == 0U,
+          "new RAM page starts with generation zero");
+    check(memory.getCodePageVersion(page1, initial1) && initial1 == 0U,
+          "adjacent RAM page starts with generation zero");
+
+    check(memory.write8(page0 + 4U, 0xAAU), "write code byte into first tracked page");
+    std::uint64_t changed0 = 0U;
+    std::uint64_t unchanged1 = 0U;
+    check(memory.getCodePageVersion(0x80100004U, changed0) && changed0 == initial0 + 1U,
+          "cached alias observes the same page generation after a RAM write");
+    check(memory.getCodePageVersion(page1, unchanged1) && unchanged1 == initial1,
+          "writing one page does not invalidate an adjacent page");
+
+    check(memory.write64(page0 + static_cast<std::uint32_t>(EeMemory::kCodePageSize) - 4U,
+                         0x0123456789ABCDEFULL),
+          "unaligned 64-bit store can cross a code-page boundary");
+    std::uint64_t crossed0 = 0U;
+    std::uint64_t crossed1 = 0U;
+    check(memory.getCodePageVersion(page0, crossed0) && crossed0 == changed0 + 1U,
+          "cross-page store increments the first page generation once");
+    check(memory.getCodePageVersion(page1, crossed1) && crossed1 == unchanged1 + 1U,
+          "cross-page store increments the second page generation once");
+
+    memory.reset();
+    std::uint64_t reset0 = 0U;
+    std::uint64_t reset1 = 0U;
+    check(memory.getCodePageVersion(page0, reset0) && reset0 == crossed0 + 1U &&
+              memory.getCodePageVersion(page1, reset1) && reset1 == crossed1 + 1U,
+          "RAM reset invalidates code pages that were previously translated");
+
+    check(memory.write8(EeMemory::kScratchpadBase + 8U, 0x55U),
+          "scratchpad write is accepted");
+    std::uint64_t scratchVersion = 0U;
+    check(memory.getCodePageVersion(EeMemory::kScratchpadBase, scratchVersion) &&
+              scratchVersion == 1U,
+          "scratchpad maintains an independent code-page generation");
+}
+
 void testScratchpad() {
     EeMemory memory;
     std::uint16_t readBack = 0;
@@ -314,6 +359,7 @@ void testUnmappedAndReset() {
 
 int main() {
     testRamAliasesAndWidths();
+    testCodePageGenerations();
     testScratchpad();
     testBiosReadOnlyAliases();
     testSystemLifecycle();

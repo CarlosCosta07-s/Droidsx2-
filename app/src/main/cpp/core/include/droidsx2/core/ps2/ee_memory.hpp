@@ -18,6 +18,7 @@ class EeMemory final {
 public:
     static constexpr std::uint32_t kMainRamBase = 0x00000000U;
     static constexpr std::size_t kMainRamSize = 32U * 1024U * 1024U;
+    static constexpr std::size_t kCodePageSize = 4096U;
 
     static constexpr std::uint32_t kScratchpadBase = 0x70000000U;
     static constexpr std::size_t kScratchpadSize = 16U * 1024U;
@@ -41,6 +42,9 @@ public:
     void unloadBios() noexcept;
     bool hasBios() const noexcept;
 
+    /** Returns the current write generation for the page containing this address. */
+    bool getCodePageVersion(std::uint32_t address, std::uint64_t& version) const noexcept;
+
     bool read8(std::uint32_t address, std::uint8_t& value) const noexcept;
     bool read16(std::uint32_t address, std::uint16_t& value) const noexcept;
     bool read32(std::uint32_t address, std::uint32_t& value) const noexcept;
@@ -63,10 +67,14 @@ private:
     const std::uint8_t* regionData(Region region) const noexcept;
     std::uint8_t* writableRegionData(Region region) noexcept;
     std::size_t regionSize(Region region) const noexcept;
+    void markModified(const Mapping& mapping, std::size_t width) noexcept;
 
     std::vector<std::uint8_t> mainRam_;
     std::array<std::uint8_t, kScratchpadSize> scratchpad_{};
     std::vector<std::uint8_t> biosRom_;
+    std::array<std::uint64_t, kMainRamSize / kCodePageSize> mainRamPageVersions_{};
+    std::array<std::uint64_t, kScratchpadSize / kCodePageSize> scratchpadPageVersions_{};
+    std::uint64_t biosCodeVersion_ = 0U;
 };
 
 } // namespace droidsx2::core::ps2
