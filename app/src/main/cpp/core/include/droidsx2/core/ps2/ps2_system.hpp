@@ -2,6 +2,8 @@
 
 #include "droidsx2/core/ps2/ee_interpreter.hpp"
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -21,13 +23,26 @@ enum class EeRunStopReason : std::uint8_t {
     InvalidInstructionLimit
 };
 
+struct EeTraceEntry final {
+    std::uint32_t pc = 0;
+    std::uint32_t instruction = 0;
+    std::uint32_t nextPc = 0;
+    bool inBranchDelaySlot = false;
+    EeStepStatus status = EeStepStatus::Executed;
+    EeMemoryFault memoryFault = EeMemoryFault::None;
+    std::uint32_t exceptionVector = 0;
+};
+
 struct EeRunResult final {
+    static constexpr std::size_t kRecentTraceCapacity = 16U;
     EeRunStopReason reason = EeRunStopReason::SystemNotInitialized;
     std::uint32_t requestedInstructions = 0;
     std::uint32_t executedInstructions = 0;
     std::uint32_t startPc = 0;
     std::uint32_t endPc = 0;
     EeStepResult lastStep{};
+    std::array<EeTraceEntry, kRecentTraceCapacity> recentTrace{};
+    std::size_t recentTraceCount = 0U;
 };
 
 /**

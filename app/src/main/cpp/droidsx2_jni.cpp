@@ -3,6 +3,7 @@
 
 #include "droidsx2/core/ps2/ps2_system.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <iomanip>
 #include <mutex>
@@ -27,6 +28,16 @@ std::string toUtf8(JNIEnv* env, jstring value) {
 
 jstring toJavaString(JNIEnv* env, const std::string& value) {
     return env->NewStringUTF(value.c_str());
+}
+
+const char* stepStatusName(droidsx2::core::ps2::EeStepStatus status) noexcept {
+    using droidsx2::core::ps2::EeStepStatus;
+    switch (status) {
+    case EeStepStatus::Executed: return "executed";
+    case EeStepStatus::Exception: return "exception";
+    case EeStepStatus::BlockedByErrorLevel: return "blocked_by_erl";
+    }
+    return "unknown";
 }
 
 const char* stopReasonName(droidsx2::core::ps2::EeRunStopReason reason) noexcept {
@@ -76,6 +87,23 @@ std::string formatRunResult(
                    << "; status=0x" << std::setw(8) << status;
         }
     }
+
+    output << "; recent_trace=[";
+    for (std::size_t index = 0U; index < result.recentTraceCount; ++index) {
+        const auto& trace = result.recentTrace[index];
+        if (index != 0U) {
+            output << ',';
+        }
+        output << "{pc=0x" << std::hex << std::uppercase << std::setw(8) << trace.pc
+               << ",opcode=0x" << std::setw(8) << trace.instruction
+               << ",next=0x" << std::setw(8) << trace.nextPc
+               << std::dec << ",delay=" << (trace.inBranchDelaySlot ? 1 : 0)
+               << ",status=" << stepStatusName(trace.status)
+               << ",memory_fault=" << static_cast<unsigned>(trace.memoryFault)
+               << ",vector=0x" << std::hex << std::uppercase << std::setw(8)
+               << trace.exceptionVector << '}';
+    }
+    output << ']';
 
     return output.str();
 }

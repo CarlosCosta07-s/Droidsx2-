@@ -81,9 +81,22 @@ EeRunResult Ps2System::runInstructions(std::uint32_t maximumInstructions) noexce
     result.endPc = result.startPc;
     const std::uint64_t initialCount = interpreter_->state().instructionsExecuted;
     result.reason = EeRunStopReason::InstructionLimitReached;
+    std::size_t nextTraceIndex = 0U;
 
     for (std::uint32_t index = 0; index < maximumInstructions; ++index) {
         result.lastStep = interpreter_->step();
+        EeTraceEntry& trace = result.recentTrace[nextTraceIndex];
+        trace.pc = result.lastStep.pcBefore;
+        trace.instruction = result.lastStep.instruction;
+        trace.nextPc = result.lastStep.pcAfter;
+        trace.inBranchDelaySlot = result.lastStep.inBranchDelaySlot;
+        trace.status = result.lastStep.status;
+        trace.memoryFault = result.lastStep.memoryFault;
+        trace.exceptionVector = result.lastStep.exception.vectorAddress;
+        nextTraceIndex = (nextTraceIndex + 1U) % EeRunResult::kRecentTraceCapacity;
+        if (result.recentTraceCount < EeRunResult::kRecentTraceCapacity) {
+            ++result.recentTraceCount;
+        }
         // Until instruction-specific timing exists, the reference interpreter
         // advances the EE bus clock by one cycle per instruction step.
         memoryBus_->advanceCycles(1U);
@@ -100,6 +113,18 @@ EeRunResult Ps2System::runInstructions(std::uint32_t maximumInstructions) noexce
         if (result.lastStep.status == EeStepStatus::BlockedByErrorLevel) {
             result.reason = EeRunStopReason::BlockedByErrorLevel;
             break;
+        }
+    }
+
+    // If the fixed-size trace wrapped, rotate it so index zero is the oldest
+    // retained instruction and the remaining entries are in execution order.
+    if (result.recentTraceCount == EeRunResult::kRecentTraceCapacity &&
+        nextTraceIndex != 0U) {
+        const auto wrappedTrace = result.recentTrace;
+        for (std::size_t index = 0U;
+             index < EeRunResult::kRecentTraceCapacity; ++index) {
+            result.recentTrace[index] =
+                wrappedTrace[(nextTraceIndex + index) % EeRunResult::kRecentTraceCapacity];
         }
     }
 

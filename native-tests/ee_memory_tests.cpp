@@ -126,6 +126,20 @@ void testSystemLifecycle() {
               system.interpreter()->state().gpr[3].low == 7U &&
               system.interpreter()->state().gpr[4].low == 0x55U,
           "bounded runner preserves arithmetic results and executes the branch delay slot");
+    check(boundedRun.recentTraceCount == 5U &&
+              boundedRun.recentTrace[0].pc == 0xBFC00000U &&
+              boundedRun.recentTrace[4].pc == 0xBFC00010U &&
+              boundedRun.recentTrace[4].instruction == 0x34040055U,
+          "bounded runner records recent instructions in execution order");
+
+    // Run more than the trace capacity through the zero-filled test ROM.
+    system.interpreter()->stateForTesting().pc = 0xBFC00020U;
+    const auto wrappedRun = system.runInstructions(20U);
+    check(wrappedRun.reason == droidsx2::core::ps2::EeRunStopReason::InstructionLimitReached &&
+              wrappedRun.recentTraceCount == droidsx2::core::ps2::EeRunResult::kRecentTraceCapacity &&
+              wrappedRun.recentTrace[0].pc == 0xBFC00030U &&
+              wrappedRun.recentTrace[15].pc == 0xBFC0006CU,
+          "recent instruction trace wraps and retains the latest sixteen in chronological order");
 
     const auto invalidZero = system.runInstructions(0U);
     check(invalidZero.reason == droidsx2::core::ps2::EeRunStopReason::InvalidInstructionLimit,
@@ -139,11 +153,17 @@ void testSystemLifecycle() {
         droidsx2::core::ps2::EeCop0::Status,
         system.cop0()->readRegister(droidsx2::core::ps2::EeCop0::Status) &
             ~droidsx2::core::ps2::EeCop0::kStatusErl);
+    system.interpreter()->stateForTesting().pc = 0xBFC00014U;
     const auto exceptionRun = system.runInstructions(1U);
     check(exceptionRun.reason == droidsx2::core::ps2::EeRunStopReason::Exception &&
               exceptionRun.lastStep.exception.entered &&
               exceptionRun.endPc == 0xBFC00380U,
           "bounded runner stops at BREAK and reports the bootstrap exception vector");
+    check(exceptionRun.recentTraceCount == 1U &&
+              exceptionRun.recentTrace[0].pc == 0xBFC00014U &&
+              exceptionRun.recentTrace[0].status ==
+                  droidsx2::core::ps2::EeStepStatus::Exception,
+          "exception trace includes the faulting instruction and its address");
     check((system.cop0()->readRegister(droidsx2::core::ps2::EeCop0::Cause) >> 2U & 0x1FU) == 9U,
           "bounded runner leaves the correct Breakpoint exception code in COP0");
 
