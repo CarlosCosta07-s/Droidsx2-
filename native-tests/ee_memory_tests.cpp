@@ -88,8 +88,10 @@ void testSystemLifecycle() {
     check(system.state() == droidsx2::core::ps2::SystemState::BiosLoaded,
           "system reports BIOS-loaded state");
     check(system.memory() != nullptr && system.cop0() != nullptr &&
-              system.memoryBus() != nullptr,
-          "system owns memory, COP0 and the integrated memory bus");
+              system.memoryBus() != nullptr && system.interpreter() != nullptr,
+          "system owns memory, COP0, the memory bus and the EE interpreter");
+    check(system.interpreter()->state().pc == 0xBFC00000U,
+          "system initializes the EE program counter at the reset vector");
     check(system.cop0()->readRegister(droidsx2::core::ps2::EeCop0::Random) == 47U,
           "system initializes the EE COP0 register bank");
     std::uint32_t resetOpcode = 0;
@@ -100,8 +102,8 @@ void testSystemLifecycle() {
     check(!system.isInitialized(), "system leaves the initialized state on shutdown");
     check(!system.hasBios(), "shutdown releases the loaded BIOS image");
     check(system.memory() == nullptr && system.cop0() == nullptr &&
-              system.memoryBus() == nullptr,
-          "shutdown releases bus, COP0 and memory in safe ownership order");
+              system.memoryBus() == nullptr && system.interpreter() == nullptr,
+          "shutdown releases interpreter, bus, COP0 and memory in safe ownership order");
     std::remove(path.c_str());
 }
 

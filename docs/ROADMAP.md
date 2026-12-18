@@ -36,12 +36,19 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [ ] Implementar ROM1/ROM2 e validação ROMDIR/ROMVER.
 - [ ] Implementar MMIO e registradores fundamentais do EE.
 
-Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e um primeiro subconjunto do interpretador EE estão cobertos por testes host. O interpretador ainda não é completo, as fontes especiais ERL continuam pendentes e a execução da BIOS ainda não foi validada.
+Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o subconjunto inicial do interpretador EE estão integrados em `Ps2System` e cobertos por testes host. O interpretador ainda não é completo, as fontes especiais ERL continuam pendentes e a execução da BIOS real ainda não foi validada.
 
 ## M2 — Emotion Engine
 - [ ] Definir estado completo do R5900: GPRs, HI/LO, PC, COP0, FPU/COP1 e unidades multimídia.
-- [ ] Implementar interpretador EE de referência, priorizando correção antes de JIT.
-- [ ] Implementar branch delay, exceções, interrupções e comportamento de loads/stores.
+- [x] Criar estado de CPU R5900 e passo de execução do interpretador próprio.
+- [x] Implementar subconjunto inteiro inicial: aritmética de 32/64 bits, lógica, shifts, comparações e HI/LO básico.
+- [x] Implementar desvios/jumps com branch delay slot e testes de controle de fluxo.
+- [x] Implementar LB/LH/LW/LBU/LHU/LWU/LD e SB/SH/SW/SD usando o barramento EE.
+- [x] Ligar MFC0/MTC0, TLBR/TLBWI/TLBWR/TLBP e ERET ao interpretador.
+- [x] Integrar o interpretador ao ciclo de vida de `Ps2System`.
+- [ ] Completar a cobertura de instruções do interpretador EE, priorizando a execução real da BIOS antes de JIT.
+- [x] Implementar branch delay, exceções iniciais e loads/stores escalares no subconjunto atual.
+- [ ] Completar exceções ERL, interrupções, instruções de memória especiais e comportamento completo de loads/stores.
 - [ ] Implementar temporização e integração com timers/interrupções.
 - [ ] Criar testes de instruções e programas de teste controlados.
 - [ ] Iniciar a BIOS pelo endereço de reset e executar um trecho verificável do código.

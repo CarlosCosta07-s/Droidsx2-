@@ -18,10 +18,13 @@ bool Ps2System::initialize(const std::string& biosPath, std::string* error) {
         candidateCop0->reset();
 
         auto candidateBus = std::make_unique<EeMemoryBus>(*candidateMemory, *candidateCop0);
+        auto candidateInterpreter = std::make_unique<EeInterpreter>(*candidateBus, *candidateCop0);
+        candidateInterpreter->reset();
 
         memory_ = std::move(candidateMemory);
         cop0_ = std::move(candidateCop0);
         memoryBus_ = std::move(candidateBus);
+        interpreter_ = std::move(candidateInterpreter);
         state_ = SystemState::BiosLoaded;
         return true;
     } catch (const std::bad_alloc&) {
@@ -35,6 +38,7 @@ bool Ps2System::initialize(const std::string& biosPath, std::string* error) {
 
 void Ps2System::shutdown() noexcept {
     state_ = SystemState::Uninitialized;
+    interpreter_.reset();
     memoryBus_.reset();
     cop0_.reset();
     memory_.reset();
@@ -48,7 +52,8 @@ bool Ps2System::isInitialized() const noexcept {
     return state_ == SystemState::BiosLoaded &&
            hasBios() &&
            cop0_ != nullptr &&
-           memoryBus_ != nullptr;
+           memoryBus_ != nullptr &&
+           interpreter_ != nullptr;
 }
 
 bool Ps2System::hasBios() const noexcept {
