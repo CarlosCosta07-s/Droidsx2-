@@ -93,8 +93,8 @@ void testCodePageGenerations() {
           "scratchpad write is accepted");
     std::uint64_t scratchVersion = 0U;
     check(memory.getCodePageVersion(EeMemory::kScratchpadBase, scratchVersion) &&
-              scratchVersion == 1U,
-          "scratchpad maintains an independent code-page generation");
+              scratchVersion == 2U,
+          "scratchpad reset and subsequent write advance its independent page generation");
 }
 
 void testScratchpad() {
