@@ -1,0 +1,170 @@
+package org.droidsx2.ui
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.delay
+import org.droidsx2.data.GameEntry
+import org.droidsx2.data.GameLibrary
+import org.droidsx2.engine.NativeSession
+import org.droidsx2.ui.game.GameScreen
+import org.droidsx2.ui.home.HomeScreen
+import org.droidsx2.ui.intro.Ps2BootIntro
+import java.io.File
+
+private enum class Screen { Intro, Home, Game }
+
+private const val PREFS = "droidsx2"
+private const val KEY_INTRO_SEEN = "intro_seen"
+private const val KEY_INTRO_SOUND = "intro_sound"
+private const val KEY_BIOS_PATH = "bios_path"
+
+/**
+ * Raiz da interface: abertura (só na primeira execução), menu e tela de jogo.
+ * A lógica de BIOS, imagens e sessão continua em [NativeSession].
+ */
+@Composable
+fun Droidsx2App(
+    engineStatus: String,
+    nativeCoreAvailable: Boolean
+) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+    val library = remember { GameLibrary(context) }
+
+    var screen by rememberSaveable {
+        mutableStateOf(if (prefs.getBoolean(KEY_INTRO_SEEN, false)) Screen.Home else Screen.Intro)
+    }
+    var launchUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var biosPath by rememberSaveable { mutableStateOf(prefs.getString(KEY_BIOS_PATH, null)) }
+    var introSound by remember { mutableStateOf(prefs.getBoolean(KEY_INTRO_SOUND, true)) }
+    var games by remember { mutableStateOf(library.load()) }
+    var notice by remember { mutableStateOf<String?>(null) }
+
+    val sessionStatus by NativeSession.status
+    val biosFile = biosPath?.let(::File)?.takeIf { it.isFile && it.length() > 0L }
+
+    // Mensagens curtas somem sozinhas.
+    LaunchedEffect(notice) {
+        if (notice != null) {
+            delay(4000)
+            notice = null
+        }
+    }
+
+    val biosPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            NativeSession.importBios(context, uri) { result ->
+                result.onSuccess { file ->
+                    biosPath = file.absolutePath
+                    prefs.edit().putString(KEY_BIOS_PATH, file.absolutePath).apply()
+                    notice = "BIOS copiada para o armazenamento privado do aplicativo."
+                }.onFailure { error ->
+                    notice = "Falha ao importar BIOS: ${error.message}"
+                }
+            }
+        }
+    }
+
+    val gamePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            val fileName = GameLibrary.displayName(context, uri)
+            val entry = GameEntry(
+                uri = uri.toString(),
+                title = GameLibrary.titleFrom(fileName),
+                fileName = fileName
+            )
+            if (games.none { it.uri == entry.uri }) {
+                games = games + entry
+                library.save(games)
+                notice = "“${entry.title}” foi adicionado à biblioteca."
+            } else {
+                notice = "Esse jogo já está na biblioteca."
+            }
+        }
+    }
+
+    fun finishIntro() {
+        prefs.edit().putBoolean(KEY_INTRO_SEEN, true).apply()
+        screen = Screen.Home
+    }
+
+    Crossfade(
+        targetState = screen,
+        animationSpec = tween(700),
+        label = "screen"
+    ) { current ->
+        when (current) {
+            Screen.Intro -> Ps2BootIntro(
+                soundEnabled = introSound,
+                onFinished = ::finishIntro
+            )
+
+            Screen.Home -> HomeScreen(
+                games = games,
+                biosFile = biosFile,
+                engineAvailable = nativeCoreAvailable,
+                engineStatus = engineStatus,
+                sessionStatus = sessionStatus,
+                notice = notice,
+                introSoundEnabled = introSound,
+                onToggleIntroSound = {
+                    introSound = it
+                    prefs.edit().putBoolean(KEY_INTRO_SOUND, it).apply()
+                },
+                onReplayIntro = { screen = Screen.Intro },
+                onImportBios = { biosPicker.launch(arrayOf("*/*")) },
+                onAddGame = { gamePicker.launch(arrayOf("*/*")) },
+                onRemoveGame = { removed ->
+                    games = games.filterNot { it.uri == removed.uri }
+                    library.save(games)
+                    notice = "“${removed.title}” foi removido da biblioteca."
+                },
+                onLaunch = { uri ->
+                    if (biosFile != null && nativeCoreAvailable) {
+                        launchUri = uri
+                        screen = Screen.Game
+                    } else {
+                        notice = if (!nativeCoreAvailable) {
+                            "O núcleo de emulação não está compilado nesta instalação."
+                        } else {
+                            "Importe uma BIOS em Ajustes antes de jogar."
+                        }
+                    }
+                }
+            )
+
+            Screen.Game -> {
+                if (biosFile != null) {
+                    GameScreen(
+                        gameUri = launchUri,
+                        biosFile = biosFile,
+                        onExit = { screen = Screen.Home }
+                    )
+                }
+            }
+        }
+    }
+}

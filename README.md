@@ -53,6 +53,10 @@ O modo experimental também inclui os recursos de runtime do ARMSX2 no APK e pre
 
 Droidsx2 não distribui BIOS, jogos ou arquivos protegidos por direitos autorais. A futura integração trabalhará com arquivos fornecidos pelo próprio usuário, obtidos de forma legal e conforme a legislação aplicável.
 
+## Interface
+
+O app abre numa interface inspirada no menu do PS5, com identidade visual do PS2: abertura animada na primeira execução, biblioteca em capas e ajustes. Veja [docs/UI_DESIGN.md](docs/UI_DESIGN.md).
+
 ## Documentação
 
 - [Arquitetura](docs/ARCHITECTURE.md)
