@@ -58,6 +58,8 @@ jobs:
             "platform-tools" \
             "ndk;29.0.14206865" \
             "cmake;3.31.6"
+      - name: Run Android-side unit tests
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
       - name: Build Droidsx2 Android Debug and optimized Release APKs
         run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease
       - name: Upload APK artifact

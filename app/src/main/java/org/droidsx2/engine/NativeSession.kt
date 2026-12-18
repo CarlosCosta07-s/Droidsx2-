@@ -9,8 +9,6 @@ import android.util.Log
 import androidx.compose.runtime.mutableStateOf
 import java.io.File
 import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -36,7 +34,7 @@ object NativeSession {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val operationActive = AtomicBoolean(false)
 
-    fun importBios(context: Context, uri: Uri, completion: (Result<File>) -> Unit) {
+    fun importBios(context: Context, uri: Uri, completion: (Result<BiosImportResult>) -> Unit) {
         val app = context.applicationContext
         worker.execute {
             val result = runCatching {
@@ -53,28 +51,18 @@ object NativeSession {
                     throw IOException("Não foi possível criar a pasta privada da BIOS.")
                 }
 
-                val temporary = File(biosDirectory, ".bios.bin.importing")
-                val target = File(biosDirectory, "bios.bin")
-                app.contentResolver.openInputStream(uri)?.use { input ->
-                    temporary.outputStream().use { output -> input.copyTo(output) }
-                } ?: throw IOException("O seletor de arquivos não conseguiu abrir o documento.")
-
-                if (temporary.length() <= 0L) {
-                    temporary.delete()
-                    throw IOException("O arquivo selecionado está vazio.")
+                val imported = BiosImporter.importFromUri(
+                    app.contentResolver,
+                    uri,
+                    biosDirectory
+                )
+                val message = if (imported.extractedFromZip) {
+                    "BIOS extraída de ${imported.sourceEntryName} e copiada para o armazenamento privado."
+                } else {
+                    "BIOS binária copiada para o armazenamento privado."
                 }
-
-                try {
-                    Files.move(
-                        temporary.toPath(),
-                        target.toPath(),
-                        StandardCopyOption.REPLACE_EXISTING
-                    )
-                } catch (error: IOException) {
-                    temporary.delete()
-                    throw IOException("Não foi possível finalizar a cópia da BIOS.", error)
-                }
-                target
+                Log.i(TAG, message)
+                imported
             }
             mainHandler.post { completion(result) }
         }
@@ -98,8 +86,8 @@ object NativeSession {
 
         worker.execute {
             val result = runCatching {
-                if (!biosFile.isFile || biosFile.length() <= 0L) {
-                    throw IOException("Selecione uma BIOS válida antes de continuar.")
+                if (!BiosImporter.isRawBiosFile(biosFile)) {
+                    throw IOException("Selecione uma imagem binária de BIOS válida.")
                 }
 
                 val initializationMessage =

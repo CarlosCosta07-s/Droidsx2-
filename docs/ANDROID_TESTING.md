@@ -43,8 +43,9 @@ Uma parada por instrução não implementada ou exceção do EE pode acontecer n
 ## O que esta build permite testar
 
 - A instalação e abertura do APK no Android ARM64.
-- A importação da BIOS pelo seletor de documentos.
-- A cópia da BIOS para a área privada do app.
+- A importação de uma BIOS binária ou de um ZIP pelo seletor de documentos.
+- A inspeção das entradas do ZIP e a extração segura da única imagem candidata.
+- A cópia da BIOS extraída para a área privada do app.
 - A inicialização da memória, COP0, TLB e barramento do EE.
 - O lote diagnóstico do interpretador R5900 parcial.
 - A apresentação do resultado e a estabilidade do app após o lote.

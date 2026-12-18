@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
 import org.droidsx2.data.GameEntry
 import org.droidsx2.data.GameLibrary
+import org.droidsx2.engine.BiosImporter
 import org.droidsx2.engine.NativeSession
 import org.droidsx2.ui.game.GameScreen
 import org.droidsx2.ui.home.HomeScreen
@@ -54,7 +55,7 @@ fun Droidsx2App(
     var notice by remember { mutableStateOf<String?>(null) }
 
     val sessionStatus by NativeSession.status
-    val biosFile = biosPath?.let(::File)?.takeIf { it.isFile && it.length() > 0L }
+    val biosFile = biosPath?.let(::File)?.takeIf(BiosImporter::isRawBiosFile)
 
     // Mensagens curtas somem sozinhas.
     LaunchedEffect(notice) {
@@ -69,10 +70,14 @@ fun Droidsx2App(
     ) { uri: Uri? ->
         if (uri != null) {
             NativeSession.importBios(context, uri) { result ->
-                result.onSuccess { file ->
-                    biosPath = file.absolutePath
-                    prefs.edit().putString(KEY_BIOS_PATH, file.absolutePath).apply()
-                    notice = "BIOS copiada para o armazenamento privado do aplicativo."
+                result.onSuccess { imported ->
+                    biosPath = imported.file.absolutePath
+                    prefs.edit().putString(KEY_BIOS_PATH, imported.file.absolutePath).apply()
+                    notice = if (imported.extractedFromZip) {
+                        "BIOS extraída do ZIP e copiada para o armazenamento privado."
+                    } else {
+                        "BIOS binária copiada para o armazenamento privado."
+                    }
                 }.onFailure { error ->
                     notice = "Falha ao importar BIOS: ${error.message}"
                 }

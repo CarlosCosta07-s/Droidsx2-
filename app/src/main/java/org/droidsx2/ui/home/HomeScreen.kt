@@ -216,7 +216,7 @@ private fun TopBar(
         Spacer(Modifier.weight(1f))
 
         Ps2Chip(
-            text = if (biosReady) "BIOS PRONTA" else "SEM BIOS",
+            text = if (biosReady) "BIOS IMPORTADA" else "SEM BIOS",
             color = if (biosReady) Ps2Colors.Ok else Ps2Colors.Danger
         )
         Spacer(Modifier.width(10.dp))
