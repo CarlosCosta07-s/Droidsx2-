@@ -4,7 +4,7 @@
 
 Droidsx2 é um projeto independente que pretende adaptar o núcleo de emulação do PCSX2 para uma experiência construída de ponta a ponta para celulares e tablets Android. Não haverá edição para Windows, Linux, macOS ou outras plataformas.
 
-> **Estado atual:** fundação do aplicativo. A interface Android e a ponte JNI inicial foram criadas. A fonte candidata do núcleo ARM64 está fixada como submódulo, mas ainda não está ligada ao aplicativo e nenhuma versão atual executa jogos.
+> **Estado atual:** a camada Android já possui importação privada de BIOS, seleção de imagem por URI, superfície nativa e controlador de sessão para o núcleo ARMSX2. O núcleo está fixado e existe um modo experimental para compilá-lo; o APK ainda não foi compilado nem testado em dispositivo e não há primeiro boot confirmado.
 
 ## Direção do projeto
 
@@ -19,11 +19,11 @@ Droidsx2 é um projeto independente que pretende adaptar o núcleo de emulação
 | Componente | Situação |
 | --- | --- |
 | Estrutura Android | Inicializada |
-| Ponte Kotlin/JNI/C++ | Provisória; ainda sem VM |
+| Ponte Kotlin/JNI/C++ | Interface mínima e controlador de sessão implementados; aguardam teste |
 | Fonte candidata ARM64 | ARMSX2 fixado como submódulo |
-| Núcleo ligado ao app | Pendente |
-| Renderizador GS Android | Pendente |
-| Áudio e controles | Pendente |
+| Núcleo ligado ao app | Caminho Gradle/CMake experimental; compilação pendente |
+| Renderizador GS Android | Ponte SurfaceView implementada; primeiro frame pendente |
+| Áudio e controles | Pendentes; Oboe ainda não validado em execução |
 | Build instalável | Ainda não validado |
 
 ## Fonte do núcleo ARM64
@@ -36,7 +36,14 @@ Clone o repositório com `git clone --recurse-submodules`. Em um clone existente
 
 O projeto usa Android Gradle Plugin, Kotlin, Jetpack Compose, CMake 3.31.6 e Android NDK 29. O alvo inicial está configurado para `arm64-v8a`.
 
-O Gradle Wrapper está incluído. A compilação completa ainda precisa ser validada em um ambiente com Android SDK/NDK instalados. A ponte nativa atual só informa seu estado; ela não inicializa o PCSX2.
+O Gradle Wrapper está incluído. O build padrão continua sendo o shell de diagnóstico. Para preparar o Shaderc e selecionar o núcleo real, execute:
+
+```bash
+python tools/prepare_armsx2.py
+./gradlew -Pdroidsx2.useArmsx2Core=true :app:assembleDebug
+```
+
+O modo experimental também inclui os recursos de runtime do ARMSX2 no APK e prepara a pasta `resources` antes da inicialização nativa. Ainda falta compilar em um ambiente Android SDK/NDK real, corrigir os erros encontrados e testar a inicialização da VM e o primeiro frame. A existência do código de sessão não prova que o boot funcione.
 
 ## BIOS e jogos
 
@@ -51,6 +58,7 @@ Droidsx2 não distribui BIOS, jogos ou arquivos protegidos por direitos autorais
 - [Plano de integração ARM64/Android](docs/ARMSX2_ANDROID_PORT_PLAN.md)
 - [Preparação das dependências nativas](docs/ARMSX2_DEPENDENCIES.md)
 - [Contrato JNI do ARMSX2](docs/ARMSX2_JNI_CONTRACT.md)
+- [Preparação das dependências nativas](docs/ARMSX2_DEPENDENCIES.md)
 
 ## Créditos e licenças
 

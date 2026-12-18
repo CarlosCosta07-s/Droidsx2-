@@ -8,7 +8,7 @@
 
 O ARMSX2 foi registrado como submódulo Git em uma revisão imutável. O aplicativo possui uma opção explícita de build para apontar o Gradle diretamente ao CMake Android do submódulo. Essa opção está desativada por padrão; o shell de diagnóstico continua sendo o build padrão. Uma classe Java mínima `kr.co.iefriends.pcsx2.NativeApp` também foi criada para atender às assinaturas JNI requeridas durante `initialize()`.
 
-Nenhuma compilação do núcleo foi executada ou validada neste ambiente.
+A camada de sessão Android e a ponte de superfície também foram escritas, mas nenhuma compilação do núcleo foi executada ou validada neste ambiente. O código deve ser tratado como integração inicial pendente de compilação, não como emulador funcional.
 
 ## Descobertas de integração
 
@@ -26,7 +26,7 @@ O Gradle agora tem um modo opcional que aponta diretamente para o CMake do subm�
 
 O núcleo exporta funções para a classe Java `kr.co.iefriends.pcsx2.NativeApp`. Uma classe Java compatível mínima foi adicionada. Ela declara o conjunto inicial de operações JNI e implementa os callbacks obrigatórios de pausa, vibração, som, autoajuste e acesso a arquivos/URIs.
 
-O carregamento da biblioteca é explícito. Em modo ARMSX2, o app só informa que `libemucore.so` foi carregada; ainda não inicializa a VM. As integrações de autoajuste, EyeToy, som, vibração e descoberta de CHDs continuam limitadas ou provisórias.
+O carregamento da biblioteca é explícito. O modo ARMSX2 prepara a pasta `resources`, chama `NativeApp.initialize()` uma vez, define o nome do arquivo BIOS escolhido pelo usuário e executa `runVMThread()` num worker dedicado. Pause/resume/shutdown são enviados por um executor de controle separado. As integrações de autoajuste, EyeToy, som, vibração e descoberta de CHDs continuam limitadas ou provisórias.
 
 ### Ferramentas observadas na revisão
 

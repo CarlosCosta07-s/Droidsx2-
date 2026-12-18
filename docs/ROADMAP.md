@@ -21,9 +21,13 @@ O roteiro prioriza alcançar um primeiro boot reproduzível antes de investir em
 - [x] Inspecionar o ponto de entrada CMake Android, o target JNI `emucore`, os serviços de superfície e os backends Oboe/SDL3/Vulkan.
 - [ ] Comparar em profundidade as alterações de EE, IOP, VU e GS com o PCSX2 correspondente.
 - [ ] Auditar licenças, dependências e avisos de terceiros antes de importar ou distribuir código.
-- [ ] Reproduzir o build Android com o NDK exigido pelo projeto candidato.
+- [ ] Reproduzir o build Android com o NDK exigido pelo projeto candidato. O código de sessão e a superfície estão escritos, mas ainda não foram compilados.
 - [x] Mapear callbacks exigidos por `initialize()` e criar a interface Java JNI mínima.
-- [ ] Implementar a camada de sessão completa e conectar callbacks ao estado da interface.
+- [x] Implementar o primeiro controlador de sessão com worker dedicado para `runVMThread()` e executor separado para pause/resume/shutdown.
+- [x] Criar a ponte `SurfaceView` para criar, redimensionar e destruir a superfície nativa.
+- [x] Preparar assets de runtime no APK experimental e copiá-los para `DataRoot/resources` antes de `initialize()`.
+- [x] Criar fluxo inicial de seleção/importação privada de BIOS e seleção de imagem por URI.
+- [ ] Revisar e validar o ciclo de vida da sessão em dispositivo ARM64.
 - [x] Adicionar modo Gradle experimental que aponta diretamente ao CMake do submódulo, sem inclusão incorreta via `add_subdirectory`.
 - [ ] Validar a configuração e compilação desse modo com NDK real.
 - [ ] Fazer o target nativo compilar para `arm64-v8a`.
@@ -39,7 +43,7 @@ O roteiro prioriza alcançar um primeiro boot reproduzível antes de investir em
 - [ ] Fazer pausa, retomada e encerramento sem travamentos.
 - [ ] Registrar logs nativos úteis para diagnóstico.
 
-**Critério de saída:** boot de sistema reproduzível em dispositivo Android real.
+**Critério de saída:** boot de sistema reproduzível em dispositivo Android real, com BIOS do usuário e primeiro frame apresentados sem falhas de ciclo de vida.
 
 ## M3 — Sessão jogável
 

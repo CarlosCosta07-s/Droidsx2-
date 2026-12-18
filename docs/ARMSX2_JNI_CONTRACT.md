@@ -8,7 +8,7 @@ Foi criada uma implementação Android mínima em:
 
 `app/src/main/java/kr/co/iefriends/pcsx2/NativeApp.java`
 
-Ela não carrega automaticamente `libemucore.so`, porque o target CMake atual do Droidsx2 continua sendo um stub de diagnóstico. O método `loadCoreLibrary()` só deve ser chamado depois que a integração Gradle/CMake gerar a biblioteca real.
+Ela não carrega automaticamente `libemucore.so`. O método `loadCoreLibrary()` é chamado somente quando `-Pdroidsx2.useArmsx2Core=true` seleciona o CMake do submódulo. O build padrão continua carregando o stub de diagnóstico.
 
 ## Callbacks que o núcleo procura durante initialize()
 
@@ -16,7 +16,7 @@ A implementação C++ usa `FindClass("kr/co/iefriends/pcsx2/NativeApp")` e procu
 
 | Callback | Assinatura JNI | Estado no Droidsx2 |
 | --- | --- | --- |
-| `vmSetPaused` | `(Z)V` | Listener opcional |
+| `vmSetPaused` | `(Z)V` | Atualiza o estado do controlador de sessão |
 | `onPadRumble` | `(III)V` | Listener opcional |
 | `playSound` | `(Ljava/lang/String;)V` | Listener opcional |
 | `onAutoTuneCommitted` | `(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V` | No-op documentado |
@@ -31,18 +31,18 @@ A JNI busca os callbacks durante a inicialização nativa. Métodos ausentes pod
 
 ## Entradas nativas mínimas declaradas
 
-A classe contém as declarações para a primeira sessão: initialize, runVMThread, pause, resume, shutdown, hasActiveVM, ciclo de vida de superfície, atualização de taxa de tela, estado em background, entrada PAD e métricas básicas.
+A classe contém as declarações para a primeira sessão: initialize, runVMThread, pause, resume, shutdown, hasActiveVM, ciclo de vida de superfície, atualização de taxa de tela, estado em background, entrada PAD e métricas básicas. `NativeSession` executa o loop bloqueante em worker dedicado e envia comandos de controle por outro executor; `NativeEmulationSurface` encaminha os eventos de `SurfaceHolder`.
 
-A declaração Java não significa que o núcleo já esteja ligado. Ela apenas estabelece nomes e assinaturas compatíveis com os símbolos exportados pelo código nativo da revisão fixada.
+O build experimental também inclui os assets de runtime do ARMSX2 no pacote e os copia para `<DataRoot>/resources` antes de `initialize()`. Essas mudanças compõem a primeira camada de integração, mas ainda aguardam compilação e teste em Android real.
 
 ## Limitações intencionais
 
-- O CMake do Droidsx2 ainda não produz `emucore`.
-- `NativeApp.loadCoreLibrary()` não é chamado pelo aplicativo atual.
+- O target `emucore` ainda não foi compilado nem validado neste ambiente.
+- A sequência de boot ainda não foi testada com uma BIOS válida em dispositivo real.
 - Auto-tune, EyeToy, som de notificações e vibração só têm callbacks de fronteira; integração funcional permanece pendente.
 - `findSiblingChds` ainda não descobre volumes irmãos de CHD.
-- O app ainda não implementa o fluxo de boot, BIOS, superfície de jogo ou controles.
+- A camada inicial de BIOS, seleção de imagem e superfície existe, mas controles PS2 ainda não estão conectados à interface e todo o fluxo aguarda validação.
 
 ## Próxima etapa
 
-Apontar o Gradle diretamente para o CMake do submódulo, configurar dependências e ABI, compilar `emucore`, e então testar os callbacks em um dispositivo ARM64 antes de remover a ponte de diagnóstico atual.
+Compilar `emucore` com o modo experimental, testar os callbacks em dispositivo ARM64 e validar BIOS, `ANativeWindow`, primeiro frame e encerramento antes de ampliar o contrato JNI.

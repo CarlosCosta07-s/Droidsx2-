@@ -21,7 +21,7 @@ O núcleo de emulação será derivado do PCSX2 upstream, mantendo a separação
 ## Decisões iniciais
 
 - **ABI inicial:** `arm64-v8a`. Outras ABIs Android só serão adicionadas após testes próprios.
-- **Linguagens:** Kotlin para o aplicativo; C++17 para a camada nativa e o núcleo integrado.
+- **Linguagens:** Kotlin para o aplicativo; C++20 para o núcleo ARMSX2 e os adaptadores nativos que o acompanham.
 - **Build nativo:** CMake + Android NDK.
 - **GPU:** Vulkan é o caminho prioritário a investigar para o renderer GS. O backend desktop não será considerado compatível com Android sem validação. Um backend OpenGL ES exigiria adaptação própria, não apenas trocar a biblioteca de janela.
 - **Execução:** o loop de emulação nunca deve bloquear a thread principal. A sessão terá controle explícito de iniciar, pausar, retomar e encerrar.
@@ -34,7 +34,11 @@ O núcleo de emulação será derivado do PCSX2 upstream, mantendo a separação
 
 - `app/`: aplicativo Android e biblioteca JNI.
 - `docs/`: decisões arquiteturais, roteiro e regras de integração upstream.
-- `app/src/main/cpp/droidsx2_jni.cpp`: stub de diagnóstico. Não contém emulação.
+- `app/src/main/cpp/droidsx2_jni.cpp`: stub de diagnóstico usado no build padrão.
+- `external/ARMSX2/`: submódulo com a revisão ARM64 fixada.
+- `app/src/main/java/kr/co/iefriends/pcsx2/NativeApp.java`: fronteira JNI mínima esperada pelo núcleo.
+- `app/src/main/java/org/droidsx2/engine/NativeSession.kt`: controlador inicial de sessão, importação de BIOS e preparação de recursos.
+- `app/src/main/java/org/droidsx2/engine/NativeEmulationSurface.kt`: adaptador inicial de `SurfaceView`.
 
 ## Regra de integração
 
