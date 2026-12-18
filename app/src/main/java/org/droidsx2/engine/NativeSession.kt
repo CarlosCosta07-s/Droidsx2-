@@ -10,6 +10,8 @@ import androidx.compose.runtime.mutableStateOf
 import kr.co.iefriends.pcsx2.NativeApp
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -77,13 +79,15 @@ object NativeSession {
                     throw IOException("O arquivo selecionado está vazio.")
                 }
 
-                if (target.exists() && !target.delete()) {
+                try {
+                    Files.move(
+                        temporary.toPath(),
+                        target.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING
+                    )
+                } catch (error: IOException) {
                     temporary.delete()
-                    throw IOException("Não foi possível substituir a BIOS anterior.")
-                }
-                if (!temporary.renameTo(target)) {
-                    temporary.delete()
-                    throw IOException("Não foi possível finalizar a cópia da BIOS.")
+                    throw IOException("Não foi possível finalizar a cópia da BIOS.", error)
                 }
                 target
             }

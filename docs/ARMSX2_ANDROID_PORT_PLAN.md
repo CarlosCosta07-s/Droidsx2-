@@ -62,14 +62,21 @@ git submodule update --init --recursive
 
 A opção experimental muda o CMake de origem para o do ARMSX2 e o carregamento JNI para `emucore`. Ela ainda precisa ser testada com Android SDK/NDK reais e pode exigir correções de dependências e do script CMake. A geração do APK não prova que a VM inicializa.
 
+## Sessão Android inicial escrita
+
+`NativeSession.kt` concentra a importação privada da BIOS, prepara `DataRoot/resources`, chama `NativeApp.initialize()` uma vez e executa `runVMThread()` em um worker dedicado. Pause/resume/shutdown são enviados por um executor separado para não disputar a thread que mantém o loop da VM.
+
+`NativeEmulationSurface.kt` encaminha criação, alteração e destruição da `SurfaceView` para os callbacks JNI. A tela inicial permite escolher uma BIOS, selecionar uma imagem por URI, iniciar pela BIOS ou pela imagem, pausar, retomar e encerrar.
+
+Esses caminhos ainda são apenas código integrado ao repositório. Não foram compilados, instalados nem testados em aparelho; não afirmar primeiro boot.
+
 ## Próximas etapas
 
-1. Executar a configuração CMake experimental com NDK Android real.
-2. Corrigir dependências e flags até compilar `emucore` para `arm64-v8a`.
-3. Testar o carregamento da biblioteca e a descoberta da classe JNI.
-4. Implementar o adaptador de sessão para initialize, superfície, boot, pause/resume e shutdown.
-5. Inicializar uma BIOS fornecida pelo usuário e confirmar o primeiro boot.
-6. Integrar Oboe, controles, salvamentos e biblioteca de jogos.
+1. Executar a preparação e o build experimental com Android SDK/NDK reais.
+2. Corrigir erros de configuração, compilação e link até gerar `libemucore.so` para `arm64-v8a`.
+3. Validar carregamento da biblioteca, callbacks JNI e resolução de recursos.
+4. Testar BIOS do usuário, `ANativeWindow`, primeiro frame, pause/resume e shutdown.
+5. Integrar entrada de controles, áudio Oboe, memory cards, save states e biblioteca de jogos.
 
 ## Critérios de aceitação
 

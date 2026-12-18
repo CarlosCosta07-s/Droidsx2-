@@ -28,7 +28,7 @@ Droidsx2 é um projeto independente que pretende adaptar o núcleo de emulação
 
 ## Fonte do núcleo ARM64
 
-O código-fonte do ARMSX2 está fixado em `external/ARMSX2`, na revisão `82ebc6e67e0362784e031b786cef1c755de454fb`. É a base candidata para a integração ARM64; ainda não está ligada ao target JNI do aplicativo.
+O código-fonte do ARMSX2 está fixado em `external/ARMSX2`, na revisão `82ebc6e67e0362784e031b786cef1c755de454fb`. É a base candidata ARM64; o caminho de build experimental está configurado, mas ainda não foi compilado.
 
 Clone o repositório com `git clone --recurse-submodules`. Em um clone existente, execute `git submodule update --init --recursive`.
 
@@ -56,7 +56,6 @@ Droidsx2 não distribui BIOS, jogos ou arquivos protegidos por direitos autorais
 - [Integração e licenças](docs/UPSTREAM_INTEGRATION.md)
 - [Estudo de emuladores Android](docs/ANDROID_EMULATOR_STUDY.md)
 - [Plano de integração ARM64/Android](docs/ARMSX2_ANDROID_PORT_PLAN.md)
-- [Preparação das dependências nativas](docs/ARMSX2_DEPENDENCIES.md)
 - [Contrato JNI do ARMSX2](docs/ARMSX2_JNI_CONTRACT.md)
 - [Preparação das dependências nativas](docs/ARMSX2_DEPENDENCIES.md)
 

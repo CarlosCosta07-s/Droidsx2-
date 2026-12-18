@@ -94,3 +94,39 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
+
+
+// In ARMSX2 mode, ship the same runtime resources the native core expects under
+// assets/resources. They are copied into DataRoot/resources before initialize().
+if (useArmsx2Core) {
+    val armsx2RuntimeResources = rootProject.file("external/ARMSX2/bin/resources")
+    val generatedArmsx2Assets = layout.buildDirectory.dir("generated/armsx2SharedAssets")
+
+    if (!armsx2RuntimeResources.isDirectory) {
+        throw GradleException(
+            "Recursos de runtime do ARMSX2 ausentes em ${armsx2RuntimeResources.path}."
+        )
+    }
+
+    val generateArmsx2ResourceTree = tasks.register<org.gradle.api.tasks.Sync>(
+        "generateArmsx2ResourceTree"
+    ) {
+        from(armsx2RuntimeResources) {
+            exclude("shaders/**")
+            exclude("GameIndex.yaml")
+            exclude("fonts/Twemoji*")
+            into("resources")
+        }
+        into(generatedArmsx2Assets)
+    }
+
+    android.sourceSets.getByName("main").assets.srcDir(generatedArmsx2Assets.get().asFile)
+
+    // This task name intentionally does not end in "Assets": the dependency
+    // matcher must attach it to merge tasks, not to itself.
+    tasks.matching { task ->
+        task.name == "preBuild" || task.name.endsWith("Assets") || task.name.contains("Lint")
+    }.configureEach {
+        dependsOn(generateArmsx2ResourceTree)
+    }
+}

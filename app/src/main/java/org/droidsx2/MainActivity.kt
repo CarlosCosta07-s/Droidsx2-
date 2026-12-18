@@ -29,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kr.co.iefriends.pcsx2.NativeApp
 import org.droidsx2.engine.NativeEmulationSurface
@@ -170,6 +169,7 @@ private fun Droidsx2Home(
 
                 Button(
                     onClick = { biosPicker.launch(arrayOf("*/*")) },
+                    enabled = !isRunning,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(if (biosFile == null) "Selecionar BIOS do PS2" else "Trocar BIOS")
@@ -181,6 +181,7 @@ private fun Droidsx2Home(
 
                 Button(
                     onClick = { gamePicker.launch(arrayOf("*/*")) },
+                    enabled = !isRunning,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Selecionar imagem de jogo")
