@@ -145,6 +145,13 @@ void testSystemLifecycle() {
               boundedRun.recentTrace[4].instruction == 0x34040055U,
           "bounded runner records recent instructions in execution order");
 
+    droidsx2::core::ps2::EeBlockProfile resetBlock{};
+    check(system.blockProfiler().getProfile(0xBFC00000U, resetBlock) &&
+              resetBlock.executionCount == 1U &&
+              resetBlock.totalInstructionCount == 4U &&
+              resetBlock.lastEndPc == 0xBFC00010U,
+          "EE runner closes the initial BIOS block after its branch delay slot");
+
     // Run more than the trace capacity through the zero-filled test ROM.
     system.interpreter()->stateForTesting().pc = 0xBFC00020U;
     const auto wrappedRun = system.runInstructions(20U);

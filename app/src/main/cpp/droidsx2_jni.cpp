@@ -103,6 +103,23 @@ std::string formatRunResult(
                << ",vector=0x" << std::hex << std::uppercase << std::setw(8)
                << trace.exceptionVector << '}';
     }
+    output << "]; hot_blocks=[";
+    bool firstHotBlock = true;
+    for (const auto& block : result.hotBlocks) {
+        if (block.executionCount == 0U) {
+            continue;
+        }
+        if (!firstHotBlock) {
+            output << ',';
+        }
+        firstHotBlock = false;
+        output << "{pc=0x" << std::hex << std::uppercase << std::setw(8)
+               << block.startPc
+               << ",end=0x" << std::setw(8) << block.lastEndPc
+               << std::dec << ",hits=" << block.executionCount
+               << ",avg_len=" << block.averageInstructionCount
+               << ",max_len=" << block.maxInstructionCount << '}';
+    }
     output << ']';
 
     return output.str();

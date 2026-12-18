@@ -1,6 +1,7 @@
 #pragma once
 
 #include "droidsx2/core/ps2/ee_interpreter.hpp"
+#include "droidsx2/core/ps2/ee_block_profiler.hpp"
 
 #include <array>
 #include <cstddef>
@@ -43,6 +44,7 @@ struct EeRunResult final {
     EeStepResult lastStep{};
     std::array<EeTraceEntry, kRecentTraceCapacity> recentTrace{};
     std::size_t recentTraceCount = 0U;
+    std::array<EeHotBlock, EeBlockProfiler::kHotBlockCapacity> hotBlocks{};
 };
 
 /**
@@ -75,6 +77,7 @@ public:
     const EeMemoryBus* memoryBus() const noexcept { return memoryBus_.get(); }
     EeInterpreter* interpreter() noexcept { return interpreter_.get(); }
     const EeInterpreter* interpreter() const noexcept { return interpreter_.get(); }
+    const EeBlockProfiler& blockProfiler() const noexcept { return blockProfiler_; }
 
 private:
     // Destruction order is explicit in shutdown(): interpreter first,
@@ -83,6 +86,9 @@ private:
     std::unique_ptr<EeCop0> cop0_;
     std::unique_ptr<EeMemoryBus> memoryBus_;
     std::unique_ptr<EeInterpreter> interpreter_;
+    EeBlockProfiler blockProfiler_{};
+    std::uint32_t activeBlockStartPc_ = 0U;
+    std::uint32_t activeBlockInstructionCount_ = 0U;
     SystemState state_ = SystemState::Uninitialized;
 };
 

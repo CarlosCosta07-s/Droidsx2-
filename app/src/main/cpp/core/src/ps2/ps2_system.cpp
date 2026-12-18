@@ -38,6 +38,9 @@ bool Ps2System::initialize(const std::string& biosPath, std::string* error) {
 
 void Ps2System::shutdown() noexcept {
     state_ = SystemState::Uninitialized;
+    activeBlockStartPc_ = 0U;
+    activeBlockInstructionCount_ = 0U;
+    blockProfiler_.reset();
     interpreter_.reset();
     memoryBus_.reset();
     cop0_.reset();
@@ -85,6 +88,14 @@ EeRunResult Ps2System::runInstructions(std::uint32_t maximumInstructions) noexce
 
     for (std::uint32_t index = 0; index < maximumInstructions; ++index) {
         result.lastStep = interpreter_->step();
+
+        if (activeBlockInstructionCount_ == 0U) {
+            activeBlockStartPc_ = result.lastStep.pcBefore;
+        }
+        if (activeBlockInstructionCount_ != 0xFFFFFFFFU) {
+            ++activeBlockInstructionCount_;
+        }
+
         EeTraceEntry& trace = result.recentTrace[nextTraceIndex];
         trace.pc = result.lastStep.pcBefore;
         trace.instruction = result.lastStep.instruction;
@@ -105,6 +116,25 @@ EeRunResult Ps2System::runInstructions(std::uint32_t maximumInstructions) noexce
             interpreter_->state().instructionsExecuted - initialCount;
         result.executedInstructions = executed > maximumInstructions ?
             maximumInstructions : static_cast<std::uint32_t>(executed);
+
+        // Keep a pending branch open across runner batches so its delay slot is
+        // recorded in the same basic block as the branch instruction.
+        const bool stepStopped = result.lastStep.status != EeStepStatus::Executed;
+        const bool delaySlotRetired = result.lastStep.inBranchDelaySlot;
+        const bool controlFlowRedirected =
+            result.lastStep.pcAfter != result.lastStep.pcBefore + 4U;
+        const bool branchStillPending = interpreter_->state().branchPending;
+        const bool blockComplete =
+            stepStopped ||
+            delaySlotRetired ||
+            (!branchStillPending && controlFlowRedirected);
+        if (blockComplete && activeBlockInstructionCount_ != 0U) {
+            blockProfiler_.recordBlock(
+                activeBlockStartPc_,
+                result.lastStep.pcAfter,
+                activeBlockInstructionCount_);
+            activeBlockInstructionCount_ = 0U;
+        }
 
         if (result.lastStep.status == EeStepStatus::Exception) {
             result.reason = EeRunStopReason::Exception;
@@ -128,6 +158,7 @@ EeRunResult Ps2System::runInstructions(std::uint32_t maximumInstructions) noexce
         }
     }
 
+    result.hotBlocks = blockProfiler_.hottestBlocks();
     return result;
 }
 

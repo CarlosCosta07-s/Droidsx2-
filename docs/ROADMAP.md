@@ -38,6 +38,8 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [x] Aplicar NEON AArch64 à operação MMI1 `PADDUW`, mantendo fallback escalar e cobertura de saturação nos quatro lanes.
 - [ ] Criar benchmark repetível de fetch, load/store e execução EE para medir ganho real em aparelho ARM64 antes de ampliar o SIMD/JIT.
 - [ ] Ampliar cobertura do conjunto R5900 e validar contra programas de teste independentes.
+- [x] Instrumentar blocos básicos do EE com contador fixo, comprimento médio/máximo e seleção dos quatro candidatos mais quentes.
+- [ ] Construir o decoder de blocos e a validação de versão das páginas de código antes de gerar código AArch64 executável.
 - [ ] Implementar VTLB/fast path somente após medir e validar o interpretador de referência.
 - [ ] Implementar ROM1/ROM2 e validação ROMDIR/ROMVER.
 - [x] Mapear a janela de extensão DMA `0x1000F500–0x1000F5FF` como armazenamento de bootstrap, sem semântica DMA completa.
@@ -64,6 +66,7 @@ Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o sub
 - [x] Executar automaticamente um lote diagnóstico limitado após carregar a BIOS na sessão Android, a partir do vetor de reset e fora da thread de UI.
 - [ ] Validar a sequência inicial de uma BIOS real em aparelho Android.
 - [ ] Completar a cobertura de instruções do interpretador EE, priorizando a execução real da BIOS antes de JIT.
+- [x] Medir blocos básicos concluídos no runner e expor os candidatos quentes no diagnóstico Android, preservando blocos que atravessam lotes de execução.
 - [x] Implementar branch delay, exceções iniciais e loads/stores escalares no subconjunto atual.
 - [ ] Completar exceções ERL, interrupções, instruções de memória especiais e comportamento completo de loads/stores.
 - [x] Integrar avanço provisório de ciclos ao runner e registrar o banco RCNT0–3.
