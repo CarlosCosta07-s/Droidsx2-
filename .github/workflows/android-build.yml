@@ -69,6 +69,13 @@ jobs:
       - name: Prepare pinned ARMSX2 dependencies
         run: python3 tools/prepare_armsx2.py
 
+      - name: Set up Rust toolchain for Android shaders
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
+          target: aarch64-linux-android
+          cache: true
+
       - name: Build ARMSX2 Android APK
         run: ./gradlew --no-daemon -Pdroidsx2.useArmsx2Core=true :app:assembleDebug
 
