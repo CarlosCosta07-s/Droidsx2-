@@ -37,11 +37,18 @@ O build experimental também inclui os assets de runtime do ARMSX2 no pacote e o
 
 ## Limitações intencionais
 
+- As atualizações do estado Compose são despachadas para a thread principal; callbacks atrasados são descartados por identificador de sessão.
 - O target `emucore` ainda não foi compilado nem validado neste ambiente.
 - A sequência de boot ainda não foi testada com uma BIOS válida em dispositivo real.
 - Auto-tune, EyeToy, som de notificações e vibração só têm callbacks de fronteira; integração funcional permanece pendente.
 - `findSiblingChds` ainda não descobre volumes irmãos de CHD.
 - A camada inicial de BIOS, seleção de imagem e superfície existe, mas controles PS2 ainda não estão conectados à interface e todo o fluxo aguarda validação.
+
+## Proteção de concorrência no host Android
+
+O controlador `NativeSession` publica o estado observado pela interface exclusivamente na thread principal. Cada sessão recebe um identificador monotônico para descartar callbacks de uma sessão anterior. O pedido de encerramento permanece ativo durante as verificações iniciais: ele aguarda a VM ficar ativa antes de chamar `shutdown()`, ou termina quando o worker nativo retorna. Isso evita enviar o comando de encerramento cedo demais e perder a solicitação.
+
+Essas proteções foram aplicadas no código Kotlin, mas ainda precisam de validação em aparelho, especialmente durante pausa, rotação, retorno do background e encerramento durante o boot.
 
 ## Próxima etapa
 
