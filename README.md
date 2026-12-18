@@ -1,5 +1,9 @@
 # Droidsx2
 
+<p align="center">
+  <img src="assets/droidsx2-icon.png" alt="Ícone oficial do Droidsx2" width="180" />
+</p>
+
 **Emulador de PlayStation 2 desenvolvido exclusivamente para Android.**
 
 Droidsx2 é um projeto independente que pretende adaptar o núcleo de emulação do PCSX2 para uma experiência construída de ponta a ponta para celulares e tablets Android. Não haverá edição para Windows, Linux, macOS ou outras plataformas.
