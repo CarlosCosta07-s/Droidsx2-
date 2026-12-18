@@ -1,0 +1,637 @@
+#include "droidsx2/core/ps2/ee_interpreter.hpp"
+
+#include <cstdint>
+#include <limits>
+
+namespace droidsx2::core::ps2 {
+
+namespace {
+constexpr std::uint32_t kOpcodeMask = 0x3FU;
+constexpr std::uint32_t kRegisterMask = 0x1FU;
+
+constexpr std::uint64_t signExtend32(std::uint32_t value) noexcept {
+    return (value & 0x80000000U) != 0U ?
+        (0xFFFFFFFF00000000ULL | value) : value;
+}
+
+constexpr std::uint64_t signExtend16(std::uint16_t value) noexcept {
+    return (value & 0x8000U) != 0U ?
+        (0xFFFFFFFFFFFF0000ULL | value) : value;
+}
+
+constexpr std::uint64_t signExtend8(std::uint8_t value) noexcept {
+    return (value & 0x80U) != 0U ?
+        (0xFFFFFFFFFFFFFF00ULL | value) : value;
+}
+
+constexpr std::uint32_t arithmeticShiftRight32(std::uint32_t value,
+                                                std::uint32_t amount) noexcept {
+    if (amount == 0U) return value;
+    std::uint32_t result = value >> amount;
+    if ((value & 0x80000000U) != 0U) {
+        result |= (0xFFFFFFFFU << (32U - amount));
+    }
+    return result;
+}
+
+constexpr std::uint64_t arithmeticShiftRight64(std::uint64_t value,
+                                                std::uint32_t amount) noexcept {
+    if (amount == 0U) return value;
+    std::uint64_t result = value >> amount;
+    if ((value & 0x8000000000000000ULL) != 0U) {
+        result |= (0xFFFFFFFFFFFFFFFFULL << (64U - amount));
+    }
+    return result;
+}
+
+constexpr std::int64_t signedValue64(std::uint64_t value) noexcept {
+    if ((value & 0x8000000000000000ULL) == 0U) {
+        return static_cast<std::int64_t>(value);
+    }
+    return -1 - static_cast<std::int64_t>(~value);
+}
+
+constexpr std::int32_t signedValue32(std::uint32_t value) noexcept {
+    if ((value & 0x80000000U) == 0U) {
+        return static_cast<std::int32_t>(value);
+    }
+    return -1 - static_cast<std::int32_t>(~value);
+}
+
+constexpr bool addOverflow64(std::uint64_t lhs,
+                             std::uint64_t rhs,
+                             std::uint64_t result) noexcept {
+    return ((~(lhs ^ rhs) & (lhs ^ result)) & 0x8000000000000000ULL) != 0U;
+}
+
+constexpr bool subOverflow64(std::uint64_t lhs,
+                             std::uint64_t rhs,
+                             std::uint64_t result) noexcept {
+    return (((lhs ^ rhs) & (lhs ^ result)) & 0x8000000000000000ULL) != 0U;
+}
+
+constexpr std::uint32_t branchTarget(std::uint32_t nextPc,
+                                     std::int16_t immediate) noexcept {
+    const std::int32_t offset = static_cast<std::int32_t>(immediate) * 4;
+    return nextPc + static_cast<std::uint32_t>(offset);
+}
+
+constexpr std::uint32_t effectiveAddress(std::uint64_t base,
+                                         std::int16_t immediate) noexcept {
+    return static_cast<std::uint32_t>(base) +
+           static_cast<std::uint32_t>(static_cast<std::int32_t>(immediate));
+}
+} // namespace
+
+void EeInterpreter::reset() noexcept {
+    state_ = EeCpuState{};
+    state_.pc = 0xBFC00000U;
+}
+
+std::uint64_t EeInterpreter::readGpr(const EeCpuState& state,
+                                     std::uint32_t index) noexcept {
+    return index == 0U ? 0U : state.gpr[index & kRegisterMask].low;
+}
+
+void EeInterpreter::writeGpr(EeCpuState& state,
+                             std::uint32_t index,
+                             std::uint64_t value) noexcept {
+    if (index != 0U) {
+        // Integer instructions update the low 64-bit lane. The upper 64-bit
+        // lane remains available for the later MMI/vector implementation.
+        state.gpr[index & kRegisterMask].low = value;
+    }
+}
+
+EeStepResult EeInterpreter::raiseException(
+    EeExceptionCode code,
+    std::uint32_t instructionPc,
+    bool inBranchDelaySlot,
+    std::uint32_t instruction) noexcept {
+    const EeExceptionResult exception = cop0_.enterException(
+        code, instructionPc, inBranchDelaySlot);
+    state_.branchPending = false;
+
+    EeStepResult result{};
+    result.status = exception.entered ? EeStepStatus::Exception :
+                    EeStepStatus::BlockedByErrorLevel;
+    result.pcBefore = instructionPc;
+    result.pcAfter = exception.entered ? exception.vectorAddress : instructionPc;
+    result.instruction = instruction;
+    result.inBranchDelaySlot = inBranchDelaySlot;
+    result.exception = exception;
+    state_.pc = result.pcAfter;
+    return result;
+}
+
+EeStepResult EeInterpreter::raiseMemoryException(
+    const EeMemoryAccessResult& accessResult,
+    EeTlbAccess access,
+    std::uint32_t instructionPc,
+    bool inBranchDelaySlot,
+    std::uint32_t instruction) noexcept {
+    const EeExceptionResult exception = memoryBus_.enterExceptionForFault(
+        accessResult, access, instructionPc, inBranchDelaySlot);
+    state_.branchPending = false;
+
+    EeStepResult result{};
+    result.status = exception.entered ? EeStepStatus::Exception :
+                    EeStepStatus::BlockedByErrorLevel;
+    result.pcBefore = instructionPc;
+    result.pcAfter = exception.entered ? exception.vectorAddress : instructionPc;
+    result.instruction = instruction;
+    result.inBranchDelaySlot = inBranchDelaySlot;
+    result.memoryFault = accessResult.fault;
+    result.exception = exception;
+    state_.pc = result.pcAfter;
+    return result;
+}
+
+EeStepResult EeInterpreter::step() noexcept {
+    const std::uint32_t instructionPc = state_.pc;
+    const bool inDelaySlot = state_.branchPending;
+    const std::uint32_t delayedBranchTarget = state_.branchTarget;
+    state_.branchPending = false;
+
+    std::uint32_t instruction = 0;
+    const EeMemoryAccessResult fetch = memoryBus_.fetch32(instructionPc, instruction);
+    if (!fetch.succeeded()) {
+        return raiseMemoryException(
+            fetch, EeTlbAccess::Execute, instructionPc, inDelaySlot, 0U);
+    }
+
+    const std::uint32_t opcode = instruction >> 26U;
+    const std::uint32_t rs = (instruction >> 21U) & kRegisterMask;
+    const std::uint32_t rt = (instruction >> 16U) & kRegisterMask;
+    const std::uint32_t rd = (instruction >> 11U) & kRegisterMask;
+    const std::uint32_t shift = (instruction >> 6U) & 0x1FU;
+    const std::uint32_t function = instruction & kOpcodeMask;
+    const auto immediate = static_cast<std::int16_t>(instruction & 0xFFFFU);
+    const std::uint32_t nextPc = instructionPc + 4U;
+    const std::uint64_t rsValue = readGpr(state_, rs);
+    const std::uint64_t rtValue = readGpr(state_, rt);
+    bool controlTransfer = false;
+    std::uint32_t controlTarget = 0U;
+
+    const auto finish = [&]() noexcept {
+        if (inDelaySlot) {
+            state_.pc = delayedBranchTarget;
+        } else {
+            state_.pc = nextPc;
+        }
+        ++state_.instructionsExecuted;
+
+        EeStepResult result{};
+        result.status = EeStepStatus::Executed;
+        result.pcBefore = instructionPc;
+        result.pcAfter = state_.pc;
+        result.instruction = instruction;
+        result.inBranchDelaySlot = inDelaySlot;
+        return result;
+    };
+
+    const auto scheduleBranch = [&](bool taken, bool likely,
+                                    std::uint32_t target) noexcept -> EeStepResult {
+        if (inDelaySlot) {
+            return raiseException(EeExceptionCode::ReservedInstruction,
+                                  instructionPc, true, instruction);
+        }
+        if (!taken && likely) {
+            state_.pc = instructionPc + 8U;
+            ++state_.instructionsExecuted;
+            EeStepResult result{};
+            result.status = EeStepStatus::Executed;
+            result.pcBefore = instructionPc;
+            result.pcAfter = state_.pc;
+            result.instruction = instruction;
+            return result;
+        }
+        state_.branchPending = true;
+        state_.branchTarget = taken ? target : instructionPc + 8U;
+        state_.pc = nextPc;
+        ++state_.instructionsExecuted;
+        EeStepResult result{};
+        result.status = EeStepStatus::Executed;
+        result.pcBefore = instructionPc;
+        result.pcAfter = state_.pc;
+        result.instruction = instruction;
+        return result;
+    };
+
+    const auto memoryFailure = [&](const EeMemoryAccessResult& accessResult,
+                                   EeTlbAccess access) noexcept {
+        return raiseMemoryException(
+            accessResult, access, instructionPc, inDelaySlot, instruction);
+    };
+
+    switch (opcode) {
+    case 0x00U: { // SPECIAL
+        switch (function) {
+        case 0x00U: // SLL
+            writeGpr(state_, rd, signExtend32(static_cast<std::uint32_t>(rtValue) << shift));
+            break;
+        case 0x02U: // SRL
+            writeGpr(state_, rd, signExtend32(static_cast<std::uint32_t>(rtValue) >> shift));
+            break;
+        case 0x03U: // SRA
+            writeGpr(state_, rd, signExtend32(arithmeticShiftRight32(
+                static_cast<std::uint32_t>(rtValue), shift)));
+            break;
+        case 0x04U: // SLLV
+            writeGpr(state_, rd, signExtend32(
+                static_cast<std::uint32_t>(rtValue) << (static_cast<std::uint32_t>(rsValue) & 0x1FU)));
+            break;
+        case 0x06U: // SRLV
+            writeGpr(state_, rd, signExtend32(
+                static_cast<std::uint32_t>(rtValue) >> (static_cast<std::uint32_t>(rsValue) & 0x1FU)));
+            break;
+        case 0x07U: // SRAV
+            writeGpr(state_, rd, signExtend32(arithmeticShiftRight32(
+                static_cast<std::uint32_t>(rtValue),
+                static_cast<std::uint32_t>(rsValue) & 0x1FU)));
+            break;
+        case 0x08U: // JR
+            if (inDelaySlot) {
+                return raiseException(EeExceptionCode::ReservedInstruction,
+                                      instructionPc, true, instruction);
+            }
+            controlTransfer = true;
+            controlTarget = static_cast<std::uint32_t>(rsValue);
+            break;
+        case 0x09U: // JALR
+            if (inDelaySlot) {
+                return raiseException(EeExceptionCode::ReservedInstruction,
+                                      instructionPc, true, instruction);
+            }
+            writeGpr(state_, rd, static_cast<std::uint64_t>(instructionPc + 8U));
+            controlTransfer = true;
+            controlTarget = static_cast<std::uint32_t>(rsValue);
+            break;
+        case 0x0CU: // SYSCALL
+            return raiseException(EeExceptionCode::Syscall,
+                                  instructionPc, inDelaySlot, instruction);
+        case 0x0DU: // BREAK
+            return raiseException(EeExceptionCode::Breakpoint,
+                                  instructionPc, inDelaySlot, instruction);
+        case 0x0FU: // SYNC (ordering is a later cache/bus concern)
+            break;
+        case 0x10U: // MFHI
+            writeGpr(state_, rd, state_.hi.low);
+            break;
+        case 0x11U: // MTHI
+            state_.hi.low = rsValue;
+            break;
+        case 0x12U: // MFLO
+            writeGpr(state_, rd, state_.lo.low);
+            break;
+        case 0x13U: // MTLO
+            state_.lo.low = rsValue;
+            break;
+        case 0x18U: { // MULT
+            const std::int64_t lhs = signedValue32(static_cast<std::uint32_t>(rsValue));
+            const std::int64_t rhs = signedValue32(static_cast<std::uint32_t>(rtValue));
+            const std::uint64_t product = static_cast<std::uint64_t>(lhs * rhs);
+            state_.lo.low = signExtend32(static_cast<std::uint32_t>(product));
+            state_.hi.low = signExtend32(static_cast<std::uint32_t>(product >> 32U));
+            break;
+        }
+        case 0x19U: { // MULTU
+            const std::uint64_t product =
+                static_cast<std::uint64_t>(static_cast<std::uint32_t>(rsValue)) *
+                static_cast<std::uint64_t>(static_cast<std::uint32_t>(rtValue));
+            state_.lo.low = signExtend32(static_cast<std::uint32_t>(product));
+            state_.hi.low = signExtend32(static_cast<std::uint32_t>(product >> 32U));
+            break;
+        }
+        case 0x1AU: { // DIV
+            const std::int32_t lhs = signedValue32(static_cast<std::uint32_t>(rsValue));
+            const std::int32_t rhs = signedValue32(static_cast<std::uint32_t>(rtValue));
+            if (rhs == 0) {
+                state_.lo.low = lhs < 0 ? 1U : 0xFFFFFFFFFFFFFFFFULL;
+                state_.hi.low = signExtend32(static_cast<std::uint32_t>(lhs));
+            } else if (lhs == std::numeric_limits<std::int32_t>::min() && rhs == -1) {
+                state_.lo.low = signExtend32(0x80000000U);
+                state_.hi.low = 0U;
+            } else {
+                state_.lo.low = signExtend32(static_cast<std::uint32_t>(lhs / rhs));
+                state_.hi.low = signExtend32(static_cast<std::uint32_t>(lhs % rhs));
+            }
+            break;
+        }
+        case 0x1BU: { // DIVU
+            const std::uint32_t lhs = static_cast<std::uint32_t>(rsValue);
+            const std::uint32_t rhs = static_cast<std::uint32_t>(rtValue);
+            if (rhs == 0U) {
+                state_.lo.low = 0xFFFFFFFFFFFFFFFFULL;
+                state_.hi.low = signExtend32(lhs);
+            } else {
+                state_.lo.low = signExtend32(lhs / rhs);
+                state_.hi.low = signExtend32(lhs % rhs);
+            }
+            break;
+        }
+        case 0x20U: // ADD
+        case 0x21U: { // ADDU
+            const std::int64_t lhs = signedValue32(static_cast<std::uint32_t>(rsValue));
+            const std::int64_t rhs = signedValue32(static_cast<std::uint32_t>(rtValue));
+            const std::int64_t sum = lhs + rhs;
+            if (function == 0x20U &&
+                (sum < std::numeric_limits<std::int32_t>::min() ||
+                 sum > std::numeric_limits<std::int32_t>::max())) {
+                return raiseException(EeExceptionCode::Overflow,
+                                      instructionPc, inDelaySlot, instruction);
+            }
+            writeGpr(state_, rd, signExtend32(static_cast<std::uint32_t>(sum)));
+            break;
+        }
+        case 0x22U: // SUB
+        case 0x23U: { // SUBU
+            const std::int64_t lhs = signedValue32(static_cast<std::uint32_t>(rsValue));
+            const std::int64_t rhs = signedValue32(static_cast<std::uint32_t>(rtValue));
+            const std::int64_t difference = lhs - rhs;
+            if (function == 0x22U &&
+                (difference < std::numeric_limits<std::int32_t>::min() ||
+                 difference > std::numeric_limits<std::int32_t>::max())) {
+                return raiseException(EeExceptionCode::Overflow,
+                                      instructionPc, inDelaySlot, instruction);
+            }
+            writeGpr(state_, rd, signExtend32(static_cast<std::uint32_t>(difference)));
+            break;
+        }
+        case 0x24U: writeGpr(state_, rd, rsValue & rtValue); break; // AND
+        case 0x25U: writeGpr(state_, rd, rsValue | rtValue); break; // OR
+        case 0x26U: writeGpr(state_, rd, rsValue ^ rtValue); break; // XOR
+        case 0x27U: writeGpr(state_, rd, ~(rsValue | rtValue)); break; // NOR
+        case 0x2AU: writeGpr(state_, rd, signedValue64(rsValue) < signedValue64(rtValue)); break; // SLT
+        case 0x2BU: writeGpr(state_, rd, rsValue < rtValue); break; // SLTU
+        case 0x2CU: // DADD
+        case 0x2DU: { // DADDU
+            const std::uint64_t sum = rsValue + rtValue;
+            if (function == 0x2CU && addOverflow64(rsValue, rtValue, sum)) {
+                return raiseException(EeExceptionCode::Overflow,
+                                      instructionPc, inDelaySlot, instruction);
+            }
+            writeGpr(state_, rd, sum);
+            break;
+        }
+        case 0x2EU: // DSUB
+        case 0x2FU: { // DSUBU
+            const std::uint64_t difference = rsValue - rtValue;
+            if (function == 0x2EU && subOverflow64(rsValue, rtValue, difference)) {
+                return raiseException(EeExceptionCode::Overflow,
+                                      instructionPc, inDelaySlot, instruction);
+            }
+            writeGpr(state_, rd, difference);
+            break;
+        }
+        case 0x38U: writeGpr(state_, rd, rtValue << shift); break; // DSLL
+        case 0x3AU: writeGpr(state_, rd, rtValue >> shift); break; // DSRL
+        case 0x3BU: writeGpr(state_, rd, arithmeticShiftRight64(rtValue, shift)); break; // DSRA
+        case 0x3CU: writeGpr(state_, rd, rtValue << (shift + 32U)); break; // DSLL32
+        case 0x3EU: writeGpr(state_, rd, rtValue >> (shift + 32U)); break; // DSRL32
+        case 0x3FU: writeGpr(state_, rd, arithmeticShiftRight64(rtValue, shift + 32U)); break; // DSRA32
+        default:
+            return raiseException(EeExceptionCode::ReservedInstruction,
+                                  instructionPc, inDelaySlot, instruction);
+        }
+        break;
+    }
+
+    case 0x01U: { // REGIMM
+        const bool negative = signedValue64(rsValue) < 0;
+        bool supported = true;
+        bool taken = false;
+        bool likely = false;
+        bool link = false;
+        switch (rt) {
+        case 0x00U: taken = negative; break; // BLTZ
+        case 0x01U: taken = !negative; break; // BGEZ
+        case 0x02U: taken = negative; likely = true; break; // BLTZL
+        case 0x03U: taken = !negative; likely = true; break; // BGEZL
+        case 0x10U: taken = negative; link = true; break; // BLTZAL
+        case 0x11U: taken = !negative; link = true; break; // BGEZAL
+        case 0x12U: taken = negative; likely = true; link = true; break; // BLTZALL
+        case 0x13U: taken = !negative; likely = true; link = true; break; // BGEZALL
+        default: supported = false; break;
+        }
+        if (!supported) {
+            return raiseException(EeExceptionCode::ReservedInstruction,
+                                  instructionPc, inDelaySlot, instruction);
+        }
+        if (link && taken) {
+            writeGpr(state_, 31U, static_cast<std::uint64_t>(instructionPc + 8U));
+        }
+        return scheduleBranch(taken, likely, branchTarget(nextPc, immediate));
+    }
+
+    case 0x02U: // J
+    case 0x03U: { // JAL
+        if (inDelaySlot) {
+            return raiseException(EeExceptionCode::ReservedInstruction,
+                                  instructionPc, true, instruction);
+        }
+        if (opcode == 0x03U) {
+            writeGpr(state_, 31U, static_cast<std::uint64_t>(instructionPc + 8U));
+        }
+        const std::uint32_t target =
+            (nextPc & 0xF0000000U) | ((instruction & 0x03FFFFFFU) << 2U);
+        return scheduleBranch(true, false, target);
+    }
+
+    case 0x04U: return scheduleBranch(rsValue == rtValue, false, branchTarget(nextPc, immediate)); // BEQ
+    case 0x05U: return scheduleBranch(rsValue != rtValue, false, branchTarget(nextPc, immediate)); // BNE
+    case 0x06U: return scheduleBranch(signedValue64(rsValue) <= 0, false, branchTarget(nextPc, immediate)); // BLEZ
+    case 0x07U: return scheduleBranch(signedValue64(rsValue) > 0, false, branchTarget(nextPc, immediate)); // BGTZ
+    case 0x08U: { // ADDI
+        const std::int64_t sum =
+            signedValue32(static_cast<std::uint32_t>(rsValue)) +
+            static_cast<std::int32_t>(immediate);
+        if (sum < std::numeric_limits<std::int32_t>::min() ||
+            sum > std::numeric_limits<std::int32_t>::max()) {
+            return raiseException(EeExceptionCode::Overflow,
+                                  instructionPc, inDelaySlot, instruction);
+        }
+        writeGpr(state_, rt, signExtend32(static_cast<std::uint32_t>(sum)));
+        break;
+    }
+    case 0x09U: { // ADDIU
+        const std::uint32_t sum =
+            static_cast<std::uint32_t>(rsValue) +
+            static_cast<std::uint32_t>(static_cast<std::int32_t>(immediate));
+        writeGpr(state_, rt, signExtend32(sum));
+        break;
+    }
+    case 0x0AU: // SLTI
+        writeGpr(state_, rt, signedValue64(rsValue) < static_cast<std::int64_t>(immediate));
+        break;
+    case 0x0BU: // SLTIU
+        writeGpr(state_, rt, rsValue < static_cast<std::uint64_t>(
+            static_cast<std::int64_t>(immediate)));
+        break;
+    case 0x0CU: writeGpr(state_, rt, rsValue & static_cast<std::uint16_t>(instruction)); break; // ANDI
+    case 0x0DU: writeGpr(state_, rt, rsValue | static_cast<std::uint16_t>(instruction)); break; // ORI
+    case 0x0EU: writeGpr(state_, rt, rsValue ^ static_cast<std::uint16_t>(instruction)); break; // XORI
+    case 0x0FU: writeGpr(state_, rt, signExtend32(
+        static_cast<std::uint32_t>(static_cast<std::uint16_t>(instruction)) << 16U)); break; // LUI
+    case 0x10U: { // COP0
+        const std::uint8_t cop0Register = static_cast<std::uint8_t>(rd);
+        if (rs == 0x00U) { // MFC0
+            writeGpr(state_, rt, signExtend32(cop0_.readRegister(cop0Register)));
+            break;
+        }
+        if (rs == 0x04U) { // MTC0
+            cop0_.writeRegister(cop0Register, static_cast<std::uint32_t>(rtValue));
+            break;
+        }
+        if (rs != 0x10U) {
+            return raiseException(EeExceptionCode::ReservedInstruction,
+                                  instructionPc, inDelaySlot, instruction);
+        }
+        switch (function) {
+        case 0x01U: cop0_.tlbRead(); break; // TLBR
+        case 0x02U: cop0_.tlbWriteIndexed(); break; // TLBWI
+        case 0x06U: cop0_.tlbWriteRandom(); break; // TLBWR
+        case 0x08U: cop0_.tlbProbe(); break; // TLBP
+        case 0x18U: { // ERET
+            if (inDelaySlot) {
+                return raiseException(EeExceptionCode::ReservedInstruction,
+                                      instructionPc, true, instruction);
+            }
+            const EeEretResult result = cop0_.returnFromException();
+            state_.pc = result.targetAddress;
+            state_.branchPending = false;
+            ++state_.instructionsExecuted;
+            EeStepResult stepResult{};
+            stepResult.status = EeStepStatus::Executed;
+            stepResult.pcBefore = instructionPc;
+            stepResult.pcAfter = state_.pc;
+            stepResult.instruction = instruction;
+            return stepResult;
+        }
+        default:
+            return raiseException(EeExceptionCode::ReservedInstruction,
+                                  instructionPc, inDelaySlot, instruction);
+        }
+        break;
+    }
+    case 0x14U: return scheduleBranch(rsValue == rtValue, true, branchTarget(nextPc, immediate)); // BEQL
+    case 0x15U: return scheduleBranch(rsValue != rtValue, true, branchTarget(nextPc, immediate)); // BNEL
+    case 0x16U: return scheduleBranch(signedValue64(rsValue) <= 0, true, branchTarget(nextPc, immediate)); // BLEZL
+    case 0x17U: return scheduleBranch(signedValue64(rsValue) > 0, true, branchTarget(nextPc, immediate)); // BGTZL
+    case 0x18U: { // DADDI
+        const std::uint64_t rhs = static_cast<std::uint64_t>(
+            static_cast<std::int64_t>(immediate));
+        const std::uint64_t sum = rsValue + rhs;
+        if (addOverflow64(rsValue, rhs, sum)) {
+            return raiseException(EeExceptionCode::Overflow,
+                                  instructionPc, inDelaySlot, instruction);
+        }
+        writeGpr(state_, rt, sum);
+        break;
+    }
+    case 0x19U: { // DADDIU
+        const std::uint64_t rhs = static_cast<std::uint64_t>(
+            static_cast<std::int64_t>(immediate));
+        writeGpr(state_, rt, rsValue + rhs);
+        break;
+    }
+
+    case 0x20U: { // LB
+        std::uint8_t value = 0;
+        const auto accessResult = memoryBus_.read8(effectiveAddress(rsValue, immediate), value);
+        if (!accessResult.succeeded()) return memoryFailure(accessResult, EeTlbAccess::Read);
+        writeGpr(state_, rt, signExtend8(value));
+        break;
+    }
+    case 0x21U: { // LH
+        std::uint16_t value = 0;
+        const auto accessResult = memoryBus_.read16(effectiveAddress(rsValue, immediate), value);
+        if (!accessResult.succeeded()) return memoryFailure(accessResult, EeTlbAccess::Read);
+        writeGpr(state_, rt, signExtend16(value));
+        break;
+    }
+    case 0x23U: { // LW
+        std::uint32_t value = 0;
+        const auto accessResult = memoryBus_.read32(effectiveAddress(rsValue, immediate), value);
+        if (!accessResult.succeeded()) return memoryFailure(accessResult, EeTlbAccess::Read);
+        writeGpr(state_, rt, signExtend32(value));
+        break;
+    }
+    case 0x24U: { // LBU
+        std::uint8_t value = 0;
+        const auto accessResult = memoryBus_.read8(effectiveAddress(rsValue, immediate), value);
+        if (!accessResult.succeeded()) return memoryFailure(accessResult, EeTlbAccess::Read);
+        writeGpr(state_, rt, value);
+        break;
+    }
+    case 0x25U: { // LHU
+        std::uint16_t value = 0;
+        const auto accessResult = memoryBus_.read16(effectiveAddress(rsValue, immediate), value);
+        if (!accessResult.succeeded()) return memoryFailure(accessResult, EeTlbAccess::Read);
+        writeGpr(state_, rt, value);
+        break;
+    }
+    case 0x27U: { // LWU
+        std::uint32_t value = 0;
+        const auto accessResult = memoryBus_.read32(effectiveAddress(rsValue, immediate), value);
+        if (!accessResult.succeeded()) return memoryFailure(accessResult, EeTlbAccess::Read);
+        writeGpr(state_, rt, value);
+        break;
+    }
+    case 0x28U: { // SB
+        const auto accessResult = memoryBus_.write8(
+            effectiveAddress(rsValue, immediate), static_cast<std::uint8_t>(rtValue));
+        if (!accessResult.succeeded()) return memoryFailure(accessResult, EeTlbAccess::Write);
+        break;
+    }
+    case 0x29U: { // SH
+        const auto accessResult = memoryBus_.write16(
+            effectiveAddress(rsValue, immediate), static_cast<std::uint16_t>(rtValue));
+        if (!accessResult.succeeded()) return memoryFailure(accessResult, EeTlbAccess::Write);
+        break;
+    }
+    case 0x2BU: { // SW
+        const auto accessResult = memoryBus_.write32(
+            effectiveAddress(rsValue, immediate), static_cast<std::uint32_t>(rtValue));
+        if (!accessResult.succeeded()) return memoryFailure(accessResult, EeTlbAccess::Write);
+        break;
+    }
+    case 0x37U: { // LD
+        std::uint64_t value = 0;
+        const auto accessResult = memoryBus_.read64(effectiveAddress(rsValue, immediate), value);
+        if (!accessResult.succeeded()) return memoryFailure(accessResult, EeTlbAccess::Read);
+        writeGpr(state_, rt, value);
+        break;
+    }
+    case 0x3FU: { // SD
+        const auto accessResult = memoryBus_.write64(
+            effectiveAddress(rsValue, immediate), rtValue);
+        if (!accessResult.succeeded()) return memoryFailure(accessResult, EeTlbAccess::Write);
+        break;
+    }
+    default:
+        return raiseException(EeExceptionCode::ReservedInstruction,
+                              instructionPc, inDelaySlot, instruction);
+    }
+
+    if (controlTransfer) {
+        if (inDelaySlot) {
+            return raiseException(EeExceptionCode::ReservedInstruction,
+                                  instructionPc, true, instruction);
+        }
+        state_.branchPending = true;
+        state_.branchTarget = controlTarget;
+        state_.pc = nextPc;
+        ++state_.instructionsExecuted;
+        EeStepResult result{};
+        result.status = EeStepStatus::Executed;
+        result.pcBefore = instructionPc;
+        result.pcAfter = state_.pc;
+        result.instruction = instruction;
+        return result;
+    }
+
+    return finish();
+}
+
+} // namespace droidsx2::core::ps2

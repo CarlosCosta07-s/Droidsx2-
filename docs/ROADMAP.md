@@ -22,18 +22,21 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [x] Implementar o tradutor TLB independente de 48 entradas, com PageMask, pares de páginas variáveis, ASID/global, validade, dirty, cache mode e scratchpad.
 - [x] Cobrir tradução TLB, probe, permissões, páginas inválidas e reset com testes nativos.
 - [x] Implementar banco COP0 inicial com TLBR, TLBWI, TLBWR, TLBP e Random/Wired isolados e testados.
-- [ ] Ligar as instruções COP0 ao decodificador do R5900.
+- [x] Ligar MFC0/MTC0, TLBR, TLBWI, TLBWR, TLBP e ERET ao primeiro interpretador EE parcial.
 - [x] Converter falhas do barramento em exceções TLB, AdEL/AdES e IBE/DBE.
 - [x] Implementar entrada em exceções de nível 0/1: BadVAddr, Context, EntryHi, Cause, EPC, EXL, BEV, delay slot e vetores refill/general.
 - [x] Preservar EPC em exceções aninhadas e implementar ERET por EPC/ErrorEPC.
 - [ ] Implementar entrada de exceções especiais em ERL (reset/NMI/debug).
 - [x] Implementar barramento do EE com KSEG0/KSEG1 diretos, tradução TLB nos demais segmentos e fetch/load/store de 8/16/32/64 bits.
 - [x] Integrar memória, COP0 e barramento ao ciclo de vida da sessão `Ps2System`.
-- [ ] Ligar o barramento ao caminho de execução do interpretador e implementar VTLB/fast path.
+- [x] Ligar fetch/load/store escalares e tradução TLB ao primeiro interpretador EE parcial.
+- [x] Implementar aritmética inteira básica, desvios e branch delay slot com testes sintéticos.
+- [ ] Ampliar cobertura do conjunto R5900 e validar contra programas de teste independentes.
+- [ ] Implementar VTLB/fast path somente após medir e validar o interpretador de referência.
 - [ ] Implementar ROM1/ROM2 e validação ROMDIR/ROMVER.
 - [ ] Implementar MMIO e registradores fundamentais do EE.
 
-Estado: memória, BIOS primária, TLB, COP0, barramento e tratamento inicial de exceções/ERET estão cobertos por testes host. A entrada especial ERL, a ligação ao decodificador, o interpretador e o boot do sistema continuam pendentes.
+Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e um primeiro subconjunto do interpretador EE estão cobertos por testes host. O interpretador ainda não é completo, as fontes especiais ERL continuam pendentes e a execução da BIOS ainda não foi validada.
 
 ## M2 — Emotion Engine
 - [ ] Definir estado completo do R5900: GPRs, HI/LO, PC, COP0, FPU/COP1 e unidades multimídia.
