@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -151,7 +152,7 @@ private fun FloatingDots() {
         ),
         label = "dots-phase"
     )
-    Canvas(Modifier.fillMaxWidth().padding(horizontal = 110.dp)) {
+    Canvas(Modifier.fillMaxWidth().padding(horizontal = 110.dp).height(34.dp)) {
         val count = 7
         val gap = size.width / (count - 1)
         for (index in 0 until count) {

@@ -117,7 +117,7 @@ object NativeSession {
             val message = result.fold(
                 onSuccess = { nativeMessage ->
                     val gameNote = if (gameUri.isNullOrBlank()) {
-                        " Nenhuma imagem de jogo foi selecionada."
+                        " Diagnóstico iniciado somente pela BIOS, sem montar disco."
                     } else {
                         " A imagem selecionada será integrada quando o subsistema CD/DVD estiver pronto."
                     }
