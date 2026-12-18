@@ -14,7 +14,7 @@ import java.util.Locale
 import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
 
-internal data class BiosImportResult(
+data class BiosImportResult(
     val file: File,
     val extractedFromZip: Boolean,
     val sourceEntryName: String?
