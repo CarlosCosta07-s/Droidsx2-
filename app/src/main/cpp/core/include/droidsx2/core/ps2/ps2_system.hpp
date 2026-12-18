@@ -4,6 +4,7 @@
 #include "droidsx2/core/ps2/ee_block_profiler.hpp"
 #include "droidsx2/core/ps2/ee_decoded_block_cache.hpp"
 #include "droidsx2/core/ps2/ee_arm64_block_compiler.hpp"
+#include "droidsx2/core/ps2/ee_arm64_executable_cache.hpp"
 
 #include <array>
 #include <cstddef>
@@ -49,6 +50,7 @@ struct EeRunResult final {
     std::array<EeHotBlock, EeBlockProfiler::kHotBlockCapacity> hotBlocks{};
     EeDecodedBlockCacheStats decodedCacheStats{};
     EeArm64CodeCache::Stats arm64CodeCacheStats{};
+    EeArm64ExecutableCache::Stats arm64ExecutableCacheStats{};
 };
 
 /**
@@ -94,6 +96,7 @@ private:
     EeDecodedBlockCache decodedBlockCache_{};
     EeArm64BlockCompiler arm64BlockCompiler_{};
     EeArm64CodeCache arm64CodeCache_{};
+    EeArm64ExecutableCache arm64ExecutableCache_{};
     std::uint32_t activeBlockStartPc_ = 0U;
     std::uint32_t activeBlockInstructionCount_ = 0U;
     SystemState state_ = SystemState::Uninitialized;

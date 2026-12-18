@@ -138,6 +138,21 @@ std::string formatRunResult(
            << ",unsupported=" << arm64Cache.unsupportedBlocks
            << ",words=" << arm64Cache.emittedWords << '}';
 
+    const auto& executableCache = result.arm64ExecutableCacheStats;
+    output << "; arm64_exec={resident=" << executableCache.residentBuffers
+           << ",hits=" << executableCache.cacheHits
+           << ",published=" << executableCache.publishedBuffers
+           << ",invalidated=" << executableCache.invalidatedBuffers
+           << ",evicted=" << executableCache.evictedBuffers
+           << ",alloc_fail=" << executableCache.allocationFailures
+           << ",protect_fail=" << executableCache.protectionFailures
+           << ",stale=" << executableCache.staleSources
+           << ",unsupported=" << executableCache.unsupportedPlatforms
+           << ",malformed=" << executableCache.malformedImages
+           << ",bti_fallback=" << executableCache.btiFallbacks
+           << ",resident_bytes=" << executableCache.residentBytes
+           << ",published_bytes=" << executableCache.publishedCodeBytes << '}';
+
     return output.str();
 }
 

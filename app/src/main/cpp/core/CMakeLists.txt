@@ -7,6 +7,7 @@ add_library(droidsx2_engine STATIC
     src/ps2/ee_interpreter.cpp
     src/ps2/ps2_system.cpp
     src/ps2/ee_arm64_block_compiler.cpp
+    src/ps2/ee_arm64_executable_cache.cpp
 )
 
 target_include_directories(droidsx2_engine

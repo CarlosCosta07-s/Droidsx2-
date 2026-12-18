@@ -43,6 +43,7 @@ void Ps2System::shutdown() noexcept {
     blockProfiler_.reset();
     decodedBlockCache_.reset();
     arm64CodeCache_.reset();
+    arm64ExecutableCache_.reset();
     interpreter_.reset();
     memoryBus_.reset();
     cop0_.reset();
@@ -177,6 +178,7 @@ EeRunResult Ps2System::runInstructions(std::uint32_t maximumInstructions) noexce
     }
     result.decodedCacheStats = decodedBlockCache_.stats();
     result.arm64CodeCacheStats = arm64CodeCache_.stats();
+    result.arm64ExecutableCacheStats = arm64ExecutableCache_.stats();
     return result;
 }
 

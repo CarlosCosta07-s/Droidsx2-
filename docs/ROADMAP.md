@@ -43,14 +43,15 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [x] Decodificar os blocos quentes do EE em cache fixa de opcodes, incluindo branch delay slots e validação de stamps virtuais/físicos.
 - [x] Emitir imagens de código AArch64 para o subconjunto DADDU/DSUBU/AND/OR/XOR/NOR/DADDIU/ANDI/ORI/XORI/LUI, preservando desvios e instruções ainda não suportadas no interpretador.
 - [x] Manter cache fixa de quatro imagens ARM64, validada pelos stamps de código e com retomada no PC da primeira instrução não compilada.
-- [ ] Alocar páginas executáveis Android com transição RW→RX, sincronização de instruction cache e saída segura para o interpretador.
+- [x] Implementar cache Android ARM64 de páginas anônimas com transição RW→RX, prefixo BTI C, sincronização do instruction cache e fallback sem execução quando a publicação falha.
+- [ ] Validar a alocação/proteção RW→RX em dispositivo Android ARM64 e comparar blocos executados com o interpretador antes de habilitar chamadas JIT.
 - [ ] Implementar VTLB/fast path somente após medir e validar o interpretador de referência.
 - [ ] Implementar ROM1/ROM2 e validação ROMDIR/ROMVER.
 - [x] Mapear a janela de extensão DMA `0x1000F500–0x1000F5FF` como armazenamento de bootstrap, sem semântica DMA completa.
 - [x] Implementar banco inicial RCNT0–3 com count/mode/target/hold e divisores de clock.
 - [ ] Implementar MMIO completo, registradores DMA e semântica real de todos os dispositivos.
 
-Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o subconjunto inicial do interpretador EE estão integrados em `Ps2System` e cobertos por testes host. A ponte JNI também registra falhas de execução no Logcat Android com o contexto COP0 para facilitar a validação no aparelho. O interpretador ainda não é completo, as fontes especiais ERL, caches funcionais e controladora de interrupções continuam pendentes. RCNT, PADDUW, HI1/LO1 e POR cobrem parte do trecho de reset com sincronismo provisório; a BIOS real ainda não foi executada ponta a ponta.
+Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o subconjunto inicial do interpretador EE estão integrados em `Ps2System` e cobertos por testes host. A ponte JNI também registra falhas de execução no Logcat Android com o contexto COP0 para facilitar a validação no aparelho. O interpretador ainda não é completo, as fontes especiais ERL, caches funcionais e controladora de interrupções continuam pendentes. A cache de código ARM64 já publica páginas RW→RX no alvo Android, mas essas páginas ainda não são executadas; a validação em aparelho e a comparação diferencial continuam pendentes. RCNT, PADDUW, HI1/LO1 e POR cobrem parte do trecho de reset com sincronismo provisório; a BIOS real ainda não foi executada ponta a ponta.
 
 ## M2 — Emotion Engine
 - [ ] Definir estado completo do R5900: GPRs, HI/LO, PC, COP0, FPU/COP1 e unidades multimídia.

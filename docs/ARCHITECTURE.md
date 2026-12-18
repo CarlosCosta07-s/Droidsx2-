@@ -33,7 +33,8 @@ Estrutura atual:
 - `core/ps2/ps2_system`: ciclo de vida inicial dos recursos de sistema.
 - `core/ps2/ee_block_profiler`: seleção dos blocos básicos mais executados sem alocação no caminho do EE.
 - `core/ps2/ee_decoded_block_cache`: cache limitada de opcodes pré-decodificados, com branch delay slots e invalidação por versão de página/TLB.
-- `core/ps2/ee_arm64_block_compiler`: emissor AArch64 para o subconjunto inteiro não condicional e cache limitada de imagens compiladas; os bytes ainda não são executados, pois W^X e validação diferencial em aparelho estão pendentes.
+- `core/ps2/ee_arm64_block_compiler`: emissor AArch64 para o subconjunto inteiro não condicional e cache limitada de imagens compiladas, protegida pelos stamps das páginas-fonte.
+- `core/ps2/ee_arm64_executable_cache`: publicação Android ARM64 de páginas anônimas com transição estrita RW → RX, prefixo BTI C, sincronização do instruction cache, cache de quatro páginas e fallback explícito. As entradas publicadas ainda não são chamadas; o interpretador continua sendo o único backend de execução até a validação diferencial em aparelho.
 - `droidsx2_jni.cpp`: adaptador JNI do motor próprio e diagnóstico Logcat Android.
 
 ## Subsistema de memória implementado
@@ -67,3 +68,10 @@ As referências não substituem testes próprios. Toda implementação no motor 
 ## Critério de conclusão
 
 Nenhum subsistema será marcado como concluído apenas por compilar. A integração precisa de testes de regressão, verificação de estado e validação em aparelho Android ARM64.
+
+
+## Publicação de código ARM64
+
+O caminho de publicação é separado do compilador e só é habilitado quando o processo é Android ARM64. A memória anônima começa com permissões RW sem execução; após copiar o prefixo BTI C e as palavras geradas, o código sincroniza o instruction cache e troca as permissões para RX com `mprotect`. Nenhuma região RWX é criada. Se a alocação ou a proteção falhar, a imagem não é publicada e a execução permanece no interpretador. Em kernels sem suporte ao sinalizador opcional `PROT_BTI`, o caminho pode repetir a proteção somente com RX, mantendo o landing pad BTI no início da página.
+
+A cache de páginas executáveis tem quatro entradas, verifica novamente os stamps de código virtual/físico antes da publicação e invalida uma página quando a origem muda. O diagnóstico JNI expõe ocupação, acertos, invalidações, falhas de alocação/proteção, fallback BTI e bytes mapeados. O endereço de entrada é guardado, mas não é invocado nesta etapa: ainda faltam teste real do mapeamento em dispositivo, comparação diferencial bloco-a-bloco com o interpretador e validação de estado/temporização antes de habilitar qualquer execução JIT.
