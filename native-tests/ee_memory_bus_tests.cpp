@@ -340,6 +340,59 @@ void testUnimplementedMmioReportsKnownRegionAndBusError() {
           "faulting MMIO address is identified as IPU");
 }
 
+void testPcsx2GsPrivilegedRegisters() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t gsCsr = 0xB2001000U;
+    constexpr std::uint32_t gsImr = 0xB2001010U;
+    constexpr std::uint32_t gsSigLblId = 0xB2001080U;
+
+    std::uint64_t csr = 0U;
+    const auto initialCsr = bus.read64(gsCsr, csr);
+    check(initialCsr.succeeded() && csr == 0x551B4000ULL,
+          "GS privileged CSR starts with reset FIFO/revision/ID readback");
+
+    std::uint8_t csrByte = 0U;
+    const auto csrByteRead = bus.read8(gsCsr + 1U, csrByte);
+    check(csrByteRead.succeeded() && csrByte == 0x40U,
+          "GS CSR byte reads select the correct little-endian byte lane");
+    std::uint16_t csrHalf = 0U;
+    const auto csrHalfRead = bus.read16(gsCsr + 2U, csrHalf);
+    check(csrHalfRead.succeeded() && csrHalf == 0x551BU,
+          "GS CSR halfword reads select the correct upper halfword lane");
+
+    const auto imrWrite = bus.write32(gsImr, 0xFFFFFFFFU);
+    check(imrWrite.succeeded() && imrWrite.physicalAddress == 0x12001010U,
+          "GS IMR accepts a 32-bit write at the privileged register address");
+    std::uint32_t imrReadMirror = 0U;
+    const auto imrRead = bus.read32(gsImr, imrReadMirror);
+    check(imrRead.succeeded() && imrReadMirror == 0x551B4000U,
+          "GS IMR read mirrors CSR rather than returning the write-only mask");
+
+    check(bus.write64(gsSigLblId, 0x12345678ABCDEF01ULL).succeeded(),
+          "GS SIGLBLID accepts a 64-bit write");
+    std::uint64_t sigLblId = 0U;
+    const auto sigRead = bus.read64(gsSigLblId, sigLblId);
+    check(sigRead.succeeded() && sigLblId == 0x12345678ABCDEF01ULL,
+          "GS SIGLBLID is directly readable and retains its register value");
+
+    check(bus.write32(gsCsr, 1U).succeeded(),
+          "GS CSR accepts write-one-to-clear interrupt status bits");
+    check(bus.write32(gsCsr, 1U << 9U).succeeded(),
+          "GS CSR reset command is accepted");
+    const auto csrAfterReset = bus.read64(gsCsr, csr);
+    check(csrAfterReset.succeeded() && csr == 0x551B4000ULL,
+          "GS CSR reset restores the documented reset status");
+    sigLblId = 0xFFFFFFFFFFFFFFFFULL;
+    const auto sigAfterReset = bus.read64(gsSigLblId, sigLblId);
+    check(sigAfterReset.succeeded() && sigLblId == 0U,
+          "GS reset clears privileged SIGLBLID storage");
+}
+
 void testPcsx2GsRegisterPage0SMode1Write() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -449,6 +502,7 @@ int main() {
     testPcsx2EeMmioMapClassification();
     testUnimplementedMmioReportsKnownRegionAndBusError();
     testPcsx2IopHardwarePage3ToolRegisters();
+    testPcsx2GsPrivilegedRegisters();
     testPcsx2GsRegisterPage0SMode1Write();
     testBootstrapMmioAndEeRootCounters();
     testScratchpadTlbMapping();

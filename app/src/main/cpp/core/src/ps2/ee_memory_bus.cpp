@@ -110,6 +110,128 @@ bool EeMemoryBus::isDeviceRegion(std::uint32_t physicalAddress) noexcept {
             physicalAddress < kGsPrivilegedPage1End);
 }
 
+bool EeMemoryBus::readGsRegister(
+    std::uint32_t physicalAddress,
+    std::uint8_t width,
+    std::uint64_t& value) const noexcept {
+    if (width == 0U || width > 8U) {
+        return false;
+    }
+
+    const bool page0 = physicalAddress >= kGsRegisterPage0Start &&
+                       physicalAddress < kGsRegisterPage0End;
+    const bool page1 = physicalAddress >= kGsPrivilegedPage1Start &&
+                       physicalAddress < kGsPrivilegedPage1End;
+    if (!page0 && !page1) {
+        return false;
+    }
+
+    const std::uint32_t pageEnd = page0 ? kGsRegisterPage0End : kGsPrivilegedPage1End;
+    if (width > pageEnd - physicalAddress) {
+        return false;
+    }
+
+    if (page1) {
+        const std::uint32_t offset = physicalAddress - kGsPrivilegedPage1Start;
+        if ((offset & ~0x0FU) == 0x80U) {
+            // SIGLBLID is directly readable. Other privileged-page reads
+            // follow PCSX2 and mirror CSR.
+            value = 0U;
+            for (std::uint8_t byte = 0U; byte < width; ++byte) {
+                value |= static_cast<std::uint64_t>(gsPrivilegedPage1_[offset + byte]) <<
+                         (static_cast<std::uint32_t>(byte) * 8U);
+            }
+            return true;
+        }
+    }
+
+    const std::uint32_t offset = physicalAddress - (page0
+        ? kGsRegisterPage0Start : kGsPrivilegedPage1Start);
+    const std::uint32_t csrLane =
+        (offset & 0x0FU) & ~(static_cast<std::uint32_t>(width) - 1U);
+    value = csrLane < 8U ? (gsCsrStatus_ >> (csrLane * 8U)) : 0U;
+    if (width < 8U) {
+        value &= (1ULL << (static_cast<std::uint32_t>(width) * 8U)) - 1ULL;
+    }
+    return true;
+}
+
+void EeMemoryBus::resetGsRegisters() noexcept {
+    gsRegisterPage0_.fill(0U);
+    gsPrivilegedPage1_.fill(0U);
+    gsCsrStatus_ = kGsCsrResetReadback;
+    gsImr_ = 0x00007F00U;
+}
+
+void EeMemoryBus::writeGsCsr(std::uint32_t value) noexcept {
+    if ((value & (1U << 9U)) != 0U) {
+        resetGsRegisters();
+        return;
+    }
+    // SIGNAL, FINISH, HSINT, VSINT and EDWINT are write-one-to-clear.
+    gsCsrStatus_ &= ~static_cast<std::uint64_t>(value & 0x1FU);
+}
+
+void EeMemoryBus::writeGsImr(std::uint32_t value) noexcept {
+    gsImr_ = (value & 0x1F00U) | 0x6000U;
+}
+
+bool EeMemoryBus::writeGsRegister(
+    std::uint32_t physicalAddress,
+    std::uint8_t width,
+    std::uint64_t value) noexcept {
+    if (width == 0U || width > 8U) {
+        return false;
+    }
+
+    const bool page0 = physicalAddress >= kGsRegisterPage0Start &&
+                       physicalAddress < kGsRegisterPage0End;
+    const bool page1 = physicalAddress >= kGsPrivilegedPage1Start &&
+                       physicalAddress < kGsPrivilegedPage1End;
+    if (!page0 && !page1) {
+        return false;
+    }
+
+    const std::uint32_t pageEnd = page0 ? kGsRegisterPage0End : kGsPrivilegedPage1End;
+    if (width > pageEnd - physicalAddress) {
+        return false;
+    }
+
+    if (page0) {
+        const std::uint32_t offset = physicalAddress - kGsRegisterPage0Start;
+        for (std::uint8_t byte = 0U; byte < width; ++byte) {
+            gsRegisterPage0_[offset + byte] = static_cast<std::uint8_t>(
+                (value >> (static_cast<std::uint32_t>(byte) * 8U)) & 0xFFU);
+        }
+        return true;
+    }
+
+    const std::uint32_t offset = physicalAddress - kGsPrivilegedPage1Start;
+    // Match the CSR access widths/lanes intercepted by the PCSX2 GS handlers.
+    if (offset <= 3U && width == 1U) {
+        writeGsCsr(static_cast<std::uint32_t>(value) << (offset * 8U));
+        return true;
+    }
+    if ((offset == 0U || offset == 2U) && width == 2U) {
+        writeGsCsr(static_cast<std::uint32_t>(value) << (offset * 8U));
+        return true;
+    }
+    if (offset == 0U && (width == 4U || width == 8U)) {
+        writeGsCsr(static_cast<std::uint32_t>(value));
+        return true;
+    }
+    if (offset == 0x10U && (width == 2U || width == 4U || width == 8U)) {
+        writeGsImr(static_cast<std::uint32_t>(value));
+        return true;
+    }
+
+    for (std::uint8_t byte = 0U; byte < width; ++byte) {
+        gsPrivilegedPage1_[offset + byte] = static_cast<std::uint8_t>(
+            (value >> (static_cast<std::uint32_t>(byte) * 8U)) & 0xFFU);
+    }
+    return true;
+}
+
 bool EeMemoryBus::readDevice(
     std::uint32_t physicalAddress,
     std::uint8_t width,
@@ -118,21 +240,11 @@ bool EeMemoryBus::readDevice(
         return true;
     }
 
-    if (physicalAddress >= kGsRegisterPage0Start &&
-        physicalAddress < kGsRegisterPage0End &&
-        width <= 8U &&
-        physicalAddress + width <= kGsRegisterPage0End) {
-        // PCSX2's gsRead8/16/32/64 handlers mirror CSR for ordinary GS
-        // register reads. SIGLBLID and the privileged page are separate.
-        const std::uint32_t csrOffset =
-            (physicalAddress & 0x0FU) &
-            ~(static_cast<std::uint32_t>(width) - 1U);
-        value = csrOffset < 8U ?
-            (kGsCsrResetReadback >> (csrOffset * 8U)) : 0U;
-        if (width < 8U) {
-            value &= (1ULL << (static_cast<std::uint32_t>(width) * 8U)) - 1ULL;
-        }
-        return true;
+    if ((physicalAddress >= kGsRegisterPage0Start &&
+         physicalAddress < kGsRegisterPage0End) ||
+        (physicalAddress >= kGsPrivilegedPage1Start &&
+         physicalAddress < kGsPrivilegedPage1End)) {
+        return readGsRegister(physicalAddress, width, value);
     }
 
     if (physicalAddress >= kIopHardwarePage3Start &&
@@ -180,18 +292,11 @@ bool EeMemoryBus::writeDevice(
         return true;
     }
 
-    if (physicalAddress >= kGsRegisterPage0Start &&
-        physicalAddress < kGsRegisterPage0End &&
-        width <= 8U &&
-        physicalAddress + width <= kGsRegisterPage0End) {
-        // Page 0 writes (including SMODE1 at offset 0x10) are stored in
-        // the GS register bank. Video-mode side effects require the GS scheduler.
-        const std::uint32_t offset = physicalAddress - kGsRegisterPage0Start;
-        for (std::uint8_t byte = 0U; byte < width; ++byte) {
-            gsRegisterPage0_[offset + byte] = static_cast<std::uint8_t>(
-                (value >> (static_cast<std::uint32_t>(byte) * 8U)) & 0xFFU);
-        }
-        return true;
+    if ((physicalAddress >= kGsRegisterPage0Start &&
+         physicalAddress < kGsRegisterPage0End) ||
+        (physicalAddress >= kGsPrivilegedPage1Start &&
+         physicalAddress < kGsPrivilegedPage1End)) {
+        return writeGsRegister(physicalAddress, width, value);
     }
 
     if (physicalAddress >= kIopHardwarePage3Start &&

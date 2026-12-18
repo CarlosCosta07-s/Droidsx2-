@@ -123,6 +123,17 @@ private:
         std::uint32_t physicalAddress,
         std::uint8_t width,
         std::uint64_t value) noexcept;
+    bool readGsRegister(
+        std::uint32_t physicalAddress,
+        std::uint8_t width,
+        std::uint64_t& value) const noexcept;
+    bool writeGsRegister(
+        std::uint32_t physicalAddress,
+        std::uint8_t width,
+        std::uint64_t value) noexcept;
+    void writeGsCsr(std::uint32_t value) noexcept;
+    void writeGsImr(std::uint32_t value) noexcept;
+    void resetGsRegisters() noexcept;
 
     EeMemory& memory_;
     EeCop0& cop0_;
@@ -130,6 +141,9 @@ private:
     std::array<std::uint8_t, 0x100U> dmacExtension_{};
     std::array<std::uint8_t, 0x1000U> iopHardwarePage3_{};
     std::array<std::uint8_t, 0x1000U> gsRegisterPage0_{};
+    std::array<std::uint8_t, 0x1000U> gsPrivilegedPage1_{};
+    std::uint64_t gsCsrStatus_ = 0x00000000551B4000ULL;
+    [[maybe_unused]] std::uint32_t gsImr_ = 0x00007F00U;
 
 };
 
