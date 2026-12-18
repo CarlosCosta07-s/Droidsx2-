@@ -11,7 +11,7 @@ constexpr std::uint8_t kKseg0Cached = 3U;
 constexpr std::uint8_t kKseg1Uncached = 2U;
 
 constexpr bool isSupportedWidth(std::uint8_t width) noexcept {
-    return width == 1U || width == 2U || width == 4U || width == 8U;
+    return width == 1U || width == 2U || width == 4U || width == 8U || width == 16U;
 }
 } // namespace
 
@@ -161,6 +161,32 @@ EeMemoryAccessResult EeMemoryBus::read64(
     return result;
 }
 
+EeMemoryAccessResult EeMemoryBus::read128(
+    std::uint32_t virtualAddress,
+    std::uint64_t& low,
+    std::uint64_t& high) const noexcept {
+    auto result = translate(virtualAddress, 16U, EeTlbAccess::Read);
+    if (!result.succeeded()) return result;
+
+    if (result.physicalAddress > 0xFFFFFFF7U) {
+        result.fault = EeMemoryFault::BusError;
+        return result;
+    }
+
+    std::uint64_t lowValue = 0U;
+    std::uint64_t highValue = 0U;
+    if (!memory_.read64(result.physicalAddress, lowValue) ||
+        !memory_.read64(result.physicalAddress + 8U, highValue)) {
+        result.fault = EeMemoryFault::BusError;
+        return result;
+    }
+
+    low = lowValue;
+    high = highValue;
+    return result;
+}
+
+
 EeMemoryAccessResult EeMemoryBus::write8(
     std::uint32_t virtualAddress, std::uint8_t value) noexcept {
     auto result = translate(virtualAddress, 1U, EeTlbAccess::Write);
@@ -189,5 +215,25 @@ EeMemoryAccessResult EeMemoryBus::write64(
     if (!memory_.write64(result.physicalAddress, value)) result.fault = EeMemoryFault::BusError;
     return result;
 }
+
+EeMemoryAccessResult EeMemoryBus::write128(
+    std::uint32_t virtualAddress,
+    std::uint64_t low,
+    std::uint64_t high) noexcept {
+    auto result = translate(virtualAddress, 16U, EeTlbAccess::Write);
+    if (!result.succeeded()) return result;
+
+    if (result.physicalAddress > 0xFFFFFFF7U) {
+        result.fault = EeMemoryFault::BusError;
+        return result;
+    }
+
+    if (!memory_.write64(result.physicalAddress, low) ||
+        !memory_.write64(result.physicalAddress + 8U, high)) {
+        result.fault = EeMemoryFault::BusError;
+    }
+    return result;
+}
+
 
 } // namespace droidsx2::core::ps2

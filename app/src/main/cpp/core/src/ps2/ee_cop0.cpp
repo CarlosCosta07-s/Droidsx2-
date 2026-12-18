@@ -122,6 +122,27 @@ void EeCop0::tlbProbe() noexcept {
         kIndexProbeFailure : index;
 }
 
+bool EeCop0::setExtendedInterruptEnable(bool enable) noexcept {
+    constexpr std::uint32_t kStatusEdi = 1U << 17U;
+    constexpr std::uint32_t kStatusEie = 1U << 16U;
+    constexpr std::uint32_t kStatusKsuMask = 0x18U;
+
+    const std::uint32_t status = registers_[Status];
+    const bool privileged = (status & kStatusEdi) != 0U ||
+                            (status & (kStatusExl | kStatusErl)) != 0U ||
+                            (status & kStatusKsuMask) == 0U;
+    if (!privileged) {
+        return false;
+    }
+
+    if (enable) {
+        registers_[Status] |= kStatusEie;
+    } else {
+        registers_[Status] &= ~kStatusEie;
+    }
+    return true;
+}
+
 void EeCop0::advanceRandom() noexcept {
     const std::uint32_t wired = registers_[Wired] & kWiredMask;
     const std::uint32_t random = registers_[Random] & kTlbIndexMask;

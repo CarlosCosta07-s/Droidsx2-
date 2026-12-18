@@ -81,6 +81,35 @@ constexpr std::uint32_t effectiveAddress(std::uint64_t base,
     return static_cast<std::uint32_t>(base) +
            static_cast<std::uint32_t>(static_cast<std::int32_t>(immediate));
 }
+constexpr std::uint32_t kLwlMask[4] = {0x00FFFFFFU,0x0000FFFFU,0x000000FFU,0x00000000U};
+constexpr std::uint32_t kLwrMask[4] = {0x00000000U,0xFF000000U,0xFFFF0000U,0xFFFFFF00U};
+constexpr std::uint32_t kLwlShift[4] = {24U,16U,8U,0U};
+constexpr std::uint32_t kLwrShift[4] = {0U,8U,16U,24U};
+constexpr std::uint32_t kSwlMask[4] = {0xFFFFFF00U,0xFFFF0000U,0xFF000000U,0x00000000U};
+constexpr std::uint32_t kSwrMask[4] = {0x00000000U,0x000000FFU,0x0000FFFFU,0x00FFFFFFU};
+constexpr std::uint32_t kSwlShift[4] = {24U,16U,8U,0U};
+constexpr std::uint32_t kSwrShift[4] = {0U,8U,16U,24U};
+constexpr std::uint64_t kLdlMask[8] = {
+    0x00FFFFFFFFFFFFFFULL,0x0000FFFFFFFFFFFFULL,0x000000FFFFFFFFFFULL,0x00000000FFFFFFFFULL,
+    0x0000000000FFFFFFULL,0x000000000000FFFFULL,0x00000000000000FFULL,0x0000000000000000ULL
+};
+constexpr std::uint64_t kLdrMask[8] = {
+    0x0000000000000000ULL,0xFF00000000000000ULL,0xFFFF000000000000ULL,0xFFFFFF0000000000ULL,
+    0xFFFFFFFF00000000ULL,0xFFFFFFFFFF000000ULL,0xFFFFFFFFFFFF0000ULL,0xFFFFFFFFFFFFFF00ULL
+};
+constexpr std::uint32_t kLdlShift[8] = {56U,48U,40U,32U,24U,16U,8U,0U};
+constexpr std::uint32_t kLdrShift[8] = {0U,8U,16U,24U,32U,40U,48U,56U};
+constexpr std::uint64_t kSdlMask[8] = {
+    0xFFFFFFFFFFFFFF00ULL,0xFFFFFFFFFFFF0000ULL,0xFFFFFFFFFF000000ULL,0xFFFFFFFF00000000ULL,
+    0xFFFFFF0000000000ULL,0xFFFF000000000000ULL,0xFF00000000000000ULL,0x0000000000000000ULL
+};
+constexpr std::uint64_t kSdrMask[8] = {
+    0x0000000000000000ULL,0x00000000000000FFULL,0x000000000000FFFFULL,0x0000000000FFFFFFULL,
+    0x00000000FFFFFFFFULL,0x000000FFFFFFFFFFULL,0x0000FFFFFFFFFFFFULL,0x00FFFFFFFFFFFFFFULL
+};
+constexpr std::uint32_t kSdlShift[8] = {56U,48U,40U,32U,24U,16U,8U,0U};
+constexpr std::uint32_t kSdrShift[8] = {0U,8U,16U,24U,32U,40U,48U,56U};
+
 } // namespace
 
 void EeInterpreter::reset() noexcept {
@@ -287,6 +316,22 @@ EeStepResult EeInterpreter::step() noexcept {
         case 0x13U: // MTLO
             state_.lo.low = rsValue;
             break;
+        case 0x0AU: // MOVZ
+            if (rtValue == 0U) writeGpr(state_, rd, rsValue);
+            break;
+        case 0x0BU: // MOVN
+            if (rtValue != 0U) writeGpr(state_, rd, rsValue);
+            break;
+        case 0x14U: // DSLLV
+            writeGpr(state_, rd, rtValue << (static_cast<std::uint32_t>(rsValue) & 0x3FU));
+            break;
+        case 0x16U: // DSRLV
+            writeGpr(state_, rd, rtValue >> (static_cast<std::uint32_t>(rsValue) & 0x3FU));
+            break;
+        case 0x17U: // DSRAV
+            writeGpr(state_, rd, arithmeticShiftRight64(
+                rtValue, static_cast<std::uint32_t>(rsValue) & 0x3FU));
+            break;
         case 0x18U: { // MULT
             const std::int64_t lhs = signedValue32(static_cast<std::uint32_t>(rsValue));
             const std::int64_t rhs = signedValue32(static_cast<std::uint32_t>(rtValue));
@@ -364,6 +409,30 @@ EeStepResult EeInterpreter::step() noexcept {
         case 0x27U: writeGpr(state_, rd, ~(rsValue | rtValue)); break; // NOR
         case 0x2AU: writeGpr(state_, rd, signedValue64(rsValue) < signedValue64(rtValue)); break; // SLT
         case 0x2BU: writeGpr(state_, rd, rsValue < rtValue); break; // SLTU
+        case 0x30U: // TGE
+            if (signedValue64(rsValue) >= signedValue64(rtValue))
+                return raiseException(EeExceptionCode::Trap, instructionPc, inDelaySlot, instruction);
+            break;
+        case 0x31U: // TGEU
+            if (rsValue >= rtValue)
+                return raiseException(EeExceptionCode::Trap, instructionPc, inDelaySlot, instruction);
+            break;
+        case 0x32U: // TLT
+            if (signedValue64(rsValue) < signedValue64(rtValue))
+                return raiseException(EeExceptionCode::Trap, instructionPc, inDelaySlot, instruction);
+            break;
+        case 0x33U: // TLTU
+            if (rsValue < rtValue)
+                return raiseException(EeExceptionCode::Trap, instructionPc, inDelaySlot, instruction);
+            break;
+        case 0x34U: // TEQ
+            if (rsValue == rtValue)
+                return raiseException(EeExceptionCode::Trap, instructionPc, inDelaySlot, instruction);
+            break;
+        case 0x36U: // TNE
+            if (rsValue != rtValue)
+                return raiseException(EeExceptionCode::Trap, instructionPc, inDelaySlot, instruction);
+            break;
         case 0x2CU: // DADD
         case 0x2DU: { // DADDU
             const std::uint64_t sum = rsValue + rtValue;
@@ -403,11 +472,20 @@ EeStepResult EeInterpreter::step() noexcept {
         bool taken = false;
         bool likely = false;
         bool link = false;
+        bool trapInstruction = false;
+        const std::uint64_t signExtendedImmediate =
+            static_cast<std::uint64_t>(static_cast<std::int64_t>(immediate));
         switch (rt) {
         case 0x00U: taken = negative; break; // BLTZ
         case 0x01U: taken = !negative; break; // BGEZ
         case 0x02U: taken = negative; likely = true; break; // BLTZL
         case 0x03U: taken = !negative; likely = true; break; // BGEZL
+        case 0x08U: trapInstruction = true; taken = signedValue64(rsValue) >= immediate; break; // TGEI
+        case 0x09U: trapInstruction = true; taken = rsValue >= signExtendedImmediate; break; // TGEIU
+        case 0x0AU: trapInstruction = true; taken = signedValue64(rsValue) < immediate; break; // TLTI
+        case 0x0BU: trapInstruction = true; taken = rsValue < signExtendedImmediate; break; // TLTIU
+        case 0x0CU: trapInstruction = true; taken = rsValue == signExtendedImmediate; break; // TEQI
+        case 0x0EU: trapInstruction = true; taken = rsValue != signExtendedImmediate; break; // TNEI
         case 0x10U: taken = negative; link = true; break; // BLTZAL
         case 0x11U: taken = !negative; link = true; break; // BGEZAL
         case 0x12U: taken = negative; likely = true; link = true; break; // BLTZALL
@@ -417,6 +495,13 @@ EeStepResult EeInterpreter::step() noexcept {
         if (!supported) {
             return raiseException(EeExceptionCode::ReservedInstruction,
                                   instructionPc, inDelaySlot, instruction);
+        }
+        if (trapInstruction) {
+            if (taken) {
+                return raiseException(EeExceptionCode::Trap,
+                                      instructionPc, inDelaySlot, instruction);
+            }
+            break;
         }
         if (link && taken) {
             writeGpr(state_, 31U, static_cast<std::uint64_t>(instructionPc + 8U));
@@ -476,7 +561,9 @@ EeStepResult EeInterpreter::step() noexcept {
     case 0x10U: { // COP0
         const std::uint8_t cop0Register = static_cast<std::uint8_t>(rd);
         if (rs == 0x00U) { // MFC0
-            writeGpr(state_, rt, signExtend32(cop0_.readRegister(cop0Register)));
+            std::uint32_t value = cop0_.readRegister(cop0Register);
+            if (cop0Register == EeCop0::Status) value &= 0xF0C79C1FU;
+            writeGpr(state_, rt, signExtend32(value));
             break;
         }
         if (rs == 0x04U) { // MTC0
@@ -492,6 +579,8 @@ EeStepResult EeInterpreter::step() noexcept {
         case 0x02U: cop0_.tlbWriteIndexed(); break; // TLBWI
         case 0x06U: cop0_.tlbWriteRandom(); break; // TLBWR
         case 0x08U: cop0_.tlbProbe(); break; // TLBP
+        case 0x38U: cop0_.setExtendedInterruptEnable(true); break; // EI
+        case 0x39U: cop0_.setExtendedInterruptEnable(false); break; // DI
         case 0x18U: { // ERET
             if (inDelaySlot) {
                 return raiseException(EeExceptionCode::ReservedInstruction,
@@ -536,6 +625,38 @@ EeStepResult EeInterpreter::step() noexcept {
         break;
     }
 
+    case 0x1AU: { // LDL
+        const std::uint32_t address = effectiveAddress(rsValue, immediate);
+        const std::uint32_t shift = address & 7U;
+        std::uint64_t memoryValue = 0U;
+        const auto accessResult = memoryBus_.read64(address & ~7U, memoryValue);
+        if (!accessResult.succeeded()) return memoryFailure(accessResult, EeTlbAccess::Read);
+        writeGpr(state_, rt, (rtValue & kLdlMask[shift]) |
+                              (memoryValue << kLdlShift[shift]));
+        break;
+    }
+    case 0x1BU: { // LDR
+        const std::uint32_t address = effectiveAddress(rsValue, immediate);
+        const std::uint32_t shift = address & 7U;
+        std::uint64_t memoryValue = 0U;
+        const auto accessResult = memoryBus_.read64(address & ~7U, memoryValue);
+        if (!accessResult.succeeded()) return memoryFailure(accessResult, EeTlbAccess::Read);
+        writeGpr(state_, rt, (rtValue & kLdrMask[shift]) |
+                              (memoryValue >> kLdrShift[shift]));
+        break;
+    }
+    case 0x1EU: { // LQ: quadword loads silently align down to 16 bytes.
+        const std::uint32_t address = effectiveAddress(rsValue, immediate) & ~0xFU;
+        std::uint64_t low = 0U;
+        std::uint64_t high = 0U;
+        const auto accessResult = memoryBus_.read128(address, low, high);
+        if (!accessResult.succeeded()) return memoryFailure(accessResult, EeTlbAccess::Read);
+        if (rt != 0U) {
+            state_.gpr[rt].low = low;
+            state_.gpr[rt].high = high;
+        }
+        break;
+    }
     case 0x20U: { // LB
         std::uint8_t value = 0;
         const auto accessResult = memoryBus_.read8(effectiveAddress(rsValue, immediate), value);
@@ -548,6 +669,18 @@ EeStepResult EeInterpreter::step() noexcept {
         const auto accessResult = memoryBus_.read16(effectiveAddress(rsValue, immediate), value);
         if (!accessResult.succeeded()) return memoryFailure(accessResult, EeTlbAccess::Read);
         writeGpr(state_, rt, signExtend16(value));
+        break;
+    }
+    case 0x22U: { // LWL
+        const std::uint32_t address = effectiveAddress(rsValue, immediate);
+        const std::uint32_t shift = address & 3U;
+        std::uint32_t memoryValue = 0U;
+        const auto accessResult = memoryBus_.read32(address & ~3U, memoryValue);
+        if (!accessResult.succeeded()) return memoryFailure(accessResult, EeTlbAccess::Read);
+        const std::uint32_t merged =
+            (static_cast<std::uint32_t>(rtValue) & kLwlMask[shift]) |
+            (memoryValue << kLwlShift[shift]);
+        writeGpr(state_, rt, signExtend32(merged));
         break;
     }
     case 0x23U: { // LW
@@ -571,11 +704,34 @@ EeStepResult EeInterpreter::step() noexcept {
         writeGpr(state_, rt, value);
         break;
     }
+    case 0x26U: { // LWR
+        const std::uint32_t address = effectiveAddress(rsValue, immediate);
+        const std::uint32_t shift = address & 3U;
+        std::uint32_t memoryValue = 0U;
+        const auto accessResult = memoryBus_.read32(address & ~3U, memoryValue);
+        if (!accessResult.succeeded()) return memoryFailure(accessResult, EeTlbAccess::Read);
+        const std::uint32_t merged =
+            (static_cast<std::uint32_t>(rtValue) & kLwrMask[shift]) |
+            (memoryValue >> kLwrShift[shift]);
+        if (shift == 0U) {
+            writeGpr(state_, rt, signExtend32(merged));
+        } else if (rt != 0U) {
+            state_.gpr[rt].low = (rtValue & 0xFFFFFFFF00000000ULL) | merged;
+        }
+        break;
+    }
     case 0x27U: { // LWU
         std::uint32_t value = 0;
         const auto accessResult = memoryBus_.read32(effectiveAddress(rsValue, immediate), value);
         if (!accessResult.succeeded()) return memoryFailure(accessResult, EeTlbAccess::Read);
         writeGpr(state_, rt, value);
+        break;
+    }
+    case 0x1FU: { // SQ: quadword stores silently align down to 16 bytes.
+        const std::uint32_t address = effectiveAddress(rsValue, immediate) & ~0xFU;
+        const auto accessResult = memoryBus_.write128(
+            address, rtValue, rt == 0U ? 0U : state_.gpr[rt].high);
+        if (!accessResult.succeeded()) return memoryFailure(accessResult, EeTlbAccess::Write);
         break;
     }
     case 0x28U: { // SB
@@ -590,12 +746,65 @@ EeStepResult EeInterpreter::step() noexcept {
         if (!accessResult.succeeded()) return memoryFailure(accessResult, EeTlbAccess::Write);
         break;
     }
+    case 0x2AU: { // SWL
+        const std::uint32_t address = effectiveAddress(rsValue, immediate);
+        const std::uint32_t shift = address & 3U;
+        std::uint32_t memoryValue = 0U;
+        const auto readResult = memoryBus_.read32(address & ~3U, memoryValue);
+        if (!readResult.succeeded()) return memoryFailure(readResult, EeTlbAccess::Read);
+        const std::uint32_t merged =
+            (static_cast<std::uint32_t>(rtValue) >> kSwlShift[shift]) |
+            (memoryValue & kSwlMask[shift]);
+        const auto writeResult = memoryBus_.write32(address & ~3U, merged);
+        if (!writeResult.succeeded()) return memoryFailure(writeResult, EeTlbAccess::Write);
+        break;
+    }
     case 0x2BU: { // SW
         const auto accessResult = memoryBus_.write32(
             effectiveAddress(rsValue, immediate), static_cast<std::uint32_t>(rtValue));
         if (!accessResult.succeeded()) return memoryFailure(accessResult, EeTlbAccess::Write);
         break;
     }
+    case 0x2CU: { // SDL
+        const std::uint32_t address = effectiveAddress(rsValue, immediate);
+        const std::uint32_t shift = address & 7U;
+        std::uint64_t memoryValue = 0U;
+        const auto readResult = memoryBus_.read64(address & ~7U, memoryValue);
+        if (!readResult.succeeded()) return memoryFailure(readResult, EeTlbAccess::Read);
+        const std::uint64_t merged =
+            (rtValue >> kSdlShift[shift]) | (memoryValue & kSdlMask[shift]);
+        const auto writeResult = memoryBus_.write64(address & ~7U, merged);
+        if (!writeResult.succeeded()) return memoryFailure(writeResult, EeTlbAccess::Write);
+        break;
+    }
+    case 0x2DU: { // SDR
+        const std::uint32_t address = effectiveAddress(rsValue, immediate);
+        const std::uint32_t shift = address & 7U;
+        std::uint64_t memoryValue = 0U;
+        const auto readResult = memoryBus_.read64(address & ~7U, memoryValue);
+        if (!readResult.succeeded()) return memoryFailure(readResult, EeTlbAccess::Read);
+        const std::uint64_t merged =
+            (rtValue << kSdrShift[shift]) | (memoryValue & kSdrMask[shift]);
+        const auto writeResult = memoryBus_.write64(address & ~7U, merged);
+        if (!writeResult.succeeded()) return memoryFailure(writeResult, EeTlbAccess::Write);
+        break;
+    }
+    case 0x2EU: { // SWR
+        const std::uint32_t address = effectiveAddress(rsValue, immediate);
+        const std::uint32_t shift = address & 3U;
+        std::uint32_t memoryValue = 0U;
+        const auto readResult = memoryBus_.read32(address & ~3U, memoryValue);
+        if (!readResult.succeeded()) return memoryFailure(readResult, EeTlbAccess::Read);
+        const std::uint32_t merged =
+            (static_cast<std::uint32_t>(rtValue) << kSwrShift[shift]) |
+            (memoryValue & kSwrMask[shift]);
+        const auto writeResult = memoryBus_.write32(address & ~3U, merged);
+        if (!writeResult.succeeded()) return memoryFailure(writeResult, EeTlbAccess::Write);
+        break;
+    }
+    case 0x2FU: // CACHE (cache hierarchy is not modeled yet)
+    case 0x33U: // PREF (prefetch timing is not modeled yet)
+        break;
     case 0x37U: { // LD
         std::uint64_t value = 0;
         const auto accessResult = memoryBus_.read64(effectiveAddress(rsValue, immediate), value);

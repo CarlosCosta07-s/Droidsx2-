@@ -215,12 +215,159 @@ void testCop0MovesAndEret() {
               interpreter.state().pc == 0x80001234U,
           "ERET instruction transfers control to EPC");
 }
+
+void testQuadwordAndUnalignedMemoryOperations() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    check(memory.write64(0x00100020U, 0x0123456789ABCDEFULL), "seed low lane for LQ");
+    check(memory.write64(0x00100028U, 0xFEDCBA9876543210ULL), "seed high lane for LQ");
+    const std::uint32_t quadProgram[] = {
+        encodeI(0x1EU, 1U, 2U, 0), // LQ, address silently aligned down
+        encodeI(0x1FU, 1U, 2U, 0)  // SQ, address silently aligned down
+    };
+    writeProgram(memory, 0U, quadProgram, 2U);
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[1].low = 0x8010002BU;
+    check(interpreter.step().status == EeStepStatus::Executed, "LQ executes");
+    check(interpreter.state().gpr[2].low == 0x0123456789ABCDEFULL &&
+              interpreter.state().gpr[2].high == 0xFEDCBA9876543210ULL,
+          "LQ populates both 64-bit lanes of a 128-bit GPR");
+    check(interpreter.step().status == EeStepStatus::Executed, "SQ executes");
+    std::uint64_t low = 0U;
+    std::uint64_t high = 0U;
+    check(bus.read128(0x80100020U, low, high).succeeded() &&
+              low == 0x0123456789ABCDEFULL &&
+              high == 0xFEDCBA9876543210ULL,
+          "SQ writes both lanes to the aligned physical quadword");
+
+    check(memory.write32(0x00100000U, 0x44332211U), "seed LWL/LWR data");
+    const std::uint32_t mergeLoadProgram[] = {
+        encodeI(0x22U, 1U, 3U, 0), // LWL
+        encodeI(0x26U, 1U, 4U, 1)  // LWR
+    };
+    writeProgram(memory, 0x100U, mergeLoadProgram, 2U);
+    interpreter.stateForTesting().pc = 0x80000100U;
+    interpreter.stateForTesting().gpr[1].low = 0x80100000U;
+    interpreter.stateForTesting().gpr[3].low = 0xAABBCCDDU;
+    interpreter.stateForTesting().gpr[4].low = 0xFEDCBA98AABBCCDDULL;
+    check(interpreter.step().status == EeStepStatus::Executed, "LWL executes");
+    check(interpreter.state().gpr[3].low == 0x11BBCCDDU,
+          "LWL merges the left bytes and sign-extends its 32-bit result");
+    check(interpreter.step().status == EeStepStatus::Executed, "LWR executes");
+    check(interpreter.state().gpr[4].low == 0xFEDCBA98AA443322ULL,
+          "LWR preserves unaffected bytes and the upper half of the destination");
+
+    check(memory.write32(0x00100004U, 0x44332211U), "seed SWL/SWR data");
+    const std::uint32_t mergeStoreProgram[] = {
+        encodeI(0x2AU, 1U, 5U, 0), // SWL
+        encodeI(0x2EU, 1U, 5U, 3)  // SWR
+    };
+    writeProgram(memory, 0x120U, mergeStoreProgram, 2U);
+    interpreter.stateForTesting().pc = 0x80000120U;
+    interpreter.stateForTesting().gpr[1].low = 0x80100004U;
+    interpreter.stateForTesting().gpr[5].low = 0xAABBCCDDU;
+    check(interpreter.step().status == EeStepStatus::Executed, "SWL executes");
+    check(interpreter.step().status == EeStepStatus::Executed, "SWR executes");
+    std::uint32_t mergedWord = 0U;
+    check(memory.read32(0x00100004U, mergedWord) && mergedWord == 0xDD3322AAU,
+          "SWL/SWR preserve bytes outside their little-endian merge masks");
+
+    check(memory.write64(0x00100040U, 0x8877665544332211ULL), "seed LDL/LDR data");
+    const std::uint32_t doubleLoadProgram[] = {
+        encodeI(0x1AU, 1U, 6U, 0), // LDL
+        encodeI(0x1BU, 1U, 7U, 1)  // LDR
+    };
+    writeProgram(memory, 0x140U, doubleLoadProgram, 2U);
+    interpreter.stateForTesting().pc = 0x80000140U;
+    interpreter.stateForTesting().gpr[1].low = 0x80100040U;
+    interpreter.stateForTesting().gpr[6].low = 0xFFEEDDCCBBAA9988ULL;
+    interpreter.stateForTesting().gpr[7].low = 0xFFEEDDCCBBAA9988ULL;
+    check(interpreter.step().status == EeStepStatus::Executed, "LDL executes");
+    check(interpreter.state().gpr[6].low == 0x11EEDDCCBBAA9988ULL,
+          "LDL merges left doubleword bytes correctly");
+    check(interpreter.step().status == EeStepStatus::Executed, "LDR executes");
+    check(interpreter.state().gpr[7].low == 0xFF88776655443322ULL,
+          "LDR merges right doubleword bytes correctly");
+}
+
+void testVariableShiftsConditionalMovesAndTrap() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    cop0.writeRegister(EeCop0::Status,
+        cop0.readRegister(EeCop0::Status) & ~EeCop0::kStatusErl);
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const std::uint32_t program[] = {
+        encodeI(0x19U, 0U, 1U, 3),              // DADDIU r1,r0,3
+        encodeI(0x19U, 0U, 2U, 5),              // DADDIU r2,r0,5
+        encodeR(1U, 2U, 3U, 0U, 0x14U),         // DSLLV r3,r2,r1
+        encodeR(1U, 3U, 4U, 0U, 0x16U),         // DSRLV r4,r3,r1
+        encodeR(4U, 0U, 5U, 0U, 0x0AU),         // MOVZ r5,r4,r0
+        encodeR(3U, 2U, 6U, 0U, 0x0BU),         // MOVN r6,r3,r2
+        encodeR(1U, 2U, 0U, 0U, 0x30U),         // TGE r1,r2 (false)
+        encodeI(0x01U, 1U, 0x08U, 4),           // TGEI r1,4 (false)
+        encodeI(0x01U, 1U, 0x0EU, 2)            // TNEI r1,2 (trap)
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    for (int i = 0; i < 8; ++i) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "variable shift, conditional move and non-trapping comparison execute");
+    }
+    check(interpreter.state().gpr[3].low == 40U, "DSLLV performs a register-selected 64-bit shift");
+    check(interpreter.state().gpr[4].low == 5U, "DSRLV performs a logical 64-bit shift");
+    check(interpreter.state().gpr[5].low == 5U, "MOVZ copies when its test register is zero");
+    check(interpreter.state().gpr[6].low == 40U, "MOVN copies when its test register is nonzero");
+
+    const auto trap = interpreter.step();
+    check(trap.status == EeStepStatus::Exception && trap.exception.entered &&
+              ((cop0.readRegister(EeCop0::Cause) >> 2U) & 0x1FU) == 13U,
+          "TNEI raises the R5900 Trap exception when its condition is true");
+}
+
+void testEiDiAndCacheHints() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const std::uint32_t ei = (0x10U << 26U) | (0x10U << 21U) | 0x38U;
+    const std::uint32_t di = (0x10U << 26U) | (0x10U << 21U) | 0x39U;
+    const std::uint32_t program[] = {
+        ei,
+        di,
+        encodeI(0x2FU, 1U, 0U, 0), // CACHE: not modeled
+        encodeI(0x33U, 1U, 0U, 0)  // PREF: no-op
+    };
+    writeProgram(memory, 0U, program, 4U);
+    interpreter.stateForTesting().pc = 0x80000000U;
+    cop0.writeRegister(EeCop0::Status, 0x00000000U);
+
+    check(interpreter.step().status == EeStepStatus::Executed, "EI executes");
+    check((cop0.readRegister(EeCop0::Status) & (1U << 16U)) != 0U,
+          "EI sets Status.EIE in kernel mode");
+    check(interpreter.step().status == EeStepStatus::Executed, "DI executes");
+    check((cop0.readRegister(EeCop0::Status) & (1U << 16U)) == 0U,
+          "DI clears Status.EIE");
+    check(interpreter.step().status == EeStepStatus::Executed, "CACHE is accepted as a deferred no-op");
+    check(interpreter.step().status == EeStepStatus::Executed, "PREF is accepted as a deferred no-op");
+}
 } // namespace
 
 int main() {
     testIntegerArithmeticAndZeroRegister();
     testBranchDelaySlot();
     testMemoryLoadsStoresAndAddressExceptions();
+    testQuadwordAndUnalignedMemoryOperations();
+    testVariableShiftsConditionalMovesAndTrap();
+    testEiDiAndCacheHints();
     testTlbMissDuringBranchDelay();
     testCop0MovesAndEret();
 

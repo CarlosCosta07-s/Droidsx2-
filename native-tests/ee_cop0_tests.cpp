@@ -171,6 +171,32 @@ void testGeneralVectorBranchDelayAndNestedException() {
           "ERET after nested exception returns to original EPC");
 }
 
+void testExtendedInterruptEnablePrivilege() {
+    using namespace droidsx2::core::ps2;
+    EeCop0 cop0;
+    cop0.reset();
+
+    cop0.writeRegister(EeCop0::Status, 0x00000018U); // User KSU, EDI/EXL/ERL clear.
+    check(!cop0.setExtendedInterruptEnable(true),
+          "EI is blocked in user mode when EDI, EXL and ERL are clear");
+    check((cop0.readRegister(EeCop0::Status) & (1U << 16U)) == 0U,
+          "blocked EI leaves Status.EIE unchanged");
+
+    cop0.writeRegister(EeCop0::Status, 0x00020018U); // User mode with EDI set.
+    check(cop0.setExtendedInterruptEnable(true),
+          "EDI permits EI in user mode");
+    check((cop0.readRegister(EeCop0::Status) & (1U << 16U)) != 0U,
+          "EI sets Status.EIE");
+    check(cop0.setExtendedInterruptEnable(false),
+          "EDI permits DI in user mode");
+    check((cop0.readRegister(EeCop0::Status) & (1U << 16U)) == 0U,
+          "DI clears Status.EIE");
+
+    cop0.writeRegister(EeCop0::Status, EeCop0::kStatusExl);
+    check(cop0.setExtendedInterruptEnable(true),
+          "EXL permits EI independent of KSU");
+}
+ 
 void testEretErrorLevelAndBlockedEntry() {
     using namespace droidsx2::core::ps2;
     EeCop0 cop0;
@@ -199,6 +225,7 @@ int main() {
     testCop0TlbInstructions();
     testTlbRefillExceptionAndEret();
     testGeneralVectorBranchDelayAndNestedException();
+    testExtendedInterruptEnablePrivilege();
     testEretErrorLevelAndBlockedEntry();
 
     if (failures != 0) {

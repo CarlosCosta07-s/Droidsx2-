@@ -109,7 +109,7 @@ Java_org_droidsx2_engine_NativeBridge_nativeRunInstructions(
     if (result.reason == droidsx2::core::ps2::EeRunStopReason::InvalidInstructionLimit) {
         return toJavaString(env, "limite_invalido: maximo de 1000000 instrucoes.");
     }
-    return toJavaString(formatRunResult(result, g_system));
+    return toJavaString(env, formatRunResult(result, g_system));
 }
 
 extern "C" JNIEXPORT void JNICALL

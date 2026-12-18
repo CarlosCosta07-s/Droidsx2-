@@ -186,6 +186,29 @@ void testTranslationAndMemoryFaults() {
     cop0.returnFromException();
 }
 
+
+void test128BitAlignedMemoryAccess() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint64_t low = 0x0123456789ABCDEFULL;
+    constexpr std::uint64_t high = 0xFEDCBA9876543210ULL;
+    const auto write = bus.write128(0x80100000U, low, high);
+    check(write.succeeded() && write.physicalAddress == 0x00100000U,
+          "128-bit store translates KSEG0 and writes the aligned quadword");
+    std::uint64_t readLow = 0U;
+    std::uint64_t readHigh = 0U;
+    const auto read = bus.read128(0x80100000U, readLow, readHigh);
+    check(read.succeeded() && readLow == low && readHigh == high,
+          "128-bit load round-trips both 64-bit lanes");
+    const auto misaligned = bus.translate(0x80100008U, 16U, EeTlbAccess::Read);
+    check(misaligned.fault == EeMemoryFault::AddressError,
+          "128-bit bus access rejects addresses that are not 16-byte aligned");
+}
+
 void testScratchpadTlbMapping() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -214,6 +237,7 @@ int main() {
     testDirectMappedKernelSegments();
     testTlbReadWritePath();
     testTranslationAndMemoryFaults();
+    test128BitAlignedMemoryAccess();
     testScratchpadTlbMapping();
 
     if (failures != 0) {

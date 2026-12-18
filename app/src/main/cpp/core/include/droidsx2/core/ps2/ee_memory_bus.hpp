@@ -54,11 +54,27 @@ public:
     EeMemoryAccessResult read16(std::uint32_t virtualAddress, std::uint16_t& value) const noexcept;
     EeMemoryAccessResult read32(std::uint32_t virtualAddress, std::uint32_t& value) const noexcept;
     EeMemoryAccessResult read64(std::uint32_t virtualAddress, std::uint64_t& value) const noexcept;
+    EeMemoryAccessResult read128(
+        std::uint32_t virtualAddress,
+        std::uint64_t& low,
+        std::uint64_t& high) const noexcept;
+    EeMemoryAccessResult read128(
+        std::uint32_t virtualAddress,
+        std::uint64_t& low,
+        std::uint64_t& high) const noexcept;
 
     EeMemoryAccessResult write8(std::uint32_t virtualAddress, std::uint8_t value) noexcept;
     EeMemoryAccessResult write16(std::uint32_t virtualAddress, std::uint16_t value) noexcept;
     EeMemoryAccessResult write32(std::uint32_t virtualAddress, std::uint32_t value) noexcept;
     EeMemoryAccessResult write64(std::uint32_t virtualAddress, std::uint64_t value) noexcept;
+    EeMemoryAccessResult write128(
+        std::uint32_t virtualAddress,
+        std::uint64_t low,
+        std::uint64_t high) noexcept;
+    EeMemoryAccessResult write128(
+        std::uint32_t virtualAddress,
+        std::uint64_t low,
+        std::uint64_t high) noexcept;
 
     /** Converts a failed bus access into the corresponding R5900 exception. */
     EeExceptionResult enterExceptionForFault(
