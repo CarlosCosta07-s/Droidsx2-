@@ -1,15 +1,28 @@
 package org.droidsx2.engine
 
+import org.droidsx2.BuildConfig
+import kr.co.iefriends.pcsx2.NativeApp
+
 /**
- * JNI boundary between the Android application and the native emulation runtime.
+ * Selects either the diagnostic JNI library or the pinned ARMSX2 native library.
  *
- * The current native library is only a bootstrap stub. Do not expose game-session
- * operations here until the corresponding PCSX2 host services are implemented.
+ * ARMSX2 mode only loads the native core at this stage. It does not yet initialize
+ * a PS2 VM or start a game; that requires the runtime/session adapter.
  */
 internal object NativeEmulator {
+    private val status: String
+
     init {
-        System.loadLibrary("droidsx2_android")
+        if (BuildConfig.ARMSX2_CORE_ENABLED) {
+            NativeApp.loadCoreLibrary()
+            status = "Biblioteca nativa ARMSX2 carregada; VM ainda não inicializada."
+        } else {
+            System.loadLibrary("droidsx2_android")
+            status = getDiagnosticStatus()
+        }
     }
 
-    external fun getStatus(): String
+    fun getStatus(): String = status
+
+    private external fun getDiagnosticStatus(): String
 }

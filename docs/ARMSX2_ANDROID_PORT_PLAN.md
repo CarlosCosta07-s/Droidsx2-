@@ -6,9 +6,9 @@
 
 ## Estado
 
-O ARMSX2 foi registrado como submódulo Git em uma revisão imutável. Nenhum arquivo do núcleo foi copiado para o Droidsx2 e o aplicativo ainda não carrega esse núcleo.
+O ARMSX2 foi registrado como submódulo Git em uma revisão imutável. O aplicativo agora possui uma opção explícita de build para apontar o Gradle diretamente ao CMake Android do submódulo. Essa opção está desativada por padrão; o shell de diagnóstico continua sendo o build padrão.
 
-Esta escolha evita manter uma cópia manual de milhares de arquivos e permite comparar futuras atualizações com uma revisão identificável.
+Nenhuma compilação do núcleo foi executada ou validada neste ambiente.
 
 ## Descobertas de integração
 
@@ -20,13 +20,13 @@ O CMake Android do ARMSX2 está em `platforms/android/app/src/main/cpp/CMakeList
 
 O CMake Android do ARMSX2 usa `CMAKE_SOURCE_DIR` para localizar dependências vendorizadas dentro de `platforms/android/app/src/main/cpp/3rdparty`. Incluí-lo cegamente com `add_subdirectory()` a partir do CMake provisório do Droidsx2 faria `CMAKE_SOURCE_DIR` continuar apontando para o Droidsx2 e caminhos de dependências seriam resolvidos incorretamente.
 
-A integração correta deverá apontar o Gradle diretamente para o CMake do submódulo, mantendo o diretório de origem correto, ou adaptar deliberadamente os caminhos. Isso será feito somente depois de fechar o contrato JNI.
+O Gradle agora tem um modo opcional que aponta diretamente para o CMake do submódulo, preservando seu diretório de origem. A opção exige que o submódulo esteja inicializado.
 
 ### Contrato JNI
 
-O núcleo exporta funções para a classe Java `kr.co.iefriends.pcsx2.NativeApp`. A fronteira provisória do Droidsx2 é `org.droidsx2.engine.NativeEmulator`; elas não são intercambiáveis.
+O núcleo exporta funções para a classe Java `kr.co.iefriends.pcsx2.NativeApp`. Uma classe Java compatível mínima foi adicionada. Ela declara o conjunto inicial de operações JNI e implementa os callbacks obrigatórios de pausa, vibração, som, autoajuste e acesso a arquivos/URIs.
 
-A integração exigirá um adaptador explícito para inicialização, caminhos de dados e BIOS, callbacks Java, superfície `ANativeWindow`, eventos de controle, pausa, retomada e encerramento. Apenas carregar `libemucore.so` não inicializa a VM.
+O carregamento da biblioteca é explícito. Em modo ARMSX2, o app só informa que `libemucore.so` foi carregada; ainda não inicializa a VM. As integrações de autoajuste, EyeToy, som, vibração e descoberta de CHDs continuam limitadas ou provisórias.
 
 ### Ferramentas observadas na revisão
 
@@ -44,23 +44,40 @@ O CMake Android do candidato constrói ou referencia zstd, FreeType, PlutoVG, Pl
 
 Precisamos tornar a cadeia reprodutível e registrar as versões e licenças antes de qualquer pacote público.
 
+## Seleção do CMake nativo
+
+Build padrão (stub de diagnóstico):
+
+```bash
+./gradlew :app:assembleDebug
+```
+
+Configuração experimental do núcleo real:
+
+```bash
+git submodule update --init --recursive
+./gradlew -Pdroidsx2.useArmsx2Core=true :app:assembleDebug
+```
+
+A opção experimental muda o CMake de origem para o do ARMSX2 e o carregamento JNI para `emucore`. Ela ainda precisa ser testada com Android SDK/NDK reais e pode exigir correções de dependências e do script CMake. A geração do APK não prova que a VM inicializa.
+
 ## Próximas etapas
 
-1. Reproduzir a configuração CMake com NDK Android real.
-2. Compilar `emucore` inicialmente sem extensões opcionais como Discord, librashader e FFmpeg.
-3. Mapear a API JNI mínima e todos os callbacks requeridos pelo núcleo.
-4. Implementar o adaptador Android do Droidsx2.
-5. Ligar uma `ANativeWindow` e iniciar o renderer GS.
-6. Inicializar uma BIOS fornecida pelo usuário e confirmar o primeiro boot.
-7. Integrar Oboe, controles, salvamentos e biblioteca de jogos.
+1. Executar a configuração CMake experimental com NDK Android real.
+2. Corrigir dependências e flags até compilar `emucore` para `arm64-v8a`.
+3. Testar o carregamento da biblioteca e a descoberta da classe JNI.
+4. Implementar o adaptador de sessão para initialize, superfície, boot, pause/resume e shutdown.
+5. Inicializar uma BIOS fornecida pelo usuário e confirmar o primeiro boot.
+6. Integrar Oboe, controles, salvamentos e biblioteca de jogos.
 
 ## Critérios de aceitação
 
-- [ ] Submódulo presente na revisão fixada.
+- [x] Submódulo presente na revisão fixada.
+- [x] Interface Java JNI mínima criada com callbacks requeridos por initialize().
+- [x] Modo Gradle experimental aponta diretamente ao CMake do submódulo.
 - [ ] CMake configura com NDK Android real.
 - [ ] `emucore` compila para `arm64-v8a`.
 - [ ] A biblioteca carrega sem `UnsatisfiedLinkError`.
-- [ ] Todos os callbacks JNI necessários estão implementados.
 - [ ] VM inicializa, pausa e encerra sem corrida.
 - [ ] GS sobrevive à destruição e recriação da superfície.
 - [ ] BIOS e imagens são selecionadas pelo usuário; nenhum conteúdo protegido é empacotado.
