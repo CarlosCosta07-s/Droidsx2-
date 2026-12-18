@@ -1,0 +1,71 @@
+#pragma once
+
+#include "droidsx2/core/ps2/ee_cop0.hpp"
+#include "droidsx2/core/ps2/ee_memory.hpp"
+
+#include <cstdint>
+
+namespace droidsx2::core::ps2 {
+
+enum class EeMemoryFault : std::uint8_t {
+    None,
+    AddressError,
+    TlbMiss,
+    TlbInvalid,
+    TlbModified,
+    BusError
+};
+
+struct EeMemoryAccessResult final {
+    EeMemoryFault fault = EeMemoryFault::BusError;
+    std::uint32_t virtualAddress = 0;
+    std::uint32_t physicalAddress = 0;
+    std::uint8_t cacheMode = 0;
+    std::uint8_t tlbIndex = 0xFFU;
+    bool directMapped = false;
+
+    constexpr bool succeeded() const noexcept { return fault == EeMemoryFault::None; }
+};
+
+/**
+ * First-stage EE address translator and memory access path.
+ *
+ * KSEG0/KSEG1 are translated directly. Other virtual segments go through the
+ * current COP0 ASID and the 48-entry EE TLB. The result is then passed to the
+ * physical EE memory map. CPU privilege checks, exception entry, caches and
+ * memory-mapped devices remain separate future components.
+ */
+class EeMemoryBus final {
+public:
+    EeMemoryBus(EeMemory& memory, EeCop0& cop0) noexcept
+        : memory_(memory), cop0_(cop0) {}
+
+    EeMemoryAccessResult translate(
+        std::uint32_t virtualAddress,
+        std::uint8_t width,
+        EeTlbAccess access) const noexcept;
+
+    EeMemoryAccessResult fetch32(
+        std::uint32_t virtualAddress,
+        std::uint32_t& value) const noexcept;
+
+    EeMemoryAccessResult read8(std::uint32_t virtualAddress, std::uint8_t& value) const noexcept;
+    EeMemoryAccessResult read16(std::uint32_t virtualAddress, std::uint16_t& value) const noexcept;
+    EeMemoryAccessResult read32(std::uint32_t virtualAddress, std::uint32_t& value) const noexcept;
+    EeMemoryAccessResult read64(std::uint32_t virtualAddress, std::uint64_t& value) const noexcept;
+
+    EeMemoryAccessResult write8(std::uint32_t virtualAddress, std::uint8_t value) noexcept;
+    EeMemoryAccessResult write16(std::uint32_t virtualAddress, std::uint16_t value) noexcept;
+    EeMemoryAccessResult write32(std::uint32_t virtualAddress, std::uint32_t value) noexcept;
+    EeMemoryAccessResult write64(std::uint32_t virtualAddress, std::uint64_t value) noexcept;
+
+private:
+    static EeMemoryFault mapTlbFault(EeTlbFault fault) noexcept;
+    static EeMemoryAccessResult accessFailure(
+        std::uint32_t virtualAddress, EeMemoryFault fault) noexcept;
+
+    EeMemory& memory_;
+    EeCop0& cop0_;
+};
+
+} // namespace droidsx2::core::ps2

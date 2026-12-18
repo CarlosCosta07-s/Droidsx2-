@@ -180,7 +180,7 @@ void testTlbReadWriteAndReset() {
     droidsx2::core::ps2::EeTlb tlb;
     droidsx2::core::ps2::EeTlbEntry source{};
     source.entryHi = 0x03000042U;
-    source.entryLo0 = 0x13BU; // Supported C=3 cache mode for raw register round-trip.
+    source.entryLo0 = 0x11BU; // Supported C=3 cache mode for raw register round-trip.
     check(tlb.writeIndexed(47U, source), "write the final TLB entry");
     droidsx2::core::ps2::EeTlbEntry result{};
     check(tlb.readIndexed(47U, result) && result.entryHi == source.entryHi &&

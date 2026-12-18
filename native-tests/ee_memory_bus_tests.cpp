@@ -1,0 +1,176 @@
+#include "droidsx2/core/ps2/ee_cop0.hpp"
+#include "droidsx2/core/ps2/ee_memory.hpp"
+#include "droidsx2/core/ps2/ee_memory_bus.hpp"
+
+#include <cstdint>
+#include <iostream>
+#include <vector>
+
+namespace {
+int failures = 0;
+
+void check(bool condition, const char* message) {
+    if (!condition) {
+        ++failures;
+        std::cerr << "[FAIL] " << message << '\n';
+    }
+}
+
+void installMapping(droidsx2::core::ps2::EeCop0& cop0,
+                    std::uint32_t index,
+                    std::uint32_t virtualBase,
+                    std::uint32_t physicalEven,
+                    std::uint32_t physicalOdd,
+                    std::uint32_t entryLoFlags) {
+    using droidsx2::core::ps2::EeCop0;
+    cop0.writeRegister(EeCop0::Index, index);
+    cop0.writeRegister(EeCop0::PageMask, 0U);
+    cop0.writeRegister(EeCop0::EntryHi, virtualBase);
+    cop0.writeRegister(EeCop0::EntryLo0, (physicalEven << 6U) | entryLoFlags);
+    cop0.writeRegister(EeCop0::EntryLo1, (physicalOdd << 6U) | entryLoFlags);
+    check(cop0.tlbWriteIndexed(), "install a virtual-to-physical TLB mapping");
+}
+
+void testDirectMappedKernelSegments() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    check(memory.write32(0x00100020U, 0xA1B2C3D4U), "seed physical RAM for KSEG test");
+
+    std::uint32_t value = 0;
+    auto cached = bus.read32(0x80100020U, value);
+    check(cached.succeeded() && cached.directMapped &&
+              cached.physicalAddress == 0x00100020U && cached.cacheMode == 3U &&
+              value == 0xA1B2C3D4U,
+          "KSEG0 bypasses TLB and uses cached direct mapping");
+
+    auto uncached = bus.read32(0xA0100020U, value);
+    check(uncached.succeeded() && uncached.directMapped &&
+              uncached.physicalAddress == 0x00100020U && uncached.cacheMode == 2U &&
+              value == 0xA1B2C3D4U,
+          "KSEG1 bypasses TLB and uses uncached direct mapping");
+
+    std::vector<std::uint8_t> bios(EeMemory::kBiosSize, 0U);
+    bios[0] = 0x78U;
+    bios[1] = 0x56U;
+    bios[2] = 0x34U;
+    bios[3] = 0x12U;
+    check(memory.loadBiosBytes(bios.data(), bios.size()), "load a synthetic BIOS image");
+
+    auto resetVector = bus.fetch32(0xBFC00000U, value);
+    check(resetVector.succeeded() && resetVector.directMapped &&
+              resetVector.physicalAddress == EeMemory::kBiosBase &&
+              value == 0x12345678U,
+          "EE reset vector fetch reaches primary BIOS through KSEG1");
+
+    const auto romWrite = bus.write32(0xBFC00000U, 0xFFFFFFFFU);
+    check(romWrite.fault == EeMemoryFault::BusError,
+          "write to direct-mapped BIOS ROM reports a physical bus error");
+}
+
+void testTlbReadWritePath() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t virtualBase = 0x00400000U;
+    constexpr std::uint32_t physicalBase = 0x00010000U;
+    constexpr std::uint32_t flags = (3U << 3U) | 0x6U; // cached, valid, dirty.
+    installMapping(cop0, 4U, virtualBase, 0x10U, 0x20U, flags);
+    check(memory.write32(physicalBase, 0x0BADF00DU), "seed physical page for TLB access");
+
+    std::uint32_t value = 0;
+    const auto read = bus.read32(virtualBase, value);
+    check(read.succeeded() && !read.directMapped &&
+              read.physicalAddress == physicalBase && read.tlbIndex == 4U &&
+              value == 0x0BADF00DU,
+          "virtual load uses current COP0 ASID and EE TLB");
+
+    const auto write = bus.write32(virtualBase + 4U, 0xCAFEBABEU);
+    check(write.succeeded() && write.physicalAddress == physicalBase + 4U,
+          "virtual store uses the translated physical page");
+    check(memory.read32(physicalBase + 4U, value) && value == 0xCAFEBABEU,
+          "translated store updates physical EE RAM");
+
+    const auto oddPage = bus.translate(virtualBase + 0x1000U, 4U, EeTlbAccess::Read);
+    check(oddPage.succeeded() && oddPage.physicalAddress == 0x00020000U,
+          "odd half of a TLB pair selects EntryLo1");
+}
+
+void testTranslationAndMemoryFaults() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    std::uint32_t value = 0;
+    auto miss = bus.read32(0x00004000U, value);
+    check(miss.fault == EeMemoryFault::TlbMiss,
+          "unmapped kuseg access reports a TLB miss");
+
+    installMapping(cop0, 1U, 0x00800000U, 0x30U, 0x31U, 0x0U);
+    auto invalid = bus.read32(0x00800000U, value);
+    check(invalid.fault == EeMemoryFault::TlbInvalid,
+          "invalid TLB page reports an invalid fault");
+
+    installMapping(cop0, 2U, 0x00C00000U, 0x40U, 0x41U, 0x2U);
+    auto modified = bus.write32(0x00C00000U, 0x12345678U);
+    check(modified.fault == EeMemoryFault::TlbModified,
+          "store to clean TLB page reports a modified fault");
+
+    auto alignment = bus.read32(0x80100002U, value);
+    check(alignment.fault == EeMemoryFault::AddressError,
+          "misaligned word load reports address error");
+
+    auto unmappedKernelSegment = bus.read32(0xF0000000U, value);
+    check(unmappedKernelSegment.fault == EeMemoryFault::TlbMiss,
+          "unmapped KSEG2/KSEG3 address reports a TLB miss");
+
+    installMapping(cop0, 3U, 0x01000000U, 0x10000U, 0x10001U, 0x6U);
+    auto busError = bus.read32(0x01000000U, value);
+    check(busError.fault == EeMemoryFault::BusError,
+          "valid TLB translation to an unmapped physical region reports bus error");
+}
+
+void testScratchpadTlbMapping() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    cop0.writeRegister(EeCop0::Index, 3U);
+    cop0.writeRegister(EeCop0::PageMask, 0U);
+    cop0.writeRegister(EeCop0::EntryHi, 0x70000055U);
+    cop0.writeRegister(EeCop0::EntryLo0, 1U << 31U); // SPR.
+    cop0.writeRegister(EeCop0::EntryLo1, 0U);
+    check(cop0.tlbWriteIndexed(), "install the EE scratchpad TLB entry");
+
+    const auto write = bus.write16(0x70000024U, 0xBEEFU);
+    check(write.succeeded() && write.physicalAddress == 0x70000024U,
+          "scratchpad virtual address resolves through SPR mapping");
+    std::uint16_t readBack = 0;
+    const auto read = bus.read16(0x70000024U, readBack);
+    check(read.succeeded() && readBack == 0xBEEFU,
+          "scratchpad bus round-trips data through translated mapping");
+}
+} // namespace
+
+int main() {
+    testDirectMappedKernelSegments();
+    testTlbReadWritePath();
+    testTranslationAndMemoryFaults();
+    testScratchpadTlbMapping();
+
+    if (failures != 0) {
+        std::cerr << failures << " EE memory bus test(s) failed.\n";
+        return 1;
+    }
+    std::cout << "All Droidsx2 EE memory bus tests passed.\n";
+}

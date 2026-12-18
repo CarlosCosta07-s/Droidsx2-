@@ -2,12 +2,13 @@ add_library(droidsx2_engine STATIC
     src/ps2/ee_memory.cpp
     src/ps2/ee_cop0.cpp
     src/ps2/ee_tlb.cpp
+    src/ps2/ee_memory_bus.cpp
     src/ps2/ps2_system.cpp
 )
 
 target_include_directories(droidsx2_engine
     PUBLIC
-        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        \${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 
 target_compile_features(droidsx2_engine PUBLIC cxx_std_17)
