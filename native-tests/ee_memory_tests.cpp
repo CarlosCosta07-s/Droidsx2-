@@ -1,4 +1,5 @@
 #include "droidsx2/core/ps2/ee_memory.hpp"
+#include "droidsx2/core/ps2/ee_memory_bus.hpp"
 #include "droidsx2/core/ps2/ee_tlb.hpp"
 #include "droidsx2/core/ps2/ps2_system.hpp"
 
@@ -86,9 +87,21 @@ void testSystemLifecycle() {
     check(system.isInitialized(), "system enters the BIOS-loaded state");
     check(system.state() == droidsx2::core::ps2::SystemState::BiosLoaded,
           "system reports BIOS-loaded state");
+    check(system.memory() != nullptr && system.cop0() != nullptr &&
+              system.memoryBus() != nullptr,
+          "system owns memory, COP0 and the integrated memory bus");
+    check(system.cop0()->readRegister(droidsx2::core::ps2::EeCop0::Random) == 47U,
+          "system initializes the EE COP0 register bank");
+    std::uint32_t resetOpcode = 0;
+    const auto resetFetch = system.memoryBus()->fetch32(0xBFC00000U, resetOpcode);
+    check(resetFetch.succeeded() && resetOpcode == 0x5A5A5A5AU,
+          "system memory bus fetches the BIOS reset vector");
     system.shutdown();
     check(!system.isInitialized(), "system leaves the initialized state on shutdown");
     check(!system.hasBios(), "shutdown releases the loaded BIOS image");
+    check(system.memory() == nullptr && system.cop0() == nullptr &&
+              system.memoryBus() == nullptr,
+          "shutdown releases bus, COP0 and memory in safe ownership order");
     std::remove(path.c_str());
 }
 

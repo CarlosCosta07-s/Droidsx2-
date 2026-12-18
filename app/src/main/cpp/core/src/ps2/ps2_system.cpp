@@ -9,16 +9,25 @@ bool Ps2System::initialize(const std::string& biosPath, std::string* error) {
     shutdown();
 
     try {
-        auto candidate = std::make_unique<EeMemory>();
-        if (!candidate->loadBiosFile(biosPath, error)) {
+        auto candidateMemory = std::make_unique<EeMemory>();
+        if (!candidateMemory->loadBiosFile(biosPath, error)) {
             return false;
         }
-        memory_ = std::move(candidate);
+
+        auto candidateCop0 = std::make_unique<EeCop0>();
+        candidateCop0->reset();
+
+        auto candidateBus = std::make_unique<EeMemoryBus>(*candidateMemory, *candidateCop0);
+
+        memory_ = std::move(candidateMemory);
+        cop0_ = std::move(candidateCop0);
+        memoryBus_ = std::move(candidateBus);
         state_ = SystemState::BiosLoaded;
         return true;
     } catch (const std::bad_alloc&) {
+        shutdown();
         if (error != nullptr) {
-            *error = "Memória insuficiente para reservar a RAM do Emotion Engine.";
+            *error = "Memória insuficiente para inicializar os recursos do Emotion Engine.";
         }
         return false;
     }
@@ -26,6 +35,8 @@ bool Ps2System::initialize(const std::string& biosPath, std::string* error) {
 
 void Ps2System::shutdown() noexcept {
     state_ = SystemState::Uninitialized;
+    memoryBus_.reset();
+    cop0_.reset();
     memory_.reset();
 }
 
@@ -34,7 +45,10 @@ SystemState Ps2System::state() const noexcept {
 }
 
 bool Ps2System::isInitialized() const noexcept {
-    return state_ == SystemState::BiosLoaded && hasBios();
+    return state_ == SystemState::BiosLoaded &&
+           hasBios() &&
+           cop0_ != nullptr &&
+           memoryBus_ != nullptr;
 }
 
 bool Ps2System::hasBios() const noexcept {

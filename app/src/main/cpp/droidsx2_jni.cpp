@@ -29,7 +29,7 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_org_droidsx2_engine_NativeBridge_nativeGetCoreInfo(JNIEnv* env, jclass) {
     return toJavaString(
         env,
-        "Droidsx2 native core | EE RAM + scratchpad + BIOS ROM | EE interpreter: pending"
+        "Droidsx2 native core | EE RAM + scratchpad + BIOS ROM + TLB/COP0 memory bus | EE interpreter: pending"
     );
 }
 
