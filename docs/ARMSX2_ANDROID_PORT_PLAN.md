@@ -8,7 +8,7 @@
 
 O ARMSX2 foi registrado como submódulo Git em uma revisão imutável. O aplicativo possui uma opção explícita de build para apontar o Gradle diretamente ao CMake Android do submódulo. Essa opção está desativada por padrão; o shell de diagnóstico continua sendo o build padrão. Uma classe Java mínima `kr.co.iefriends.pcsx2.NativeApp` também foi criada para atender às assinaturas JNI requeridas durante `initialize()`.
 
-A camada de sessão Android e a ponte de superfície também foram escritas, mas nenhuma compilação do núcleo foi executada ou validada neste ambiente. O código deve ser tratado como integração inicial pendente de compilação, não como emulador funcional.
+A camada de sessão Android e a ponte de superfície estão escritas. O CI já gerou o APK de diagnóstico e configurou o CMake Android do ARMSX2 com SDK/NDK reais. A preparação das dependências Shaderc passou e o Ninja iniciou a compilação de `emucore` (1.172 de 1.885 tarefas registradas), mas a tentativa parou ao compilar `librashader`: o target Rust `aarch64-linux-android` não estava instalado. O workflow agora instala o toolchain Rust estável com esse target antes da próxima tentativa. O núcleo completo ainda não foi compilado nem ligado; nenhum boot foi validado em dispositivo.
 
 ## Descobertas de integração
 
@@ -72,8 +72,8 @@ Esses caminhos ainda são apenas código integrado ao repositório. Não foram c
 
 ## Próximas etapas
 
-1. Executar a preparação e o build experimental com Android SDK/NDK reais.
-2. Corrigir erros de configuração, compilação e link até gerar `libemucore.so` para `arm64-v8a`.
+1. Reexecutar o build experimental com o alvo Rust Android instalado pelo CI.
+2. Corrigir os próximos erros reais de compilação/link até gerar `libemucore.so` para `arm64-v8a`.
 3. Validar carregamento da biblioteca, callbacks JNI e resolução de recursos.
 4. Testar BIOS do usuário, `ANativeWindow`, primeiro frame, pause/resume e shutdown.
 5. Integrar entrada de controles, áudio Oboe, memory cards, save states e biblioteca de jogos.
@@ -83,8 +83,10 @@ Esses caminhos ainda são apenas código integrado ao repositório. Não foram c
 - [x] Submódulo presente na revisão fixada.
 - [x] Interface Java JNI mínima criada com callbacks requeridos por initialize().
 - [x] Modo Gradle experimental aponta diretamente ao CMake do submódulo.
-- [ ] CMake configura com NDK Android real.
-- [ ] `emucore` compila para `arm64-v8a`.
+- [x] CMake configura com NDK Android real.
+- [x] Dependências fixadas de Shaderc são preparadas no CI.
+- [x] Workflow instala o alvo Rust Android necessário ao `librashader`.
+- [ ] `emucore` compila e liga para `arm64-v8a`.
 - [ ] A biblioteca carrega sem `UnsatisfiedLinkError`.
 - [ ] VM inicializa, pausa e encerra sem corrida.
 - [ ] GS sobrevive à destruição e recriação da superfície.
