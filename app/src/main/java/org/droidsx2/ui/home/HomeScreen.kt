@@ -221,7 +221,7 @@ private fun TopBar(
         )
         Spacer(Modifier.width(10.dp))
         Ps2Chip(
-            text = if (engineAvailable) "NÚCLEO ATIVO" else "NÚCLEO OFF",
+            text = if (engineAvailable) "NÚCLEO DISPONÍVEL" else "NÚCLEO OFF",
             color = if (engineAvailable) Ps2Colors.Ok else Ps2Colors.TextMuted
         )
         Spacer(Modifier.width(18.dp))
@@ -337,10 +337,7 @@ private fun GamesTab(
                                             if (biosFile != null && engineAvailable) onLaunch(null)
                                             else onOpenSettings()
                                         }
-                                        is Tile.Game -> {
-                                            if (biosFile != null && engineAvailable) onLaunch(t.entry.uri)
-                                            else onOpenSettings()
-                                        }
+                                        is Tile.Game -> Unit // A biblioteca aceita imagens; o CD/DVD ainda não as executa.
                                         Tile.Add -> onAddGame()
                                     }
                                 } else {
@@ -378,7 +375,7 @@ private fun Hero(
             subtitle = when {
                 !engineAvailable -> "O núcleo de emulação ainda não está compilado nesta instalação."
                 biosFile == null -> "Importe uma BIOS em Ajustes para ligar o console."
-                else -> "Liga o PlayStation 2 direto pela BIOS, sem disco."
+                else -> "Executa um diagnóstico limitado de até 250 mil instruções do EE. Não é um boot completo."
             }
         }
         is Tile.Game -> {
@@ -387,7 +384,7 @@ private fun Hero(
             subtitle = when {
                 !engineAvailable -> "O núcleo de emulação ainda não está compilado nesta instalação."
                 biosFile == null -> "Importe uma BIOS em Ajustes antes de jogar."
-                else -> tile.entry.fileName
+                else -> "Imagem adicionada à biblioteca. CD/DVD e execução de jogos ainda estão em desenvolvimento."
             }
         }
         Tile.Add -> {
@@ -434,12 +431,19 @@ private fun Hero(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             when (tile) {
                 Tile.Bios -> {
-                    if (ready) Ps2PillButton("LIGAR", onClick = { onLaunch(null) })
+                    if (ready) Ps2PillButton("TESTAR BIOS", onClick = { onLaunch(null) })
                     else Ps2PillButton("AJUSTES", onClick = onOpenSettings)
                 }
                 is Tile.Game -> {
-                    if (ready) Ps2PillButton("JOGAR", onClick = { onLaunch(tile.entry.uri) })
-                    else Ps2PillButton("AJUSTES", onClick = onOpenSettings)
+                    if (ready) {
+                        Ps2PillButton(
+                            "EM DESENVOLVIMENTO",
+                            onClick = {},
+                            enabled = false
+                        )
+                    } else {
+                        Ps2PillButton("AJUSTES", onClick = onOpenSettings)
+                    }
                     var menu by remember { mutableStateOf(false) }
                     Box {
                         Ps2RoundButton("⋯", onClick = { menu = true })

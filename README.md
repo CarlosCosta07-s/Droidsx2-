@@ -16,7 +16,7 @@ O motor possui TLB próprio de 48 entradas, banco COP0 e barramento do EE conect
 
 ## Otimizações nativas ARM64
 
-A camada de memória usa transferências little-endian de largura fixa, implementadas com acessos nativos seguros em hosts little-endian (incluindo Android ARM64) e fallback portável. A instrução MMI1 `PADDUW` possui um caminho NEON AArch64 com quatro lanes saturadas em paralelo e mantém uma implementação escalar de referência para os testes host. O CI compila os alvos Android Debug e Release para `arm64-v8a`; o build Release valida a variante otimizada do NDK. O motor agora emite e mantém imagens AArch64 para um subconjunto inteiro, com fallback no interpretador e invalidação por página/TLB; os bytes ainda não são executados porque a memória executável W^X e a validação diferencial no aparelho permanecem pendentes. Ainda não há JIT ARM64 funcional nem benchmark de desempenho em aparelho.
+A camada de memória usa transferências little-endian de largura fixa, implementadas com acessos nativos seguros em hosts little-endian (incluindo Android ARM64) e fallback portável. A instrução MMI1 `PADDUW` possui um caminho NEON AArch64 com quatro lanes saturadas em paralelo e mantém uma implementação escalar de referência para os testes host. O CI compila os alvos Android Debug e Release para `arm64-v8a`; o build Release valida a variante otimizada do NDK. O motor agora emite e mantém imagens AArch64 para um subconjunto inteiro, com fallback no interpretador e invalidação por página/TLB. No Android ARM64, essas imagens podem ser publicadas em páginas anônimas com transição W^X (RW → RX), sincronização do instruction cache e validação de origem. As páginas ainda não são chamadas: falta validação em aparelho e comparação diferencial com o interpretador. Ainda não há JIT ARM64 funcional nem benchmark de desempenho em aparelho.
 
 ## Direção técnica
 
@@ -53,12 +53,17 @@ ctest --test-dir build/native-tests --output-on-failure
 - [Estudo de arquitetura PCSX2/Android](docs/ANDROID_EMULATOR_STUDY.md)
 - [Política de integração e procedência](docs/UPSTREAM_INTEGRATION.md)
 - [Projeto de interface](docs/UI_DESIGN.md)
+- [Guia para testar no Android](docs/ANDROID_TESTING.md)
 
 O submódulo de referência ARMSX2 está fixado em `external/ARMSX2`. Para consultar seus arquivos localmente, use `git submodule update --init --recursive`. O CI não baixa nem compila esse submódulo.
 
+## Teste no Android
+
+A build de teste atual é destinada a aparelhos Android 10 ou superior com processador ARM64 (`arm64-v8a`). O artefato Debug mais recente é publicado pelo workflow do GitHub Actions. Consulte [o guia de teste](docs/ANDROID_TESTING.md) para instalar o APK, importar uma BIOS válida, executar o diagnóstico do EE e entender as limitações desta versão. A biblioteca já aceita registrar imagens de jogos, mas o carregador CD/DVD e a execução de jogos ainda não existem.
+
 ## BIOS e jogos
 
-Droidsx2 não distribui BIOS, imagens de jogos ou outros arquivos protegidos. O aplicativo trabalha com arquivos fornecidos pelo próprio usuário.
+Droidsx2 não distribui BIOS, imagens de jogos ou outros arquivos protegidos. O aplicativo trabalha com arquivos fornecidos pelo próprio usuário. Use apenas uma BIOS e imagens de jogos que você tenha direito de utilizar.
 
 ## Licença
 

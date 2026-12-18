@@ -125,9 +125,19 @@ object NativeSession {
                     if (nativeMessage.startsWith("Falha", ignoreCase = true)) {
                         "$nativeMessage$gameNote"
                     } else {
-                        "Falha: o boot completo e a execução de jogos ainda não estão implementados. " +
-                            "A BIOS foi carregada e o interpretador executou um lote limitado a " +
-                            "$BIOS_DIAGNOSTIC_INSTRUCTION_BUDGET instruções. $nativeMessage$gameNote"
+                        val diagnosticSummary = nativeMessage.substringAfter(
+                            "Diagnóstico EE: ",
+                            nativeMessage
+                        )
+                        if (diagnosticSummary.startsWith("sistema_nao_inicializado") ||
+                            diagnosticSummary.startsWith("limite_invalido")) {
+                            "Falha ao executar o diagnóstico do EE: $diagnosticSummary"
+                        } else {
+                            "Diagnóstico parcial concluído. A BIOS foi carregada e o EE executou " +
+                                "um lote limitado a $BIOS_DIAGNOSTIC_INSTRUCTION_BUDGET instruções.\n" +
+                                "$diagnosticSummary\n$gameNote " +
+                                "Isto não é um boot completo nem uma sessão de jogo."
+                        }
                     }
                 },
                 onFailure = { error ->
