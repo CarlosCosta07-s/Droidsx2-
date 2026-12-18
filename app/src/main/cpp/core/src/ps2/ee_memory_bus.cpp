@@ -15,6 +15,11 @@ constexpr std::uint32_t kDmacExtensionStart = 0x1000F500U;
 constexpr std::uint32_t kDmacExtensionEnd = 0x1000F600U;
 constexpr std::uint32_t kIopHardwarePage3Start = 0x1F803000U;
 constexpr std::uint32_t kIopHardwarePage3End = 0x1F804000U;
+constexpr std::uint32_t kGsRegisterPage0Start = 0x12000000U;
+constexpr std::uint32_t kGsRegisterPage0End = 0x12001000U;
+constexpr std::uint32_t kGsPrivilegedPage1Start = 0x12001000U;
+constexpr std::uint32_t kGsPrivilegedPage1End = 0x12002000U;
+constexpr std::uint64_t kGsCsrResetReadback = 0x00000000551B4000ULL;
 
 constexpr bool isSupportedWidth(std::uint8_t width) noexcept {
     return width == 1U || width == 2U || width == 4U || width == 8U || width == 16U;
@@ -52,6 +57,10 @@ EeMmioRegion EeMemoryBus::classifyMmioRegion(std::uint32_t address) noexcept {
     if (address >= 0x1000F500U && address < 0x1000F600U) return EeMmioRegion::DmacExtension;
     if (address >= kIopHardwarePage3Start && address < kIopHardwarePage3End)
         return EeMmioRegion::IopHardwarePage3;
+    if (address >= kGsRegisterPage0Start && address < kGsRegisterPage0End)
+        return EeMmioRegion::GsRegisterPage0;
+    if (address >= kGsPrivilegedPage1Start && address < kGsPrivilegedPage1End)
+        return EeMmioRegion::GsPrivilegedPage1;
     return EeMmioRegion::None;
 }
 
@@ -85,16 +94,20 @@ const char* EeMemoryBus::mmioRegionName(EeMmioRegion region) noexcept {
     case EeMmioRegion::MemoryController: return "mch";
     case EeMmioRegion::DmacExtension: return "dmac_extension";
     case EeMmioRegion::IopHardwarePage3: return "iop_hw_page3";
+    case EeMmioRegion::GsRegisterPage0: return "gs_register_page0";
+    case EeMmioRegion::GsPrivilegedPage1: return "gs_privileged_page1";
     }
     return "unknown";
 }
 
 bool EeMemoryBus::isDeviceRegion(std::uint32_t physicalAddress) noexcept {
-    // Keep detailed region classification out of the hot RAM path. Only the
-    // two supported MMIO windows are checked here; diagnostics decode the exact block.
+    // Keep per-device classification out of the hot RAM path. The three
+    // mapped device windows are checked with fixed range comparisons.
     return (physicalAddress >= 0x10000000U && physicalAddress < 0x1000F600U) ||
            (physicalAddress >= kIopHardwarePage3Start &&
-            physicalAddress < kIopHardwarePage3End);
+            physicalAddress < kIopHardwarePage3End) ||
+           (physicalAddress >= kGsRegisterPage0Start &&
+            physicalAddress < kGsPrivilegedPage1End);
 }
 
 bool EeMemoryBus::readDevice(
@@ -102,6 +115,23 @@ bool EeMemoryBus::readDevice(
     std::uint8_t width,
     std::uint64_t& value) const noexcept {
     if (timers_.read(physicalAddress, width, value)) {
+        return true;
+    }
+
+    if (physicalAddress >= kGsRegisterPage0Start &&
+        physicalAddress < kGsRegisterPage0End &&
+        width <= 8U &&
+        physicalAddress + width <= kGsRegisterPage0End) {
+        // PCSX2's gsRead8/16/32/64 handlers mirror CSR for ordinary GS
+        // register reads. SIGLBLID and the privileged page are separate.
+        const std::uint32_t csrOffset =
+            (physicalAddress & 0x0FU) &
+            ~(static_cast<std::uint32_t>(width) - 1U);
+        value = csrOffset < 8U ?
+            (kGsCsrResetReadback >> (csrOffset * 8U)) : 0U;
+        if (width < 8U) {
+            value &= (1ULL << (static_cast<std::uint32_t>(width) * 8U)) - 1ULL;
+        }
         return true;
     }
 
@@ -147,6 +177,20 @@ bool EeMemoryBus::writeDevice(
     std::uint8_t width,
     std::uint64_t value) noexcept {
     if (timers_.write(physicalAddress, width, value)) {
+        return true;
+    }
+
+    if (physicalAddress >= kGsRegisterPage0Start &&
+        physicalAddress < kGsRegisterPage0End &&
+        width <= 8U &&
+        physicalAddress + width <= kGsRegisterPage0End) {
+        // Page 0 writes (including SMODE1 at offset 0x10) are stored in
+        // the GS register bank. Video-mode side effects require the GS scheduler.
+        const std::uint32_t offset = physicalAddress - kGsRegisterPage0Start;
+        for (std::uint8_t byte = 0U; byte < width; ++byte) {
+            gsRegisterPage0_[offset + byte] = static_cast<std::uint8_t>(
+                (value >> (static_cast<std::uint32_t>(byte) * 8U)) & 0xFFU);
+        }
         return true;
     }
 

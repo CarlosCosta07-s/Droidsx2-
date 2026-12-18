@@ -340,6 +340,32 @@ void testUnimplementedMmioReportsKnownRegionAndBusError() {
           "faulting MMIO address is identified as IPU");
 }
 
+void testPcsx2GsRegisterPage0SMode1Write() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t smode1 = 0xB2000010U;
+    constexpr std::uint64_t biosVideoMode = 0x0000000740834504ULL;
+    const auto write = bus.write64(smode1, biosVideoMode);
+    check(write.succeeded() && write.physicalAddress == 0x12000010U &&
+              write.width == 8U && write.access == EeTlbAccess::Write,
+          "EE SD to GS SMODE1 is accepted and translated to the GS page-0 register bank");
+
+    check(EeMemoryBus::classifyMmioRegion(0x12000010U) ==
+              EeMmioRegion::GsRegisterPage0 &&
+              std::string(EeMemoryBus::mmioRegionName(
+                  EeMemoryBus::classifyMmioRegion(0x12000010U))) == "gs_register_page0",
+          "GS SMODE1 address is identified in the physical device map");
+
+    std::uint64_t csrReadback = 0U;
+    const auto read = bus.read64(smode1, csrReadback);
+    check(read.succeeded() && csrReadback == 0x551B4000ULL,
+          "ordinary GS page-0 64-bit reads mirror the reset CSR value like PCSX2");
+}
+
 void testPcsx2IopHardwarePage3ToolRegisters() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -423,6 +449,7 @@ int main() {
     testPcsx2EeMmioMapClassification();
     testUnimplementedMmioReportsKnownRegionAndBusError();
     testPcsx2IopHardwarePage3ToolRegisters();
+    testPcsx2GsRegisterPage0SMode1Write();
     testBootstrapMmioAndEeRootCounters();
     testScratchpadTlbMapping();
 

@@ -155,6 +155,33 @@ void testMemoryLoadsStoresAndAddressExceptions() {
           "address exception enters BEV general vector and records BadVAddr");
 }
 
+void testBiosStoreDoublewordToGsSmode1() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    constexpr std::uint64_t biosVideoMode = 0x0000000740834504ULL;
+    constexpr std::uint64_t gsSmode1 = 0xFFFFFFFFB2000010ULL;
+    const std::uint32_t storeDoubleword = encodeI(0x3FU, 7U, 3U, 0); // SD r3,0(r7)
+    writeProgram(memory, 0U, &storeDoubleword, 1U);
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[7].low = gsSmode1;
+    interpreter.stateForTesting().gpr[3].low = biosVideoMode;
+
+    const auto result = interpreter.step();
+    check(result.status == EeStepStatus::Executed &&
+              result.memoryFault == EeMemoryFault::None,
+          "BIOS SD instruction to GS SMODE1 completes without a data-bus exception");
+
+    std::uint64_t csrReadback = 0U;
+    const auto readback = bus.read64(0xB2000010U, csrReadback);
+    check(readback.succeeded() && readback.physicalAddress == 0x12000010U &&
+              csrReadback == 0x551B4000ULL,
+          "post-write GS access follows the CSR readback behavior rather than echoing SMODE1");
+}
+
 void testBiosToolBoardIdProbeUsesIopPage3() {
     EeMemory memory;
     EeCop0 cop0;
@@ -601,6 +628,7 @@ int main() {
     testBranchDelaySlot();
     testMemoryLoadsStoresAndAddressExceptions();
     testBiosToolBoardIdProbeUsesIopPage3();
+    testBiosStoreDoublewordToGsSmode1();
     testBusErrorReportsFaultAddress();
     testQuadwordAndUnalignedMemoryOperations();
     testVariableShiftsConditionalMovesAndTrap();
