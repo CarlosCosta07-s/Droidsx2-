@@ -37,6 +37,19 @@ void testRamAliasesAndWidths() {
     check(memory.write64(0x00100008U, 0x0123456789ABCDEFULL), "64-bit RAM write");
     check(memory.read64(0x00100008U, wide) && wide == 0x0123456789ABCDEFULL,
           "64-bit RAM read");
+
+    check(memory.write32(0x00100013U, 0xA1B2C3D4U),
+          "unaligned 32-bit RAM write remains supported by the memory layer");
+    check(memory.read32(0x00100013U, readBack) && readBack == 0xA1B2C3D4U,
+          "unaligned 32-bit RAM read preserves little-endian value");
+    std::uint16_t half = 0U;
+    check(memory.write16(0x00100017U, 0xCDEFU) &&
+              memory.read16(0x00100017U, half) && half == 0xCDEFU,
+          "unaligned 16-bit memory access preserves little-endian value");
+    check(memory.write64(0x0010001BU, 0xFEDCBA9876543210ULL) &&
+              memory.read64(0x0010001BU, wide) &&
+              wide == 0xFEDCBA9876543210ULL,
+          "unaligned 64-bit memory access preserves little-endian value");
 }
 
 void testScratchpad() {

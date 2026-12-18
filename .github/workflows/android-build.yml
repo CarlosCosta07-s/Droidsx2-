@@ -58,8 +58,8 @@ jobs:
             "platform-tools" \
             "ndk;29.0.14206865" \
             "cmake;3.31.6"
-      - name: Build Droidsx2 Android APK
-        run: ./gradlew --no-daemon :app:assembleDebug
+      - name: Build Droidsx2 Android Debug and optimized Release APKs
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease
       - name: Upload APK artifact
         uses: actions/upload-artifact@v6
         with:

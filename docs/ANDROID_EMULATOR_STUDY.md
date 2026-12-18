@@ -53,6 +53,17 @@ Manter uma fronteira JNI pequena com operações de alto nível. Executar futura
 
 Começar com um interpretador de referência correto. Depois, comparar resultados com testes determinísticos antes de otimizar caminhos quentes com código ARM64/JIT. Não implementar JIT antes de existir especificação de execução e testes de referência.
 
+### Primeira aplicação de otimização ARM64
+
+A revisão upstream mais recente consultada do ARMSX2 foi a release 3.0.4, commit `1a505bd7714a6a675752fd4a3c32a4aaf78a4eee` (18 de dezembro de 2026). O projeto documenta recompilação nativa ARM64 para EE, IOP e VUs, além de manter o interpretador como referência de correção. O Droidsx2 aplica a mesma direção em etapas pequenas e testáveis, sem incorporar o núcleo do ARMSX2:
+
+- `EeMemory` usa `memcpy` de tamanho fixo para leituras/escritas de 16/32/64 bits em hosts little-endian, produzindo loads/stores nativos e preservando acessos desalinhados seguros na camada de memória.
+- `PADDUW` usa `vqaddq_u32` no AArch64 para somar quatro palavras de 32 bits com saturação; a implementação escalar permanece como referência e para testes host.
+- O CI compila Debug e Release para `arm64-v8a`, garantindo que a variante NEON e a configuração otimizada do NDK sejam compiladas.
+- Não fixamos `-mcpu` em um modelo específico de SoC, preservando compatibilidade entre aparelhos ARM64. Também não ativamos `-ffast-math` no motor, pois alterações de semântica numérica são inaceitáveis em um emulador.
+
+Essa primeira etapa reduz trabalho escalar em transferências de memória e na operação vetorial identificada no caminho de bootstrap da BIOS. O ganho global ainda não foi medido em dispositivo; o benchmark ARM64 continua obrigatório antes de alegar melhoria percentual ou ampliar a estratégia para um JIT.
+
 ### Vídeo
 
 Manter o estado do GS independente da superfície Android. Tratar destruição e recriação da Surface como eventos normais. Vulkan e OpenGL devem ser avaliados em aparelhos reais; nenhum backend é declarado funcional neste marco.

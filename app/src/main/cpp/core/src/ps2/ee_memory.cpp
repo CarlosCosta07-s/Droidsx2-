@@ -1,6 +1,7 @@
 #include "droidsx2/core/ps2/ee_memory.hpp"
 
 #include <algorithm>
+#include <cstring>
 #include <fstream>
 #include <limits>
 
@@ -15,6 +16,38 @@ void setError(std::string* error, const char* message) {
     if (error != nullptr) {
         *error = message;
     }
+}
+
+template <typename T>
+T readLittleEndian(const std::uint8_t* source) noexcept {
+#if defined(__BYTE_ORDER__) && defined(__ORDER_LITTLE_ENDIAN__) && \
+    (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+    // On Android ARM64 this becomes a single native load while memcpy keeps
+    // unaligned host-side memory tests well-defined.
+    T value{};
+    std::memcpy(&value, source, sizeof(value));
+    return value;
+#else
+    T value = 0;
+    for (std::size_t index = 0U; index < sizeof(T); ++index) {
+        value |= static_cast<T>(source[index]) << (index * 8U);
+    }
+    return value;
+#endif
+}
+
+template <typename T>
+void writeLittleEndian(std::uint8_t* destination, T value) noexcept {
+#if defined(__BYTE_ORDER__) && defined(__ORDER_LITTLE_ENDIAN__) && \
+    (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+    // Matching native store for the little-endian Android ARM64 target.
+    std::memcpy(destination, &value, sizeof(value));
+#else
+    for (std::size_t index = 0U; index < sizeof(T); ++index) {
+        destination[index] = static_cast<std::uint8_t>(
+            (value >> (index * 8U)) & static_cast<T>(0xFFU));
+    }
+#endif
 }
 } // namespace
 
@@ -173,8 +206,7 @@ bool EeMemory::read16(std::uint32_t address, std::uint16_t& value) const noexcep
     if (!resolve(address, 2U, mapping)) return false;
     const auto* data = regionData(mapping.region);
     if (data == nullptr) return false;
-    value = static_cast<std::uint16_t>(data[mapping.offset]) |
-            static_cast<std::uint16_t>(static_cast<std::uint16_t>(data[mapping.offset + 1U]) << 8U);
+    value = readLittleEndian<std::uint16_t>(data + mapping.offset);
     return true;
 }
 
@@ -183,10 +215,7 @@ bool EeMemory::read32(std::uint32_t address, std::uint32_t& value) const noexcep
     if (!resolve(address, 4U, mapping)) return false;
     const auto* data = regionData(mapping.region);
     if (data == nullptr) return false;
-    value = static_cast<std::uint32_t>(data[mapping.offset]) |
-            (static_cast<std::uint32_t>(data[mapping.offset + 1U]) << 8U) |
-            (static_cast<std::uint32_t>(data[mapping.offset + 2U]) << 16U) |
-            (static_cast<std::uint32_t>(data[mapping.offset + 3U]) << 24U);
+    value = readLittleEndian<std::uint32_t>(data + mapping.offset);
     return true;
 }
 
@@ -195,10 +224,7 @@ bool EeMemory::read64(std::uint32_t address, std::uint64_t& value) const noexcep
     if (!resolve(address, 8U, mapping)) return false;
     const auto* data = regionData(mapping.region);
     if (data == nullptr) return false;
-    value = 0U;
-    for (std::size_t index = 0; index < 8U; ++index) {
-        value |= static_cast<std::uint64_t>(data[mapping.offset + index]) << (index * 8U);
-    }
+    value = readLittleEndian<std::uint64_t>(data + mapping.offset);
     return true;
 }
 
@@ -216,8 +242,7 @@ bool EeMemory::write16(std::uint32_t address, std::uint16_t value) noexcept {
     if (!resolve(address, 2U, mapping)) return false;
     auto* data = writableRegionData(mapping.region);
     if (data == nullptr) return false;
-    data[mapping.offset] = static_cast<std::uint8_t>(value & 0xFFU);
-    data[mapping.offset + 1U] = static_cast<std::uint8_t>((value >> 8U) & 0xFFU);
+    writeLittleEndian(data + mapping.offset, value);
     return true;
 }
 
@@ -226,9 +251,7 @@ bool EeMemory::write32(std::uint32_t address, std::uint32_t value) noexcept {
     if (!resolve(address, 4U, mapping)) return false;
     auto* data = writableRegionData(mapping.region);
     if (data == nullptr) return false;
-    for (std::size_t index = 0; index < 4U; ++index) {
-        data[mapping.offset + index] = static_cast<std::uint8_t>((value >> (index * 8U)) & 0xFFU);
-    }
+    writeLittleEndian(data + mapping.offset, value);
     return true;
 }
 
@@ -237,9 +260,7 @@ bool EeMemory::write64(std::uint32_t address, std::uint64_t value) noexcept {
     if (!resolve(address, 8U, mapping)) return false;
     auto* data = writableRegionData(mapping.region);
     if (data == nullptr) return false;
-    for (std::size_t index = 0; index < 8U; ++index) {
-        data[mapping.offset + index] = static_cast<std::uint8_t>((value >> (index * 8U)) & 0xFFU);
-    }
+    writeLittleEndian(data + mapping.offset, value);
     return true;
 }
 

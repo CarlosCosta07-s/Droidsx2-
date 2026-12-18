@@ -3,6 +3,10 @@
 #include <cstdint>
 #include <limits>
 
+#if defined(__aarch64__)
+#include <arm_neon.h>
+#endif
+
 namespace droidsx2::core::ps2 {
 
 namespace {
@@ -109,6 +113,54 @@ constexpr std::uint64_t kSdrMask[8] = {
 };
 constexpr std::uint32_t kSdlShift[8] = {56U,48U,40U,32U,24U,16U,8U,0U};
 constexpr std::uint32_t kSdrShift[8] = {0U,8U,16U,24U,32U,40U,48U,56U};
+
+// MMI1 PADDUW is four independent unsigned 32-bit saturating additions.
+// AArch64 NEON performs all four lanes in one instruction; the scalar path
+// remains the executable reference for host tests and non-ARM builds.
+EeGpr128 addUnsignedSaturatingWords(const EeGpr128& lhs,
+                                    const EeGpr128& rhs) noexcept {
+#if defined(__aarch64__)
+    const uint64x2_t lhsPacked = vcombine_u64(
+        vcreate_u64(lhs.low), vcreate_u64(lhs.high));
+    const uint64x2_t rhsPacked = vcombine_u64(
+        vcreate_u64(rhs.low), vcreate_u64(rhs.high));
+    const uint32x4_t sum = vqaddq_u32(
+        vreinterpretq_u32_u64(lhsPacked),
+        vreinterpretq_u32_u64(rhsPacked));
+    const uint64x2_t packedResult = vreinterpretq_u64_u32(sum);
+    return {
+        vgetq_lane_u64(packedResult, 0),
+        vgetq_lane_u64(packedResult, 1)
+    };
+#else
+    const std::uint32_t lhsLanes[4] = {
+        static_cast<std::uint32_t>(lhs.low),
+        static_cast<std::uint32_t>(lhs.low >> 32U),
+        static_cast<std::uint32_t>(lhs.high),
+        static_cast<std::uint32_t>(lhs.high >> 32U)
+    };
+    const std::uint32_t rhsLanes[4] = {
+        static_cast<std::uint32_t>(rhs.low),
+        static_cast<std::uint32_t>(rhs.low >> 32U),
+        static_cast<std::uint32_t>(rhs.high),
+        static_cast<std::uint32_t>(rhs.high >> 32U)
+    };
+    std::uint32_t resultLanes[4]{};
+    for (std::size_t lane = 0U; lane < 4U; ++lane) {
+        const std::uint64_t sum =
+            static_cast<std::uint64_t>(lhsLanes[lane]) + rhsLanes[lane];
+        resultLanes[lane] = sum > 0xFFFFFFFFULL
+            ? 0xFFFFFFFFU
+            : static_cast<std::uint32_t>(sum);
+    }
+    return {
+        static_cast<std::uint64_t>(resultLanes[0]) |
+            (static_cast<std::uint64_t>(resultLanes[1]) << 32U),
+        static_cast<std::uint64_t>(resultLanes[2]) |
+            (static_cast<std::uint64_t>(resultLanes[3]) << 32U)
+    };
+#endif
+}
 
 } // namespace
 
@@ -712,36 +764,12 @@ EeStepResult EeInterpreter::step() noexcept {
                                       instructionPc, inDelaySlot, instruction);
             }
 
-            // MMI1[16] = PADDUW: four independent unsigned 32-bit additions,
-            // saturating each lane at UINT32_MAX.
-            const auto readWordLane = [&](std::uint32_t registerIndex,
-                                          std::uint32_t lane) noexcept -> std::uint32_t {
-                if (registerIndex == 0U) return 0U;
-                const EeGpr128& value = state_.gpr[registerIndex];
-                if (lane < 2U) {
-                    return static_cast<std::uint32_t>(value.low >> (lane * 32U));
-                }
-                return static_cast<std::uint32_t>(value.high >> ((lane - 2U) * 32U));
-            };
-
-            if (shift == 16U && rd != 0U) {
-                std::uint64_t destinationLow = 0U;
-                std::uint64_t destinationHigh = 0U;
-                for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
-                    const std::uint64_t sum =
-                        static_cast<std::uint64_t>(readWordLane(rs, lane)) +
-                        static_cast<std::uint64_t>(readWordLane(rt, lane));
-                    const std::uint32_t saturated = sum > 0xFFFFFFFFULL ?
-                        0xFFFFFFFFU : static_cast<std::uint32_t>(sum);
-                    const std::uint32_t shiftAmount = (lane & 1U) * 32U;
-                    if (lane < 2U) {
-                        destinationLow |= static_cast<std::uint64_t>(saturated) << shiftAmount;
-                    } else {
-                        destinationHigh |= static_cast<std::uint64_t>(saturated) << shiftAmount;
-                    }
-                }
-                state_.gpr[rd].low = destinationLow;
-                state_.gpr[rd].high = destinationHigh;
+            // MMI1[16] = PADDUW. Preserve $zero semantics and update
+            // both 64-bit halves of the EE's 128-bit destination register.
+            if (rd != 0U) {
+                const EeGpr128 lhs = rs == 0U ? EeGpr128{} : state_.gpr[rs];
+                const EeGpr128 rhs = rt == 0U ? EeGpr128{} : state_.gpr[rt];
+                state_.gpr[rd] = addUnsignedSaturatingWords(lhs, rhs);
             }
             break;
         }
