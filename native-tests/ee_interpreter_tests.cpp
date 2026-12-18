@@ -1,5 +1,6 @@
 #include "droidsx2/core/ps2/ee_interpreter.hpp"
 #include "droidsx2/core/ps2/ee_memory.hpp"
+#include "droidsx2/core/ps2/ee_memory_bus.hpp"
 
 #include <cstdint>
 #include <iostream>
@@ -152,6 +153,35 @@ void testMemoryLoadsStoresAndAddressExceptions() {
     check(interpreter.state().pc == 0xBFC00380U &&
               cop0.readRegister(EeCop0::BadVAddr) == 2U,
           "address exception enters BEV general vector and records BadVAddr");
+}
+
+void testBiosToolBoardIdProbeUsesIopPage3() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const std::uint32_t program[] = {
+        encodeI(0x0FU, 0U, 2U, static_cast<std::int16_t>(0xBF80U)), // LUI v0,0xBF80
+        encodeI(0x0DU, 2U, 2U, 0x3204),                            // ORI v0,v0,0x3204
+        encodeI(0x24U, 2U, 3U, 0)                                 // LBU v1,0(v0)
+    };
+    writeProgram(memory, 0U, program, 3U);
+    interpreter.stateForTesting().pc = 0x80000000U;
+
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "BIOS TOOL probe constructs the virtual IOP page-3 address");
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "BIOS TOOL probe finishes the 0xBF803204 address");
+    const auto boardIdRead = interpreter.step();
+    check(boardIdRead.status == EeStepStatus::Executed &&
+              boardIdRead.memoryFault == EeMemoryFault::None,
+          "BIOS LBU against the IOP TOOL board ID completes without a bus exception");
+    check(interpreter.state().gpr[2].low == 0xFFFFFFFFBF803204ULL,
+          "BIOS probe preserves the sign-extended KSEG1 base register");
+    check(interpreter.state().gpr[3].low == 0x7CU,
+          "BIOS LBU receives the PCSX2-compatible TOOL board ID value");
 }
 
 void testBusErrorReportsFaultAddress() {
@@ -570,6 +600,7 @@ int main() {
     testBiosMmi3PorInstruction();
     testBranchDelaySlot();
     testMemoryLoadsStoresAndAddressExceptions();
+    testBiosToolBoardIdProbeUsesIopPage3();
     testBusErrorReportsFaultAddress();
     testQuadwordAndUnalignedMemoryOperations();
     testVariableShiftsConditionalMovesAndTrap();
