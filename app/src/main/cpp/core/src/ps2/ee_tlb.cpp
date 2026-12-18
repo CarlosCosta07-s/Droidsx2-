@@ -15,6 +15,10 @@ constexpr std::uint32_t kEntryLoCacheShift = 3U;
 constexpr std::uint32_t kEntryLoPfnShift = 6U;
 constexpr std::uint32_t kEntryLoPfnMask = 0xFFFFFU;
 constexpr std::uint32_t kEntryLoScratchpad = 1U << 31U;
+constexpr std::uint32_t kEntryLoCacheMask = 0x7U << kEntryLoCacheShift;
+constexpr std::uint32_t kCacheUncached = 2U;
+constexpr std::uint32_t kCacheCached = 3U;
+constexpr std::uint32_t kCacheWriteThrough = 7U;
 
 constexpr std::uint32_t entryLoPfn(std::uint32_t entryLo) noexcept {
     return (entryLo >> kEntryLoPfnShift) & kEntryLoPfnMask;
@@ -94,7 +98,28 @@ bool EeTlb::writeIndexed(std::uint32_t index, const EeTlbEntry& entry) noexcept 
         return false;
     }
 
-    entries_[index] = entry;
+    // R5900 behavior: scratchpad mappings are cached; reserved cache modes
+    // on ordinary pages fall back to uncached.
+    EeTlbEntry normalized = entry;
+    if ((normalized.entryLo0 & kEntryLoScratchpad) != 0U) {
+        normalized.entryLo0 = (normalized.entryLo0 & ~kEntryLoCacheMask) |
+                              (kCacheCached << kEntryLoCacheShift);
+        normalized.entryLo1 = (normalized.entryLo1 & ~kEntryLoCacheMask) |
+                              (kCacheCached << kEntryLoCacheShift);
+    } else {
+        const auto normalizeCacheMode = [](std::uint32_t entryLo) noexcept {
+            const std::uint32_t mode = (entryLo >> kEntryLoCacheShift) & 0x7U;
+            if (mode == kCacheUncached || mode == kCacheCached || mode == kCacheWriteThrough) {
+                return entryLo;
+            }
+            return (entryLo & ~kEntryLoCacheMask) |
+                   (kCacheUncached << kEntryLoCacheShift);
+        };
+        normalized.entryLo0 = normalizeCacheMode(normalized.entryLo0);
+        normalized.entryLo1 = normalizeCacheMode(normalized.entryLo1);
+    }
+
+    entries_[index] = normalized;
     return true;
 }
 

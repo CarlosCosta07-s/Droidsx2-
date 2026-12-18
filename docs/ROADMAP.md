@@ -8,7 +8,8 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [x] Definir ABI inicial arm64-v8a.
 - [x] Criar interface JNI própria do Droidsx2.
 - [x] Retirar ARMSX2 do build e do caminho de execução.
-- [ ] Validar o novo APK no CI e instalar em aparelho Android ARM64.
+- [x] Gerar APK arm64-v8a no CI.
+- [ ] Instalar e abrir o APK em aparelho Android ARM64.
 
 ## M1 — Memória e inicialização básica do PS2
 - [x] Criar biblioteca nativa própria droidsx2_core e biblioteca do motor droidsx2_engine.
@@ -20,12 +21,14 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [x] Criar testes C++ para little-endian, aliases, ROM somente leitura, reset e ciclo de vida.
 - [x] Implementar o tradutor TLB independente de 48 entradas, com PageMask, pares de páginas variáveis, ASID/global, validade, dirty, cache mode e scratchpad.
 - [x] Cobrir tradução TLB, probe, permissões, páginas inválidas e reset com testes nativos.
-- [ ] Integrar TLB ao COP0: TLBR, TLBWI, TLBWR e TLBP; propagar exceções para o R5900.
+- [x] Implementar banco COP0 inicial com TLBR, TLBWI, TLBWR, TLBP e Random/Wired isolados e testados.
+- [ ] Ligar as instruções COP0 ao decodificador do R5900.
+- [ ] Propagar falhas TLB para o fluxo de exceções do R5900.
 - [ ] Integrar tradução TLB ao caminho de fetch/load/store e implementar VTLB/fast path.
 - [ ] Implementar ROM1/ROM2 e validação ROMDIR/ROMVER.
 - [ ] Implementar MMIO e registradores fundamentais do EE.
 
-Estado: a memória de acesso direto, o carregador primário da BIOS e o tradutor TLB isolado estão implementados e cobertos por testes host. A integração TLB/COP0, o interpretador de instruções e o boot do sistema continuam pendentes.
+Estado: a memória, o carregador primário da BIOS, o tradutor TLB e o banco COP0/TLB-management isolado estão implementados e cobertos por testes host. A ligação ao decodificador e às exceções, o interpretador de instruções e o boot do sistema continuam pendentes.
 
 ## M2 — Emotion Engine
 - [ ] Definir estado completo do R5900: GPRs, HI/LO, PC, COP0, FPU/COP1 e unidades multimídia.

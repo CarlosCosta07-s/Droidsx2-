@@ -24,6 +24,7 @@ Estrutura atual:
 
 - `core/ps2/ee_memory`: RAM do EE, scratchpad e ROM principal da BIOS.
 - `core/ps2/ee_tlb`: banco TLB do EE e tradução virtual→física isolada.
+- `core/ps2/ee_cop0`: banco inicial de registradores COP0 e operações de manutenção de TLB.
 - `core/ps2/ps2_system`: ciclo de vida inicial dos recursos de sistema.
 - `droidsx2_jni.cpp`: adaptador JNI do motor próprio.
 
@@ -31,7 +32,7 @@ Estrutura atual:
 
 A primeira camada modela 32 MiB de RAM principal do EE, 16 KiB de scratchpad e a janela de 4 MiB da ROM principal da BIOS. A RAM e a ROM são expostas por seus endereços físicos e pelos aliases diretos de kernel mapeados no subsistema. A ROM é somente leitura. Acesso a regiões não implementadas, incluindo MMIO, falha explicitamente em vez de ser tratado como RAM.
 
-O tradutor TLB do EE foi implementado como módulo separado com 48 entradas, PageMask validado, pares de páginas pares/ímpares, ASID/global, bit válido, permissão de escrita, cache mode, probe e mapeamento especial de scratchpad. Ele retorna falhas estruturadas de miss, invalid e modified. Ainda não está integrado ao COP0 (TLBR/TLBWI/TLBWR/TLBP), às exceções do R5900 ou ao barramento de memória; o VTLB/fast path também não foi implementado. Portanto, esse subsistema é uma base testada de tradução, não uma implementação completa do sistema de memória do PS2. MMIO, DMA, IOP e regiões adicionais da ROM ainda precisam ser implementados.
+O tradutor TLB do EE foi implementado como módulo separado com 48 entradas, PageMask validado, pares de páginas pares/ímpares, ASID/global, bit válido, permissão de escrita, cache mode, probe e mapeamento especial de scratchpad. Ele retorna falhas estruturadas de miss, invalid e modified. O banco COP0 inicial implementa leitura e escrita dos registradores usados nessa etapa, TLBR, TLBWI, TLBWR, TLBP e a evolução de Random em relação a Wired. A normalização de cache mode segue o comportamento observado no R5900: scratchpad é cacheado e modos reservados de páginas normais são tratados como uncached. Esses módulos são testados separadamente, mas ainda não estão ligados ao decodificador de instruções COP0, à entrada de exceções do R5900 ou ao barramento de memória; o VTLB/fast path também não foi implementado. Portanto, não é uma implementação completa do sistema de memória do PS2. MMIO, DMA, IOP e regiões adicionais da ROM ainda precisam ser implementados.
 
 O carregador lê a ROM principal de uma imagem fornecida pelo usuário com tamanho entre 4 MiB e 8 MiB. Nesta etapa, somente os primeiros 4 MiB são mapeados; ROM1/ROM2 e a validação do conteúdo ROMDIR/ROMVER ainda não fazem parte do motor.
 
