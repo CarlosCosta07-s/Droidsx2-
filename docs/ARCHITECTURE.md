@@ -1,45 +1,59 @@
 # Arquitetura do Droidsx2
 
-## Restrição de plataforma
+## Produto
 
-Droidsx2 é um aplicativo Android. Não haverá frontend de desktop, camada de compatibilidade para PC nem metas de distribuição para outros sistemas. As decisões de interface, armazenamento, áudio, entrada e ciclo de vida devem partir das APIs Android.
+Droidsx2 é um emulador independente de PlayStation 2, desenvolvido exclusivamente para Android. O código do motor, da fronteira nativa e dos adaptadores Android pertence ao próprio projeto. Não existe um núcleo de outro emulador carregado pelo aplicativo.
 
 ## Camadas
 
 ### Aplicativo Android — Kotlin
 
-Responsável por biblioteca, navegação, configurações, seletor de arquivos, permissões persistentes, ciclo de vida da Activity e integração com controles Android. Jetpack Compose será usado para a interface.
+Responsável por navegação, biblioteca, configurações, seletor de documentos, permissões persistentes, ciclo de vida da Activity e integração com controles Android. A interface usa Jetpack Compose.
 
-### Adaptadores Android — C++/JNI
+### Fronteira Android — Java/JNI/C++
 
-Uma biblioteca nativa concentra os adaptadores necessários ao núcleo: relógio e temporização, entrada, saída de áudio, acesso aos arquivos, ciclo de vida da superfície de vídeo e comunicação de estado com Kotlin. A JNI deve ser uma fronteira pequena e estável; não se deve atravessar a JNI a cada operação de áudio ou a cada vértice desenhado.
+`NativeBridge.java` é a API JNI própria e estável. Ela carrega `libdroidsx2_core.so` e encaminha operações de alto nível ao motor. Nenhuma API JNI privada do PCSX2 ou do ARMSX2 é exigida pelo aplicativo.
 
-### Núcleo PCSX2 — C++
+A superfície Android é criada e gerenciada pelo aplicativo. O renderer GS será conectado a ela quando a implementação gráfica estiver pronta; por enquanto a `SurfaceView` apenas valida seu ciclo de vida.
 
-O núcleo de emulação será derivado do PCSX2 upstream, mantendo a separação entre emulação e interface Qt. A integração terá de substituir os serviços dependentes do desktop sem reescrever a lógica de hardware do PS2 desnecessariamente.
+### Motor Droidsx2 — C++
 
-## Decisões iniciais
+O alvo CMake `droidsx2_engine` contém a implementação original dos subsistemas do PS2. O alvo compartilhado `droidsx2_core` liga esse motor à JNI. O núcleo não importa nem compila o target `emucore` do ARMSX2 ou o target desktop do PCSX2.
 
-- **ABI inicial:** `arm64-v8a`. Outras ABIs Android só serão adicionadas após testes próprios.
-- **Linguagens:** Kotlin para o aplicativo; C++20 para o núcleo ARMSX2 e os adaptadores nativos que o acompanham.
-- **Build nativo:** CMake + Android NDK.
-- **GPU:** Vulkan é o caminho prioritário a investigar para o renderer GS. O backend desktop não será considerado compatível com Android sem validação. Um backend OpenGL ES exigiria adaptação própria, não apenas trocar a biblioteca de janela.
-- **Execução:** o loop de emulação nunca deve bloquear a thread principal. A sessão terá controle explícito de iniciar, pausar, retomar e encerrar.
-- **Superfície gráfica:** criação, perda e recriação da superfície Android devem ser tratadas sem corromper o estado do emulador.
-- **Armazenamento:** usar Storage Access Framework e permissões persistentes de URI. Não solicitar acesso irrestrito a todos os arquivos como atalho.
-- **Temperatura e bateria:** observar o estado térmico do dispositivo e oferecer limites configuráveis de resolução interna e desempenho; não presumir que clocks máximos sustentados sejam seguros ou eficientes.
-- **Dados do usuário:** cartões de memória, estados salvos, configurações por jogo e cache devem ficar em diretórios privados e ter exportação/importação explícita.
+Estrutura atual:
 
-## Estrutura atual
+- `core/ps2/ee_memory`: RAM do EE, scratchpad e ROM principal da BIOS.
+- `core/ps2/ps2_system`: ciclo de vida inicial dos recursos de sistema.
+- `droidsx2_jni.cpp`: adaptador JNI do motor próprio.
 
-- `app/`: aplicativo Android e biblioteca JNI.
-- `docs/`: decisões arquiteturais, roteiro e regras de integração upstream.
-- `app/src/main/cpp/droidsx2_jni.cpp`: stub de diagnóstico usado no build padrão.
-- `external/ARMSX2/`: submódulo com a revisão ARM64 fixada.
-- `app/src/main/java/kr/co/iefriends/pcsx2/NativeApp.java`: fronteira JNI mínima esperada pelo núcleo.
-- `app/src/main/java/org/droidsx2/engine/NativeSession.kt`: controlador inicial de sessão, importação de BIOS e preparação de recursos.
-- `app/src/main/java/org/droidsx2/engine/NativeEmulationSurface.kt`: adaptador inicial de `SurfaceView`.
+## Subsistema de memória implementado
 
-## Regra de integração
+A primeira camada modela 32 MiB de RAM principal do EE, 16 KiB de scratchpad e a janela de 4 MiB da ROM principal da BIOS. A RAM e a ROM são expostas por seus endereços físicos e pelos aliases diretos de kernel mapeados no subsistema. A ROM é somente leitura. Acesso a regiões não implementadas, incluindo MMIO, falha explicitamente em vez de ser tratado como RAM.
 
-Nenhum componente deve ser marcado como concluído apenas por compilar. A integração precisa de testes de ciclo de vida, regressões de estado e testes em hardware Android real.
+Este é um mapa inicial de acesso direto, não uma implementação completa do sistema de memória do PS2. TLB/COP0, VTLB, exceções, MMIO, DMA, IOP e regiões adicionais da ROM ainda precisam ser implementados e testados.
+
+O carregador lê a ROM principal de uma imagem fornecida pelo usuário com tamanho entre 4 MiB e 8 MiB. Nesta etapa, somente os primeiros 4 MiB são mapeados; ROM1/ROM2 e a validação do conteúdo ROMDIR/ROMVER ainda não fazem parte do motor.
+
+## Referências técnicas
+
+- **PCSX2:** referência primária para estudar o desenho e o comportamento do hardware, incluindo o mapa de memória, os componentes EE/IOP/VU/GS e os critérios de compatibilidade. A interface Qt e os serviços desktop não fazem parte do produto Android.
+- **ARMSX2:** referência de engenharia para investigar NDK, JNI, AArch64, superfície Android, áudio nativo e otimizações móveis. O submódulo em `external/ARMSX2` é somente material de estudo; ele não é incluído no build, no APK ou no caminho de execução.
+
+As referências não substituem testes próprios. Toda implementação no motor deve ter testes unitários e, quando alcançar hardware real, testes de integração no Android.
+
+## Decisões
+
+- Plataforma de distribuição: Android, exclusivamente.
+- ABI inicial: `arm64-v8a`.
+- Interface: Kotlin + Jetpack Compose.
+- Motor e adaptadores: C++17 + CMake + Android NDK.
+- JNI: operações de alto nível; nunca por vértice, amostra de áudio ou instrução do processador.
+- Execução futura: loop de emulação fora da thread principal, com controle explícito de iniciar, pausar, retomar e encerrar.
+- Vídeo: integração futura com `ANativeWindow`/superfície Android; backend Vulkan e fallback OpenGL serão avaliados por suporte real do dispositivo.
+- Áudio: Oboe é uma referência de backend Android a avaliar, não uma dependência funcional atual.
+- Armazenamento: Storage Access Framework e permissões persistentes de URI.
+- Memória, bateria e temperatura: perfis reversíveis e medições em dispositivos, sem presumir frequência máxima sustentada.
+
+## Critério de conclusão
+
+Nenhum subsystema será marcado como concluído apenas por compilar. A integração precisa de testes de regressão, verificação de estado e validação em aparelho Android ARM64.

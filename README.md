@@ -6,71 +6,56 @@
 
 **Emulador de PlayStation 2 desenvolvido exclusivamente para Android.**
 
-Droidsx2 é um projeto independente que pretende adaptar o núcleo de emulação do PCSX2 para uma experiência construída de ponta a ponta para celulares e tablets Android. Não haverá edição para Windows, Linux, macOS ou outras plataformas.
+Droidsx2 é um projeto independente. O motor de emulação, os adaptadores nativos e a integração com Android são implementados dentro deste repositório. O PCSX2 é a principal referência técnica para o comportamento do hardware do PS2; o ARMSX2 é uma referência de engenharia para otimizações ARM64 e integração Android. Nenhum dos dois é carregado como núcleo executável pelo aplicativo.
 
-> **Estado atual:** o APK de diagnóstico já foi gerado com sucesso no CI. O modo experimental também configurou o CMake do ARMSX2 com o NDK real e iniciou a compilação ARM64; a tentativa parou no `librashader` porque faltava o alvo Rust `aarch64-linux-android`. O workflow agora instala esse alvo antes do build seguinte. O núcleo completo ainda não foi compilado, instalado ou testado em dispositivo; não há primeiro boot confirmado.
+## Estado atual
 
-## Direção do projeto
+A base Android carrega `libdroidsx2_core.so`, uma biblioteca nativa própria ligada ao alvo CMake `droidsx2_engine`. O primeiro subsistema do motor implementado é a memória do Emotion Engine: 32 MiB de RAM, 16 KiB de scratchpad, janela de ROM principal de 4 MiB, aliases físicos/cacheados/não cacheados e leitura/escrita little-endian. O carregador aceita arquivos de BIOS entre 4 MiB e 8 MiB e mapeia os primeiros 4 MiB como ROM principal.
 
-- Aplicativo, interface, controles e gerenciamento de biblioteca projetados para Android.
-- Núcleo de emulação em C++, separado da interface Kotlin.
-- Integração com o ciclo de vida Android, armazenamento por seletor de arquivos, controles de toque e controles físicos.
-- Renderização acelerada por GPU, com Vulkan como caminho prioritário a validar e OpenGL como alternativa.
-- Controles de desempenho que considerem temperatura, consumo de bateria e memória disponível.
+Os testes C++ do subsistema de memória passam no host. A geração do APK Android está configurada no CI, mas ainda precisa ser validada após esta mudança. **O emulador ainda não executa jogos:** interpretadores/recompiladores EE e IOP, VUs, TLB, MMIO, DMA, GS, SPU2, CD/DVD e o loop de temporização permanecem pendentes.
 
-## Situação técnica
+## Direção técnica
 
-| Componente | Situação |
-| --- | --- |
-| Estrutura Android | Inicializada |
-| Ponte Kotlin/JNI/C++ | Interface mínima e controlador de sessão implementados; aguardam teste |
-| Fonte candidata ARM64 | ARMSX2 fixado como submódulo |
-| Núcleo ligado ao app | Caminho Gradle/CMake experimental; compilação pendente |
-| Renderizador GS Android | Ponte SurfaceView implementada; primeiro frame pendente |
-| Áudio e controles | Pendentes; Oboe ainda não validado em execução |
-| APK de diagnóstico | Gerado com sucesso no CI; ainda sem teste em aparelho |
-| Build do núcleo `emucore` | Compilação iniciada; pendente concluir o target Rust e a linkagem |
-| APK completo com ARMSX2 | Ainda não validado |
+- Código do motor e JNI pertencem ao Droidsx2; o target `droidsx2_core` não incorpora `emucore` do ARMSX2 nem o núcleo compilado do PCSX2.
+- PCSX2 é a referência primária para estudar arquitetura, comportamento dos componentes, mapa de memória e compatibilidade.
+- ARMSX2 fica disponível como submódulo de pesquisa, para estudar a implementação Android/ARM64, NDK, JNI, superfície nativa, áudio e otimizações. Não é dependência de build nem biblioteca do aplicativo.
+- Interface, biblioteca, armazenamento e experiência de uso são construídos para Android com Kotlin e Jetpack Compose.
+- ABI inicial: `arm64-v8a`.
 
-## Fonte do núcleo ARM64
+## Compilação Android
 
-O código-fonte do ARMSX2 está fixado em `external/ARMSX2`, na revisão `82ebc6e67e0362784e031b786cef1c755de454fb`. É a base candidata ARM64; o caminho de build experimental está configurado, mas ainda não foi compilado.
-
-Clone o repositório com `git clone --recurse-submodules`. Em um clone existente, execute `git submodule update --init --recursive`.
-
-## Compilação
-
-O projeto usa Android Gradle Plugin, Kotlin, Jetpack Compose, CMake 3.31.6 e Android NDK 29. O alvo inicial está configurado para `arm64-v8a`.
-
-O Gradle Wrapper está incluído. O build padrão continua sendo o shell de diagnóstico. Para preparar o Shaderc e selecionar o núcleo real, execute:
+Requisitos: JDK 21, Android SDK API 37, Android NDK `29.0.14206865` e CMake `3.31.6`.
 
 ```bash
-python tools/prepare_armsx2.py
-./gradlew -Pdroidsx2.useArmsx2Core=true :app:assembleDebug
+./gradlew :app:assembleDebug
 ```
 
-O modo experimental também inclui os recursos de runtime do ARMSX2 no APK e prepara a pasta `resources` antes da inicialização nativa. O CI já configurou o CMake com SDK/NDK reais, preparou as dependências Shaderc e gerou o APK diagnóstico. A primeira tentativa do núcleo parou porque faltava o target Rust `aarch64-linux-android`; o workflow foi atualizado para instalá-lo. A linkagem de `emucore`, a inicialização da VM e o primeiro frame continuam pendentes. A existência do código de sessão não prova que o boot funcione.
+O APK de depuração é gerado em `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Testes nativos
+
+Os testes do motor podem ser executados em um host com CMake e compilador C++17:
+
+```bash
+cmake -S native-tests -B build/native-tests -DCMAKE_BUILD_TYPE=Release
+cmake --build build/native-tests --parallel
+ctest --test-dir build/native-tests --output-on-failure
+```
+
+## Referências de desenvolvimento
+
+- [Arquitetura do Droidsx2](docs/ARCHITECTURE.md)
+- [Roteiro de desenvolvimento](docs/ROADMAP.md)
+- [Estudo de arquitetura PCSX2/Android](docs/ANDROID_EMULATOR_STUDY.md)
+- [Política de integração e procedência](docs/UPSTREAM_INTEGRATION.md)
+- [Projeto de interface](docs/UI_DESIGN.md)
+
+O submódulo de referência ARMSX2 está fixado em `external/ARMSX2`. Para consultar seus arquivos localmente, use `git submodule update --init --recursive`. O CI não baixa nem compila esse submódulo.
 
 ## BIOS e jogos
 
-Droidsx2 não distribui BIOS, jogos ou arquivos protegidos por direitos autorais. A futura integração trabalhará com arquivos fornecidos pelo próprio usuário, obtidos de forma legal e conforme a legislação aplicável.
+Droidsx2 não distribui BIOS, imagens de jogos ou outros arquivos protegidos. O aplicativo trabalha com arquivos fornecidos pelo próprio usuário.
 
-## Interface
+## Licença
 
-O app abre numa interface inspirada no menu do PS5, com identidade visual do PS2: abertura animada na primeira execução, biblioteca em capas e ajustes. Veja [docs/UI_DESIGN.md](docs/UI_DESIGN.md).
-
-## Documentação
-
-- [Arquitetura](docs/ARCHITECTURE.md)
-- [Roteiro de desenvolvimento](docs/ROADMAP.md)
-- [Integração e licenças](docs/UPSTREAM_INTEGRATION.md)
-- [Estudo de emuladores Android](docs/ANDROID_EMULATOR_STUDY.md)
-- [Plano de integração ARM64/Android](docs/ARMSX2_ANDROID_PORT_PLAN.md)
-- [Contrato JNI do ARMSX2](docs/ARMSX2_JNI_CONTRACT.md)
-- [Preparação das dependências nativas](docs/ARMSX2_DEPENDENCIES.md)
-
-## Créditos e licenças
-
-O projeto pretende utilizar o núcleo PCSX2/ARMSX2. Os avisos, licenças e dependências de cada componente serão preservados e auditados antes da incorporação do código. O repositório Droidsx2 já contém uma licença AGPL-3.0; a combinação das licenças deverá ser revisada antes da distribuição.
-
-Droidsx2 é um projeto independente e não é afiliado nem endossado pelas equipes PCSX2/ARMSX2 ou pela Sony.
+O repositório está licenciado sob AGPL-3.0. Qualquer futura adaptação de código externo deverá preservar autoria, avisos e licenças aplicáveis antes de ser incorporada ou distribuída.
