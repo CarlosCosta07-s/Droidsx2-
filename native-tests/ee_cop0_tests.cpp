@@ -101,11 +101,106 @@ void testCop0TlbInstructions() {
     check(cop0.tlb().probe(0x00400000U, 0x2AU) == EeTlb::kProbeFailure,
           "COP0 reset clears the attached TLB");
 }
+
+void testTlbRefillExceptionAndEret() {
+    using namespace droidsx2::core::ps2;
+    EeCop0 cop0;
+    cop0.reset();
+
+    constexpr std::uint32_t asid = 0x5AU;
+    constexpr std::uint32_t faultAddress = 0x00405678U;
+    constexpr std::uint32_t currentPc = 0x80001000U;
+    cop0.writeRegister(EeCop0::Status, cop0.readRegister(EeCop0::Status) & ~EeCop0::kStatusErl);
+    cop0.writeRegister(EeCop0::EntryHi, asid);
+
+    const auto entered = cop0.enterException(
+        EeExceptionCode::TlbLoad, currentPc, false, true, faultAddress);
+    check(entered.entered && !entered.nested && !entered.blockedByErrorLevel,
+          "TLB refill exception enters level 0/1 exception state");
+    check(entered.vectorAddress == 0xBFC00200U,
+          "BEV selects bootstrap TLB refill vector");
+    check(cop0.readRegister(EeCop0::Epc) == currentPc,
+          "exception records the faulting instruction PC");
+    check(cop0.readRegister(EeCop0::BadVAddr) == faultAddress,
+          "TLB exception records BadVAddr");
+    check(cop0.readRegister(EeCop0::EntryHi) == ((faultAddress & 0xFFFFE000U) | asid),
+          "TLB exception updates VPN2 while preserving ASID");
+    const std::uint32_t expectedContext = (faultAddress >> 9U) & 0x007FFFF0U;
+    check(cop0.readRegister(EeCop0::Context) == expectedContext,
+          "TLB exception updates Context.BadVPN2");
+    check(((cop0.readRegister(EeCop0::Cause) >> 2U) & 0x1FU) == 2U,
+          "Cause.ExcCode identifies TLBL");
+    check((cop0.readRegister(EeCop0::Status) & EeCop0::kStatusExl) != 0U,
+          "exception sets Status.EXL");
+
+    const auto returned = cop0.returnFromException();
+    check(returned.returned && !returned.returnedFromErrorLevel &&
+              returned.targetAddress == currentPc,
+          "ERET returns to EPC");
+    check((cop0.readRegister(EeCop0::Status) & EeCop0::kStatusExl) == 0U,
+          "ERET clears EXL");
+}
+
+void testGeneralVectorBranchDelayAndNestedException() {
+    using namespace droidsx2::core::ps2;
+    EeCop0 cop0;
+    cop0.reset();
+    cop0.writeRegister(EeCop0::Status, 0U); // Kernel mode, BEV=0, EXL=0, ERL=0.
+
+    constexpr std::uint32_t branchPc = 0x80002004U;
+    const auto branchException = cop0.enterException(
+        EeExceptionCode::Syscall, branchPc, true);
+    check(branchException.entered && branchException.vectorAddress == 0x80000180U,
+          "ordinary exception selects normal general vector");
+    check(cop0.readRegister(EeCop0::Epc) == branchPc - 4U,
+          "branch-delay exception records branch instruction address");
+    check((cop0.readRegister(EeCop0::Cause) & EeCop0::kCauseBranchDelay) != 0U,
+          "branch-delay exception sets Cause.BD");
+
+    const auto nested = cop0.enterException(
+        EeExceptionCode::TlbStore, 0x80003000U, false, true, 0x01002000U);
+    check(nested.entered && nested.nested && nested.vectorAddress == 0x80000180U,
+          "exception while EXL is set vectors to general exception entry");
+    check(cop0.readRegister(EeCop0::Epc) == branchPc - 4U,
+          "nested exception preserves the original EPC");
+    check((cop0.readRegister(EeCop0::Cause) & EeCop0::kCauseBranchDelay) == 0U,
+          "nested exception does not replace EPC branch-delay state");
+
+    const auto returned = cop0.returnFromException();
+    check(returned.returned && returned.targetAddress == branchPc - 4U,
+          "ERET after nested exception returns to original EPC");
+}
+
+void testEretErrorLevelAndBlockedEntry() {
+    using namespace droidsx2::core::ps2;
+    EeCop0 cop0;
+    cop0.reset();
+
+    constexpr std::uint32_t errorPc = 0xBFC00100U;
+    cop0.writeRegister(EeCop0::ErrorEpc, errorPc);
+    const auto blocked = cop0.enterException(
+        EeExceptionCode::AddressLoad, 0x80004000U, false, true, 0x00000003U);
+    check(!blocked.entered && blocked.blockedByErrorLevel,
+          "ordinary exception path does not overwrite active ERL state");
+    check(cop0.readRegister(EeCop0::BadVAddr) == 0x00000003U,
+          "address context is captured before reporting the ERL limitation");
+
+    const auto returned = cop0.returnFromException();
+    check(returned.returned && returned.returnedFromErrorLevel &&
+              returned.targetAddress == errorPc,
+          "ERET with ERL set returns through ErrorEPC");
+    check((cop0.readRegister(EeCop0::Status) & EeCop0::kStatusErl) == 0U,
+          "ERET from error level clears ERL");
+}
 } // namespace
 
 int main() {
     testCacheModeNormalization();
     testCop0TlbInstructions();
+    testTlbRefillExceptionAndEret();
+    testGeneralVectorBranchDelayAndNestedException();
+    testEretErrorLevelAndBlockedEntry();
+
     if (failures != 0) {
         std::cerr << failures << " COP0 test(s) failed.\n";
         return 1;

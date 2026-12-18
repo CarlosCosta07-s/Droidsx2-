@@ -7,10 +7,45 @@
 
 namespace droidsx2::core::ps2 {
 
+/** MIPS/R5900 exception codes stored in Cause.ExcCode (before the << 2 shift). */
+enum class EeExceptionCode : std::uint8_t {
+    Interrupt = 0,
+    TlbModified = 1,
+    TlbLoad = 2,
+    TlbStore = 3,
+    AddressLoad = 4,
+    AddressStore = 5,
+    InstructionBus = 6,
+    DataBus = 7,
+    Syscall = 8,
+    Breakpoint = 9,
+    ReservedInstruction = 10,
+    CoprocessorUnusable = 11,
+    Overflow = 12,
+    Trap = 13,
+    FloatingPoint = 15,
+    Watch = 23
+};
+
+struct EeExceptionResult final {
+    bool entered = false;
+    bool nested = false;
+    bool blockedByErrorLevel = false;
+    std::uint32_t vectorAddress = 0;
+};
+
+struct EeEretResult final {
+    bool returned = false;
+    bool returnedFromErrorLevel = false;
+    std::uint32_t targetAddress = 0;
+};
+
 /**
- * Minimal R5900 COP0 register bank with the architectural TLB management
- * operations. Exception entry/return and Count/Compare timing are separate
- * stages and are intentionally not implied by this class.
+ * R5900 COP0 register bank, TLB-management operations and the first
+ * architecturally documented exception/ERET transitions.
+ *
+ * Count/Compare interrupts, debug/error-level exception sources and CPU
+ * privilege enforcement are kept outside this first implementation.
  */
 class EeCop0 final {
 public:
@@ -18,6 +53,11 @@ public:
     static constexpr std::uint32_t kTlbIndexMask = 0x3FU;
     static constexpr std::uint32_t kIndexProbeFailure = 0x80000000U;
     static constexpr std::uint32_t kPageMaskRegisterMask = 0x01FFE000U;
+
+    static constexpr std::uint32_t kStatusExl = 1U << 1U;
+    static constexpr std::uint32_t kStatusErl = 1U << 2U;
+    static constexpr std::uint32_t kStatusBev = 1U << 22U;
+    static constexpr std::uint32_t kCauseBranchDelay = 1U << 31U;
 
     enum Register : std::uint8_t {
         Index = 0,
@@ -35,7 +75,8 @@ public:
         Cause = 13,
         Epc = 14,
         Prid = 15,
-        Config = 16
+        Config = 16,
+        ErrorEpc = 30
     };
 
     EeCop0() = default;
@@ -49,6 +90,15 @@ public:
     bool tlbWriteRandom() noexcept;
     void tlbProbe() noexcept;
     void advanceRandom() noexcept;
+
+    EeExceptionResult enterException(
+        EeExceptionCode code,
+        std::uint32_t currentPc,
+        bool inBranchDelaySlot,
+        bool hasBadAddress = false,
+        std::uint32_t badAddress = 0U) noexcept;
+
+    EeEretResult returnFromException() noexcept;
 
     EeTlbResult translate(std::uint32_t virtualAddress, EeTlbAccess access) const noexcept;
     const EeTlb& tlb() const noexcept { return tlb_; }

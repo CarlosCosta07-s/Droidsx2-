@@ -32,8 +32,9 @@ struct EeMemoryAccessResult final {
  *
  * KSEG0/KSEG1 are translated directly. Other virtual segments go through the
  * current COP0 ASID and the 48-entry EE TLB. The result is then passed to the
- * physical EE memory map. CPU privilege checks, exception entry, caches and
- * memory-mapped devices remain separate future components.
+ * physical EE memory map. CPU privilege checks, caches and memory-mapped
+ * devices remain separate future components. A failed access can be forwarded
+ * explicitly to COP0 for R5900 exception entry.
  */
 class EeMemoryBus final {
 public:
@@ -58,6 +59,13 @@ public:
     EeMemoryAccessResult write16(std::uint32_t virtualAddress, std::uint16_t value) noexcept;
     EeMemoryAccessResult write32(std::uint32_t virtualAddress, std::uint32_t value) noexcept;
     EeMemoryAccessResult write64(std::uint32_t virtualAddress, std::uint64_t value) noexcept;
+
+    /** Converts a failed bus access into the corresponding R5900 exception. */
+    EeExceptionResult enterExceptionForFault(
+        const EeMemoryAccessResult& accessResult,
+        EeTlbAccess access,
+        std::uint32_t currentPc,
+        bool inBranchDelaySlot) noexcept;
 
 private:
     static EeMemoryFault mapTlbFault(EeTlbFault fault) noexcept;

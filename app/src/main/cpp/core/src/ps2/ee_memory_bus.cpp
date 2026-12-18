@@ -74,6 +74,55 @@ EeMemoryAccessResult EeMemoryBus::translate(
     return result;
 }
 
+
+EeExceptionResult EeMemoryBus::enterExceptionForFault(
+    const EeMemoryAccessResult& accessResult,
+    EeTlbAccess access,
+    std::uint32_t currentPc,
+    bool inBranchDelaySlot) noexcept {
+    if (accessResult.succeeded()) {
+        return {false, false, false, currentPc};
+    }
+
+    EeExceptionCode code = EeExceptionCode::DataBus;
+    bool hasBadAddress = false;
+
+    switch (accessResult.fault) {
+    case EeMemoryFault::None:
+        return {false, false, false, currentPc};
+
+    case EeMemoryFault::AddressError:
+        code = access == EeTlbAccess::Write ?
+            EeExceptionCode::AddressStore : EeExceptionCode::AddressLoad;
+        hasBadAddress = true;
+        break;
+
+    case EeMemoryFault::TlbMiss:
+    case EeMemoryFault::TlbInvalid:
+        code = access == EeTlbAccess::Write ?
+            EeExceptionCode::TlbStore : EeExceptionCode::TlbLoad;
+        hasBadAddress = true;
+        break;
+
+    case EeMemoryFault::TlbModified:
+        code = EeExceptionCode::TlbModified;
+        hasBadAddress = true;
+        break;
+
+    case EeMemoryFault::BusError:
+        code = access == EeTlbAccess::Execute ?
+            EeExceptionCode::InstructionBus : EeExceptionCode::DataBus;
+        break;
+    }
+
+    return cop0_.enterException(
+        code,
+        currentPc,
+        inBranchDelaySlot,
+        hasBadAddress,
+        accessResult.virtualAddress);
+}
+
 EeMemoryAccessResult EeMemoryBus::fetch32(
     std::uint32_t virtualAddress,
     std::uint32_t& value) const noexcept {

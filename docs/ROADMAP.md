@@ -23,14 +23,17 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [x] Cobrir tradução TLB, probe, permissões, páginas inválidas e reset com testes nativos.
 - [x] Implementar banco COP0 inicial com TLBR, TLBWI, TLBWR, TLBP e Random/Wired isolados e testados.
 - [ ] Ligar as instruções COP0 ao decodificador do R5900.
-- [ ] Propagar falhas TLB para o fluxo de exceções do R5900.
+- [x] Converter falhas do barramento em exceções TLB, AdEL/AdES e IBE/DBE.
+- [x] Implementar entrada em exceções de nível 0/1: BadVAddr, Context, EntryHi, Cause, EPC, EXL, BEV, delay slot e vetores refill/general.
+- [x] Preservar EPC em exceções aninhadas e implementar ERET por EPC/ErrorEPC.
+- [ ] Implementar entrada de exceções especiais em ERL (reset/NMI/debug).
 - [x] Implementar barramento do EE com KSEG0/KSEG1 diretos, tradução TLB nos demais segmentos e fetch/load/store de 8/16/32/64 bits.
 - [x] Integrar memória, COP0 e barramento ao ciclo de vida da sessão `Ps2System`.
 - [ ] Ligar o barramento ao caminho de execução do interpretador e implementar VTLB/fast path.
 - [ ] Implementar ROM1/ROM2 e validação ROMDIR/ROMVER.
 - [ ] Implementar MMIO e registradores fundamentais do EE.
 
-Estado: memória, BIOS primária, TLB, banco COP0 e barramento integrado à sessão estão implementados e cobertos por testes host. A ligação ao decodificador, a atualização dos registradores de exceção, o interpretador e o boot do sistema continuam pendentes.
+Estado: memória, BIOS primária, TLB, COP0, barramento e tratamento inicial de exceções/ERET estão cobertos por testes host. A entrada especial ERL, a ligação ao decodificador, o interpretador e o boot do sistema continuam pendentes.
 
 ## M2 — Emotion Engine
 - [ ] Definir estado completo do R5900: GPRs, HI/LO, PC, COP0, FPU/COP1 e unidades multimídia.

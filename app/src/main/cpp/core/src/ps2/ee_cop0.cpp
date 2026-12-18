@@ -10,6 +10,16 @@ constexpr std::uint32_t kEntryLo0ReadMask = ~0xFC000001U;
 constexpr std::uint32_t kEntryLo1ReadMask = ~0x7C000001U;
 constexpr std::uint32_t kWiredMask = 0x3FU;
 constexpr std::uint32_t kLastTlbIndex = EeTlb::kEntryCount - 1U;
+constexpr std::uint32_t kCauseExceptionCodeMask = 0x0000007CU;
+constexpr std::uint32_t kCauseBranchDelayMask = EeCop0::kCauseBranchDelay;
+constexpr std::uint32_t kContextBadVpnMask = 0xFF80000FU;
+constexpr std::uint32_t kContextBadVpnValueMask = 0x007FFFF0U;
+constexpr std::uint32_t kEntryHiVpn2Mask = 0xFFFFE000U;
+constexpr std::uint32_t kEntryHiAsidAndLowMask = 0x00001FFFU;
+constexpr std::uint32_t kGeneralExceptionOffset = 0x180U;
+constexpr std::uint32_t kTlbRefillOffset = 0x000U;
+constexpr std::uint32_t kNormalExceptionBase = 0x80000000U;
+constexpr std::uint32_t kBootstrapExceptionBase = 0xBFC00200U;
 }
 
 void EeCop0::reset() noexcept {
@@ -105,7 +115,7 @@ bool EeCop0::tlbWriteRandom() noexcept {
 
 void EeCop0::tlbProbe() noexcept {
     const std::uint32_t entryHi = registers_[EntryHi];
-    const std::uint32_t virtualAddress = entryHi & 0xFFFFE000U;
+    const std::uint32_t virtualAddress = entryHi & kEntryHiVpn2Mask;
     const auto asid = static_cast<std::uint8_t>(entryHi & kEntryHiAsidMask);
     const std::uint32_t index = tlb_.probe(virtualAddress, asid);
     registers_[Index] = index == EeTlb::kProbeFailure ?
@@ -117,6 +127,72 @@ void EeCop0::advanceRandom() noexcept {
     const std::uint32_t random = registers_[Random] & kTlbIndexMask;
     registers_[Random] = (random <= wired || random > kLastTlbIndex) ?
         kLastTlbIndex : random - 1U;
+}
+
+EeExceptionResult EeCop0::enterException(
+    EeExceptionCode code,
+    std::uint32_t currentPc,
+    bool inBranchDelaySlot,
+    bool hasBadAddress,
+    std::uint32_t badAddress) noexcept {
+    const auto exceptionCode = static_cast<std::uint32_t>(code) & 0x1FU;
+    const std::uint32_t status = registers_[Status];
+
+    if (hasBadAddress) {
+        registers_[BadVAddr] = badAddress;
+        registers_[Context] =
+            (registers_[Context] & kContextBadVpnMask) |
+            ((badAddress >> 9U) & kContextBadVpnValueMask);
+        registers_[EntryHi] =
+            (badAddress & kEntryHiVpn2Mask) |
+            (registers_[EntryHi] & kEntryHiAsidAndLowMask);
+    }
+
+    // Reset/NMI/debug error-level entry has a separate R5900 path. Do not
+    // pretend that an ordinary level-0/1 exception can replace that state.
+    if ((status & kStatusErl) != 0U) {
+        return {false, false, true, currentPc};
+    }
+
+    const bool nested = (status & kStatusExl) != 0U;
+    std::uint32_t cause = registers_[Cause];
+    cause &= ~(kCauseExceptionCodeMask | kCauseBranchDelayMask);
+    cause |= exceptionCode << 2U;
+
+    if (!nested) {
+        registers_[Epc] = inBranchDelaySlot ? currentPc - 4U : currentPc;
+        if (inBranchDelaySlot) {
+            cause |= kCauseBranchDelayMask;
+        }
+        registers_[Status] |= kStatusExl;
+    }
+
+    registers_[Cause] = cause;
+
+    // The refill vector is used for TLB load/store misses only when the CPU
+    // was not already in EXL. TLB modification and nested exceptions use the
+    // general exception vector.
+    const bool refill = !nested &&
+        (code == EeExceptionCode::TlbLoad || code == EeExceptionCode::TlbStore);
+    const std::uint32_t offset = refill ? kTlbRefillOffset : kGeneralExceptionOffset;
+    const std::uint32_t base = (status & kStatusBev) != 0U ?
+        kBootstrapExceptionBase : kNormalExceptionBase;
+    const std::uint32_t vector = base + offset;
+
+    return {true, nested, false, vector};
+}
+
+EeEretResult EeCop0::returnFromException() noexcept {
+    std::uint32_t status = registers_[Status];
+    if ((status & kStatusErl) != 0U) {
+        status &= ~kStatusErl;
+        registers_[Status] = status;
+        return {true, true, registers_[ErrorEpc]};
+    }
+
+    status &= ~kStatusExl;
+    registers_[Status] = status;
+    return {true, false, registers_[Epc]};
 }
 
 EeTlbResult EeCop0::translate(std::uint32_t virtualAddress, EeTlbAccess access) const noexcept {

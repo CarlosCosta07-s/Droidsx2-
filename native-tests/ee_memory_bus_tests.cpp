@@ -114,6 +114,23 @@ void testTranslationAndMemoryFaults() {
     check(miss.fault == EeMemoryFault::TlbMiss,
           "unmapped kuseg access reports a TLB miss");
 
+    cop0.writeRegister(EeCop0::Status, cop0.readRegister(EeCop0::Status) & ~EeCop0::kStatusErl);
+    const auto missException = bus.enterExceptionForFault(
+        miss, EeTlbAccess::Read, 0x80005000U, false);
+    check(missException.entered && missException.vectorAddress == 0xBFC00200U,
+          "TLB load miss enters the bootstrap refill exception vector");
+    check(cop0.readRegister(EeCop0::BadVAddr) == 0x00004000U &&
+              cop0.readRegister(EeCop0::Epc) == 0x80005000U,
+          "TLB miss propagates faulting address and PC to COP0");
+    EeMemoryAccessResult successfulAccess{};
+    successfulAccess.fault = EeMemoryFault::None;
+    const auto noException = bus.enterExceptionForFault(
+        successfulAccess, EeTlbAccess::Read, 0U, false);
+    check(!noException.entered, "successful memory access does not raise an exception");
+    const auto eret = cop0.returnFromException();
+    check(eret.returned && eret.targetAddress == 0x80005000U,
+          "test returns from the generated TLB exception");
+
     installMapping(cop0, 1U, 0x00800000U, 0x30U, 0x31U, 0x0U);
     auto invalid = bus.read32(0x00800000U, value);
     check(invalid.fault == EeMemoryFault::TlbInvalid,
@@ -124,9 +141,24 @@ void testTranslationAndMemoryFaults() {
     check(modified.fault == EeMemoryFault::TlbModified,
           "store to clean TLB page reports a modified fault");
 
+    const auto modifiedException = bus.enterExceptionForFault(
+        modified, EeTlbAccess::Write, 0x80006000U, false);
+    check(modifiedException.entered &&
+              modifiedException.vectorAddress == 0xBFC00380U &&
+              ((cop0.readRegister(EeCop0::Cause) >> 2U) & 0x1FU) == 1U,
+          "TLB modification fault enters the general exception vector");
+    cop0.returnFromException();
+
     auto alignment = bus.read32(0x80100002U, value);
     check(alignment.fault == EeMemoryFault::AddressError,
           "misaligned word load reports address error");
+    const auto addressException = bus.enterExceptionForFault(
+        alignment, EeTlbAccess::Read, 0x80007000U, false);
+    check(addressException.entered &&
+              ((cop0.readRegister(EeCop0::Cause) >> 2U) & 0x1FU) == 4U &&
+              cop0.readRegister(EeCop0::BadVAddr) == 0x80100002U,
+          "unaligned read raises AdEL and records BadVAddr");
+    cop0.returnFromException();
 
     auto unmappedKernelSegment = bus.read32(0xF0000000U, value);
     check(unmappedKernelSegment.fault == EeMemoryFault::TlbMiss,
@@ -136,6 +168,22 @@ void testTranslationAndMemoryFaults() {
     auto busError = bus.read32(0x01000000U, value);
     check(busError.fault == EeMemoryFault::BusError,
           "valid TLB translation to an unmapped physical region reports bus error");
+    const auto dataBusException = bus.enterExceptionForFault(
+        busError, EeTlbAccess::Read, 0x80008000U, false);
+    check(dataBusException.entered &&
+              ((cop0.readRegister(EeCop0::Cause) >> 2U) & 0x1FU) == 7U,
+          "data bus fault raises DBE");
+    cop0.returnFromException();
+
+    auto instructionBusError = bus.fetch32(0x01000000U, value);
+    check(instructionBusError.fault == EeMemoryFault::BusError,
+          "instruction fetch from an unmapped physical page reports bus error");
+    const auto instructionBusException = bus.enterExceptionForFault(
+        instructionBusError, EeTlbAccess::Execute, 0x80009000U, false);
+    check(instructionBusException.entered &&
+              ((cop0.readRegister(EeCop0::Cause) >> 2U) & 0x1FU) == 6U,
+          "instruction bus fault raises IBE");
+    cop0.returnFromException();
 }
 
 void testScratchpadTlbMapping() {
