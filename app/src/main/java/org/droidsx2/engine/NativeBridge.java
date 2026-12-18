@@ -12,5 +12,11 @@ public final class NativeBridge {
 
     public static native String nativeInitializeBios(String biosPath);
 
+    /**
+     * Runs a bounded diagnostic batch on the caller's worker thread.
+     * The native side rejects zero and limits above one million instructions.
+     */
+    public static native String nativeRunInstructions(int maximumInstructions);
+
     public static native void nativeShutdown();
 }

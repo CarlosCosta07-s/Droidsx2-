@@ -2,6 +2,7 @@
 
 #include "droidsx2/core/ps2/ee_interpreter.hpp"
 
+#include <cstdint>
 #include <memory>
 #include <string>
 
@@ -12,18 +13,44 @@ enum class SystemState {
     BiosLoaded,
 };
 
+enum class EeRunStopReason : std::uint8_t {
+    InstructionLimitReached,
+    Exception,
+    BlockedByErrorLevel,
+    SystemNotInitialized,
+    InvalidInstructionLimit
+};
+
+struct EeRunResult final {
+    EeRunStopReason reason = EeRunStopReason::SystemNotInitialized;
+    std::uint32_t requestedInstructions = 0;
+    std::uint32_t executedInstructions = 0;
+    std::uint32_t startPc = 0;
+    std::uint32_t endPc = 0;
+    EeStepResult lastStep{};
+};
+
 /**
  * Owns the first native PS2 system resources implemented by Droidsx2.
  * The memory bus references the memory and COP0 instances owned by this object.
  */
 class Ps2System final {
 public:
+    static constexpr std::uint32_t kMaximumInstructionsPerCall = 1'000'000U;
+
     bool initialize(const std::string& biosPath, std::string* error = nullptr);
     void shutdown() noexcept;
 
     SystemState state() const noexcept;
     bool isInitialized() const noexcept;
     bool hasBios() const noexcept;
+
+    /**
+     * Executes a bounded number of reference-interpreter steps.
+     * The caller must serialize access to the system and invoke this off the UI thread.
+     * It stops immediately on an exception or an ERL-blocked exception.
+     */
+    EeRunResult runInstructions(std::uint32_t maximumInstructions) noexcept;
 
     EeMemory* memory() noexcept { return memory_.get(); }
     const EeMemory* memory() const noexcept { return memory_.get(); }
@@ -35,7 +62,8 @@ public:
     const EeInterpreter* interpreter() const noexcept { return interpreter_.get(); }
 
 private:
-    // Destruction order is explicit in shutdown(): bus first, then COP0 and RAM.
+    // Destruction order is explicit in shutdown(): interpreter first,
+    // then bus, COP0 and memory, because earlier objects hold references.
     std::unique_ptr<EeMemory> memory_;
     std::unique_ptr<EeCop0> cop0_;
     std::unique_ptr<EeMemoryBus> memoryBus_;

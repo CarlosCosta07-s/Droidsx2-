@@ -46,6 +46,9 @@ Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o sub
 - [x] Implementar LB/LH/LW/LBU/LHU/LWU/LD e SB/SH/SW/SD usando o barramento EE.
 - [x] Ligar MFC0/MTC0, TLBR/TLBWI/TLBWR/TLBP e ERET ao interpretador.
 - [x] Integrar o interpretador ao ciclo de vida de `Ps2System`.
+- [x] Criar execução limitada por quantidade de instruções, com teto por chamada e parada em exceção.
+- [x] Testar uma sequência de BIOS sintética com aritmética, branch delay slot e exceção BREAK.
+- [ ] Validar a sequência inicial de uma BIOS real em aparelho Android.
 - [ ] Completar a cobertura de instruções do interpretador EE, priorizando a execução real da BIOS antes de JIT.
 - [x] Implementar branch delay, exceções iniciais e loads/stores escalares no subconjunto atual.
 - [ ] Completar exceções ERL, interrupções, instruções de memória especiais e comportamento completo de loads/stores.

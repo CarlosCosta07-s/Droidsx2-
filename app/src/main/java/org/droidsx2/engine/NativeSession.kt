@@ -135,6 +135,19 @@ object NativeSession {
         // The EE scheduler and VM run loop do not exist yet; resume is intentionally unavailable.
     }
 
+    /** Runs a bounded native interpreter batch on the session worker, never on the UI thread. */
+    fun runInstructionDiagnostic(
+        maximumInstructions: Int,
+        completion: (Result<String>) -> Unit
+    ) {
+        worker.execute {
+            val result = runCatching {
+                NativeBridge.nativeRunInstructions(maximumInstructions)
+            }
+            mainHandler.post { completion(result) }
+        }
+    }
+
     fun stop() {
         worker.execute {
             runCatching { NativeBridge.nativeShutdown() }

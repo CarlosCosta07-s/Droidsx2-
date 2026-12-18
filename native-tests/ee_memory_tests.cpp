@@ -75,7 +75,23 @@ void testSystemLifecycle() {
     const std::string path = "/tmp/droidsx2-test-bios.bin";
     {
         std::ofstream output(path, std::ios::binary | std::ios::trunc);
-        std::vector<std::uint8_t> data(EeMemory::kBiosSize, 0x5AU);
+        std::vector<std::uint8_t> data(EeMemory::kBiosSize, 0x00U);
+        const std::uint32_t program[] = {
+            0x2401002AU, // ADDIU r1,r0,42
+            0x24220001U, // ADDIU r2,r1,1
+            0x14220001U, // BNE r1,r2,+1
+            0x24030007U, // delay slot: ADDIU r3,r0,7
+            0x34040055U, // ORI r4,r0,0x55
+            0x0000000DU  // BREAK
+        };
+        for (std::size_t instruction = 0;
+             instruction < sizeof(program) / sizeof(program[0]); ++instruction) {
+            const std::uint32_t word = program[instruction];
+            for (std::size_t byte = 0; byte < 4U; ++byte) {
+                data[instruction * 4U + byte] =
+                    static_cast<std::uint8_t>((word >> (byte * 8U)) & 0xFFU);
+            }
+        }
         output.write(reinterpret_cast<const char*>(data.data()),
                      static_cast<std::streamsize>(data.size()));
         check(output.good(), "create temporary BIOS fixture");
@@ -96,8 +112,41 @@ void testSystemLifecycle() {
           "system initializes the EE COP0 register bank");
     std::uint32_t resetOpcode = 0;
     const auto resetFetch = system.memoryBus()->fetch32(0xBFC00000U, resetOpcode);
-    check(resetFetch.succeeded() && resetOpcode == 0x5A5A5A5AU,
-          "system memory bus fetches the BIOS reset vector");
+    check(resetFetch.succeeded() && resetOpcode == 0x2401002AU,
+          "system memory bus fetches the first BIOS instruction");
+
+    const auto boundedRun = system.runInstructions(5U);
+    check(boundedRun.reason == droidsx2::core::ps2::EeRunStopReason::InstructionLimitReached &&
+              boundedRun.executedInstructions == 5U &&
+              boundedRun.startPc == 0xBFC00000U &&
+              boundedRun.endPc == 0xBFC00014U,
+          "bounded runner executes a small BIOS program and stops at its instruction limit");
+    check(system.interpreter()->state().gpr[1].low == 42U &&
+              system.interpreter()->state().gpr[2].low == 43U &&
+              system.interpreter()->state().gpr[3].low == 7U &&
+              system.interpreter()->state().gpr[4].low == 0x55U,
+          "bounded runner preserves arithmetic results and executes the branch delay slot");
+
+    const auto invalidZero = system.runInstructions(0U);
+    check(invalidZero.reason == droidsx2::core::ps2::EeRunStopReason::InvalidInstructionLimit,
+          "bounded runner rejects a zero instruction limit");
+    const auto invalidLarge = system.runInstructions(
+        droidsx2::core::ps2::Ps2System::kMaximumInstructionsPerCall + 1U);
+    check(invalidLarge.reason == droidsx2::core::ps2::EeRunStopReason::InvalidInstructionLimit,
+          "bounded runner rejects a request above its hard safety cap");
+
+    system.cop0()->writeRegister(
+        droidsx2::core::ps2::EeCop0::Status,
+        system.cop0()->readRegister(droidsx2::core::ps2::EeCop0::Status) &
+            ~droidsx2::core::ps2::EeCop0::kStatusErl);
+    const auto exceptionRun = system.runInstructions(1U);
+    check(exceptionRun.reason == droidsx2::core::ps2::EeRunStopReason::Exception &&
+              exceptionRun.lastStep.exception.entered &&
+              exceptionRun.endPc == 0xBFC00380U,
+          "bounded runner stops at BREAK and reports the bootstrap exception vector");
+    check((system.cop0()->readRegister(droidsx2::core::ps2::EeCop0::Cause) >> 2U & 0x1FU) == 9U,
+          "bounded runner leaves the correct Breakpoint exception code in COP0");
+
     system.shutdown();
     check(!system.isInitialized(), "system leaves the initialized state on shutdown");
     check(!system.hasBios(), "shutdown releases the loaded BIOS image");

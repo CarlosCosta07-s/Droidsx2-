@@ -60,4 +60,47 @@ bool Ps2System::hasBios() const noexcept {
     return memory_ != nullptr && memory_->hasBios();
 }
 
+EeRunResult Ps2System::runInstructions(std::uint32_t maximumInstructions) noexcept {
+    EeRunResult result{};
+    result.requestedInstructions = maximumInstructions;
+
+    if (!isInitialized()) {
+        result.reason = EeRunStopReason::SystemNotInitialized;
+        return result;
+    }
+
+    if (maximumInstructions == 0U ||
+        maximumInstructions > kMaximumInstructionsPerCall) {
+        result.reason = EeRunStopReason::InvalidInstructionLimit;
+        result.startPc = interpreter_->state().pc;
+        result.endPc = result.startPc;
+        return result;
+    }
+
+    result.startPc = interpreter_->state().pc;
+    result.endPc = result.startPc;
+    const std::uint64_t initialCount = interpreter_->state().instructionsExecuted;
+    result.reason = EeRunStopReason::InstructionLimitReached;
+
+    for (std::uint32_t index = 0; index < maximumInstructions; ++index) {
+        result.lastStep = interpreter_->step();
+        result.endPc = interpreter_->state().pc;
+        const std::uint64_t executed =
+            interpreter_->state().instructionsExecuted - initialCount;
+        result.executedInstructions = executed > maximumInstructions ?
+            maximumInstructions : static_cast<std::uint32_t>(executed);
+
+        if (result.lastStep.status == EeStepStatus::Exception) {
+            result.reason = EeRunStopReason::Exception;
+            break;
+        }
+        if (result.lastStep.status == EeStepStatus::BlockedByErrorLevel) {
+            result.reason = EeRunStopReason::BlockedByErrorLevel;
+            break;
+        }
+    }
+
+    return result;
+}
+
 } // namespace droidsx2::core::ps2
