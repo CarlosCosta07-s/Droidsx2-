@@ -2,12 +2,12 @@
 
 ## Build de teste disponível
 
-- Commit: `807fa3cc5db1142f2d7e2723a9881d22496d0ca5`
-- Workflow: [Android build — 18/12/2026](https://github.com/CarlosCosta07-s/Droidsx2-/actions/runs/50402542785)
+- Commit: `d16e530872ea4cf8aedf6010f63020c47035c419`
+- Workflow: [Android build — 18/12/2026](https://github.com/CarlosCosta07-s/Droidsx2-/actions/runs/50403746763)
 - Artefato: `droidsx2-android-arm64-debug`
 - Conteúdo: `app-debug.apk`, dentro do ZIP do artefato.
 - Resultado do CI: testes nativos e builds Android Debug/Release concluídos com sucesso.
-- Expiração publicada pelo GitHub: 25/12/2026 às 22:36 UTC.
+- Retenção configurada no workflow: 7 dias após a publicação do artefato.
 
 ## Requisitos do aparelho
 
