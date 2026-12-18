@@ -8,7 +8,7 @@
 
 Droidsx2 é um projeto independente que pretende adaptar o núcleo de emulação do PCSX2 para uma experiência construída de ponta a ponta para celulares e tablets Android. Não haverá edição para Windows, Linux, macOS ou outras plataformas.
 
-> **Estado atual:** a camada Android já possui importação privada de BIOS, seleção de imagem por URI, superfície nativa e controlador de sessão para o núcleo ARMSX2. O núcleo está fixado e existe um modo experimental para compilá-lo; o APK ainda não foi compilado nem testado em dispositivo e não há primeiro boot confirmado.
+> **Estado atual:** o APK de diagnóstico já foi gerado com sucesso no CI. O modo experimental também configurou o CMake do ARMSX2 com o NDK real e iniciou a compilação ARM64; a tentativa parou no `librashader` porque faltava o alvo Rust `aarch64-linux-android`. O workflow agora instala esse alvo antes do build seguinte. O núcleo completo ainda não foi compilado, instalado ou testado em dispositivo; não há primeiro boot confirmado.
 
 ## Direção do projeto
 
@@ -28,7 +28,9 @@ Droidsx2 é um projeto independente que pretende adaptar o núcleo de emulação
 | Núcleo ligado ao app | Caminho Gradle/CMake experimental; compilação pendente |
 | Renderizador GS Android | Ponte SurfaceView implementada; primeiro frame pendente |
 | Áudio e controles | Pendentes; Oboe ainda não validado em execução |
-| Build instalável | Ainda não validado |
+| APK de diagnóstico | Gerado com sucesso no CI; ainda sem teste em aparelho |
+| Build do núcleo `emucore` | Compilação iniciada; pendente concluir o target Rust e a linkagem |
+| APK completo com ARMSX2 | Ainda não validado |
 
 ## Fonte do núcleo ARM64
 
@@ -47,7 +49,7 @@ python tools/prepare_armsx2.py
 ./gradlew -Pdroidsx2.useArmsx2Core=true :app:assembleDebug
 ```
 
-O modo experimental também inclui os recursos de runtime do ARMSX2 no APK e prepara a pasta `resources` antes da inicialização nativa. Ainda falta compilar em um ambiente Android SDK/NDK real, corrigir os erros encontrados e testar a inicialização da VM e o primeiro frame. A existência do código de sessão não prova que o boot funcione.
+O modo experimental também inclui os recursos de runtime do ARMSX2 no APK e prepara a pasta `resources` antes da inicialização nativa. O CI já configurou o CMake com SDK/NDK reais, preparou as dependências Shaderc e gerou o APK diagnóstico. A primeira tentativa do núcleo parou porque faltava o target Rust `aarch64-linux-android`; o workflow foi atualizado para instalá-lo. A linkagem de `emucore`, a inicialização da VM e o primeiro frame continuam pendentes. A existência do código de sessão não prova que o boot funcione.
 
 ## BIOS e jogos
 
