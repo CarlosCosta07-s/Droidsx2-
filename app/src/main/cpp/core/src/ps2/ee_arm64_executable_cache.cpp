@@ -283,7 +283,7 @@ EeArm64ExecutableCache::Result EeArm64ExecutableCache::acquire(
     int nativeError = 0;
     bool usedBtiFallback = false;
     if (!destination.buffer.create(image, status, &nativeError, &usedBtiFallback)) {
-        (void)nativeError; // The status counters are exported; errno stays internal for now.
+        stats_.lastNativeError = nativeError;
         if (status == EeArm64ExecutableStatus::AllocationFailed) {
             saturatingIncrement(stats_.allocationFailures);
         } else if (status == EeArm64ExecutableStatus::ProtectionFailed) {

@@ -72,6 +72,7 @@ public:
         std::uint32_t btiFallbacks = 0U;
         std::uint32_t residentBytes = 0U;
         std::uint32_t publishedCodeBytes = 0U;
+        std::int32_t lastNativeError = 0;
     };
 
     struct Result final {

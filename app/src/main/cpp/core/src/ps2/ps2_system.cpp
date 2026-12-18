@@ -169,10 +169,14 @@ EeRunResult Ps2System::runInstructions(std::uint32_t maximumInstructions) noexce
             const EeDecodedBlockResult decoded =
                 decodedBlockCache_.acquire(hotBlock.startPc, *memoryBus_);
             if (decoded.block != nullptr) {
-                // Generate a bounded AArch64 code image for the safe integer
-                // prefix. It remains data until Android W^X allocation and
-                // differential execution are enabled in a later step.
-                arm64CodeCache_.acquire(*decoded.block, *memoryBus_, arm64BlockCompiler_);
+                // Compile a bounded AArch64 integer prefix and publish it
+                // through the Android-only RW -> RX cache. The entry remains
+                // dormant: the reference interpreter is still the only executor.
+                const auto compiled =
+                    arm64CodeCache_.acquire(*decoded.block, *memoryBus_, arm64BlockCompiler_);
+                if (compiled.image != nullptr) {
+                    arm64ExecutableCache_.acquire(*compiled.image, *memoryBus_);
+                }
             }
         }
     }

@@ -151,7 +151,8 @@ std::string formatRunResult(
            << ",malformed=" << executableCache.malformedImages
            << ",bti_fallback=" << executableCache.btiFallbacks
            << ",resident_bytes=" << executableCache.residentBytes
-           << ",published_bytes=" << executableCache.publishedCodeBytes << '}';
+           << ",published_bytes=" << executableCache.publishedCodeBytes
+           << ",native_errno=" << executableCache.lastNativeError << '}';
 
     return output.str();
 }
