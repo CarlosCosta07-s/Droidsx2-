@@ -6,7 +6,7 @@
 - Workflow: [Android build — 18/12/2026](https://github.com/CarlosCosta07-s/Droidsx2-/actions/runs/50403746763)
 - Artefato: `droidsx2-android-arm64-debug`
 - Conteúdo: `app-debug.apk`, dentro do ZIP do artefato.
-- Resultado do CI: testes nativos e builds Android Debug/Release concluídos com sucesso.
+- Estado do CI nesta atualização: os testes nativos passaram; a compilação Android Debug/Release ainda está em andamento. O ZIP do APK aparecerá na seção **Artifacts** quando o workflow terminar com sucesso.
 - Retenção configurada no workflow: 7 dias após a publicação do artefato.
 
 ## Requisitos do aparelho
