@@ -153,7 +153,9 @@ private:
     std::array<std::uint8_t, 0x1000U> gsRegisterPage0_{};
     std::array<std::uint8_t, 0x1000U> gsPrivilegedPage1_{};
     std::uint64_t gsCsrStatus_ = 0x00000000551B4000ULL;
-    [[maybe_unused]] std::uint32_t gsImr_ = 0x00007F00U;
+    std::uint32_t gsImr_ = 0x00007F00U;
+    bool gsBusDirectionToEe_ = false;
+    bool gsOperationHeld_ = false;
 
 };
 
