@@ -2,6 +2,7 @@
 
 #include "droidsx2/core/ps2/ee_interpreter.hpp"
 #include "droidsx2/core/ps2/ee_block_profiler.hpp"
+#include "droidsx2/core/ps2/ee_decoded_block_cache.hpp"
 
 #include <array>
 #include <cstddef>
@@ -45,6 +46,7 @@ struct EeRunResult final {
     std::array<EeTraceEntry, kRecentTraceCapacity> recentTrace{};
     std::size_t recentTraceCount = 0U;
     std::array<EeHotBlock, EeBlockProfiler::kHotBlockCapacity> hotBlocks{};
+    EeDecodedBlockCacheStats decodedCacheStats{};
 };
 
 /**
@@ -87,6 +89,7 @@ private:
     std::unique_ptr<EeMemoryBus> memoryBus_;
     std::unique_ptr<EeInterpreter> interpreter_;
     EeBlockProfiler blockProfiler_{};
+    EeDecodedBlockCache decodedBlockCache_{};
     std::uint32_t activeBlockStartPc_ = 0U;
     std::uint32_t activeBlockInstructionCount_ = 0U;
     SystemState state_ = SystemState::Uninitialized;

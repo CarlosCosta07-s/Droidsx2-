@@ -41,6 +41,7 @@ void Ps2System::shutdown() noexcept {
     activeBlockStartPc_ = 0U;
     activeBlockInstructionCount_ = 0U;
     blockProfiler_.reset();
+    decodedBlockCache_.reset();
     interpreter_.reset();
     memoryBus_.reset();
     cop0_.reset();
@@ -159,6 +160,14 @@ EeRunResult Ps2System::runInstructions(std::uint32_t maximumInstructions) noexce
     }
 
     result.hotBlocks = blockProfiler_.hottestBlocks();
+    for (const EeHotBlock& hotBlock : result.hotBlocks) {
+        if (hotBlock.executionCount != 0U) {
+            // Only profile-selected hot blocks are pre-decoded. The reference
+            // interpreter remains the execution backend at this stage.
+            decodedBlockCache_.acquire(hotBlock.startPc, *memoryBus_);
+        }
+    }
+    result.decodedCacheStats = decodedBlockCache_.stats();
     return result;
 }
 

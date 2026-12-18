@@ -120,7 +120,13 @@ std::string formatRunResult(
                << ",avg_len=" << block.averageInstructionCount
                << ",max_len=" << block.maxInstructionCount << '}';
     }
-    output << ']';
+    const auto& decodedCache = result.decodedCacheStats;
+    output << "]; decoded_cache={resident=" << decodedCache.residentBlocks
+           << ",hits=" << decodedCache.cacheHits
+           << ",decoded=" << decodedCache.decodedBlocks
+           << ",invalidated=" << decodedCache.invalidatedBlocks
+           << ",evicted=" << decodedCache.evictedBlocks
+           << ",failures=" << decodedCache.decodeFailures << '}';
 
     return output.str();
 }
