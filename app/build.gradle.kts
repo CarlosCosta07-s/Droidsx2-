@@ -61,6 +61,21 @@ android {
         ndk {
             abiFilters += "arm64-v8a"
         }
+
+        // Per-variant CMake flags and target selection belong to defaultConfig.
+        externalNativeBuild {
+            cmake {
+                arguments += listOf(
+                    "-DANDROID=true",
+                    "-DANDROID_STL=c++_static"
+                )
+                targets += if (useArmsx2Core) {
+                    listOf("emucore")
+                } else {
+                    listOf("droidsx2_android")
+                }
+            }
+        }
     }
 
     buildFeatures {
@@ -68,19 +83,12 @@ android {
         buildConfig = true
     }
 
+    // Link the module to the selected CMake project. Arguments and target
+    // selection are configured per variant in defaultConfig above.
     externalNativeBuild {
         cmake {
             path = nativeCmakeFile
             version = "3.31.6"
-            arguments += listOf(
-                "-DANDROID=true",
-                "-DANDROID_STL=c++_static"
-            )
-            targets += if (useArmsx2Core) {
-                listOf("emucore")
-            } else {
-                listOf("droidsx2_android")
-            }
         }
     }
 
