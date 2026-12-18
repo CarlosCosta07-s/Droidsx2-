@@ -692,6 +692,20 @@ EeStepResult EeInterpreter::step() noexcept {
             secondaryMultiplyResult(accumulator + product);
             break;
         }
+        case 0x29U: { // MMI3 subtable
+            if (shift != 18U) {
+                return raiseException(EeExceptionCode::ReservedInstruction,
+                                      instructionPc, inDelaySlot, instruction);
+            }
+            // MMI3[18] = POR: bitwise OR across both 64-bit GPR lanes.
+            if (rd != 0U) {
+                const std::uint64_t rsHigh = rs == 0U ? 0U : state_.gpr[rs].high;
+                const std::uint64_t rtHigh = rt == 0U ? 0U : state_.gpr[rt].high;
+                state_.gpr[rd].low = rsValue | rtValue;
+                state_.gpr[rd].high = rsHigh | rtHigh;
+            }
+            break;
+        }
         case 0x28U: { // MMI1 subtable
             if (shift != 16U) {
                 return raiseException(EeExceptionCode::ReservedInstruction,

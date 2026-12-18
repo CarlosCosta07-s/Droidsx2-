@@ -34,6 +34,7 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [x] Implementar aritmética inteira básica, desvios e branch delay slot com testes sintéticos.
 - [x] Implementar `PADDUW` (MMI1[16]) encontrado no stub de inicialização da BIOS, com teste de saturação nos quatro lanes.
 - [x] Implementar HI1/LO1 e as operações `DIV1/DIVU1`, `MULT1/MULTU1`, `MADD1/MADDU1`, `MFHI1/MFLO1`, `MTHI1/MTLO1`; validar a sequência de divisão e leitura usada no caminho inicial da BIOS.
+- [x] Implementar `POR` (MMI3[18]) encontrado no vetor de inicialização da BIOS, com teste do opcode original e do OR nas duas lanes.
 - [ ] Ampliar cobertura do conjunto R5900 e validar contra programas de teste independentes.
 - [ ] Implementar VTLB/fast path somente após medir e validar o interpretador de referência.
 - [ ] Implementar ROM1/ROM2 e validação ROMDIR/ROMVER.
@@ -41,7 +42,7 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [x] Implementar banco inicial RCNT0–3 com count/mode/target/hold e divisores de clock.
 - [ ] Implementar MMIO completo, registradores DMA e semântica real de todos os dispositivos.
 
-Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o subconjunto inicial do interpretador EE estão integrados em `Ps2System` e cobertos por testes host. O interpretador ainda não é completo, as fontes especiais ERL, caches funcionais e controladora de interrupções continuam pendentes. RCNT e PADDUW cobrem parte do trecho de reset com sincronismo provisório; a BIOS real ainda não foi executada ponta a ponta.
+Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o subconjunto inicial do interpretador EE estão integrados em `Ps2System` e cobertos por testes host. O interpretador ainda não é completo, as fontes especiais ERL, caches funcionais e controladora de interrupções continuam pendentes. RCNT, PADDUW, HI1/LO1 e POR cobrem parte do trecho de reset com sincronismo provisório; a BIOS real ainda não foi executada ponta a ponta.
 
 ## M2 — Emotion Engine
 - [ ] Definir estado completo do R5900: GPRs, HI/LO, PC, COP0, FPU/COP1 e unidades multimídia.

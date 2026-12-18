@@ -498,6 +498,40 @@ void testMmiSecondaryHiLoBankAndArithmetic() {
               interpreter.state().hi.high == 1U,
           "MADDU1 accumulates the unsigned product in HI1/LO1");
 }
+
+void testBiosMmi3PorInstruction() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    // Exact BIOS word at ROM offset 0x0CCC: POR r2,r0,r0.
+    check(memory.write32(0U, 0x700014A9U), "write exact BIOS MMI3 POR opcode");
+    const std::uint32_t por =
+        (0x1CU << 26U) | (1U << 21U) | (2U << 16U) |
+        (3U << 11U) | (18U << 6U) | 0x29U;
+    check(memory.write32(4U, por), "write POR with nonzero source registers");
+
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[2].low = 0xFFFFFFFFFFFFFFFFULL;
+    interpreter.stateForTesting().gpr[2].high = 0xFFFFFFFFFFFFFFFFULL;
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "the exact BIOS POR r2,r0,r0 instruction executes");
+    check(interpreter.state().gpr[2].low == 0U &&
+              interpreter.state().gpr[2].high == 0U,
+          "POR with zero-register operands clears both 64-bit destination lanes");
+
+    interpreter.stateForTesting().gpr[1].low = 0x0F0F0F0F33333333ULL;
+    interpreter.stateForTesting().gpr[1].high = 0xAAAAAAAA55555555ULL;
+    interpreter.stateForTesting().gpr[2].low = 0xF0F0F0F0CCCCCCCCULL;
+    interpreter.stateForTesting().gpr[2].high = 0x55555555AAAAAAAAULL;
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "POR executes with nonzero 128-bit operands");
+    check(interpreter.state().gpr[3].low == 0xFFFFFFFFFFFFFFFFULL &&
+              interpreter.state().gpr[3].high == 0xFFFFFFFFFFFFFFFFULL,
+          "POR ORs both low and high 64-bit lanes independently");
+}
 } // namespace
 
 int main() {
@@ -505,6 +539,7 @@ int main() {
     testRealResetProbeUsesEeProcessorId();
     testBiosUsedPadduwMmi1Instruction();
     testMmiSecondaryHiLoBankAndArithmetic();
+    testBiosMmi3PorInstruction();
     testBranchDelaySlot();
     testMemoryLoadsStoresAndAddressExceptions();
     testQuadwordAndUnalignedMemoryOperations();
