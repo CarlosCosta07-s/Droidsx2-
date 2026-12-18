@@ -24,6 +24,9 @@ O roteiro prioriza alcançar um primeiro boot reproduzível antes de investir em
 - [ ] Reproduzir o build Android com o NDK exigido pelo projeto candidato. O código de sessão e a superfície estão escritos, mas ainda não foram compilados.
 - [x] Mapear callbacks exigidos por `initialize()` e criar a interface Java JNI mínima.
 - [x] Implementar o primeiro controlador de sessão com worker dedicado para `runVMThread()` e executor separado para pause/resume/shutdown.
+- [x] Despachar mudanças de estado Compose para a thread principal e descartar callbacks atrasados de sessões anteriores.
+- [x] Manter pedidos de encerramento pendentes durante a inicialização da VM.
+- [x] Aguardar a superfície Android antes do boot nativo e impedir o início quando ela não estiver pronta.
 - [x] Criar a ponte `SurfaceView` para criar, redimensionar e destruir a superfície nativa.
 - [x] Preparar assets de runtime no APK experimental e copiá-los para `DataRoot/resources` antes de `initialize()`.
 - [x] Criar fluxo inicial de seleção/importação privada de BIOS e seleção de imagem por URI.

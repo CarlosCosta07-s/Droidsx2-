@@ -28,9 +28,11 @@ class NativeEmulationSurface(context: Context) : SurfaceView(context), SurfaceHo
         val refreshRate = display?.refreshRate?.takeIf { it > 1f } ?: 60f
         NativeApp.setDisplayRefreshRate(refreshRate)
         NativeApp.onNativeSurfaceChanged(holder.surface, width, height)
+        NativeSession.onNativeSurfaceReady()
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         NativeApp.onNativeSurfaceDestroyed()
+        NativeSession.onNativeSurfaceUnavailable()
     }
 }

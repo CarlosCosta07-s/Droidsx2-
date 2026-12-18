@@ -92,6 +92,7 @@ private fun Droidsx2Home(
     val sessionStatus by NativeSession.status
     val isRunning by NativeSession.isRunning
     val isPaused by NativeSession.isPaused
+    val isSurfaceReady by NativeSession.isSurfaceReady
 
     val biosPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -166,6 +167,12 @@ private fun Droidsx2Home(
                         .fillMaxWidth()
                         .height(220.dp)
                 )
+                Text(
+                    if (isSurfaceReady) "Superfície de vídeo pronta."
+                    else "Aguardando a superfície de vídeo do Android...",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
                 Button(
                     onClick = { biosPicker.launch(arrayOf("*/*")) },
@@ -193,7 +200,7 @@ private fun Droidsx2Home(
 
                 Button(
                     onClick = { biosFile?.let { NativeSession.boot(context, it, null) } },
-                    enabled = biosFile != null && !isRunning,
+                    enabled = biosFile != null && isSurfaceReady && !isRunning,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Iniciar na BIOS")
@@ -201,7 +208,7 @@ private fun Droidsx2Home(
 
                 Button(
                     onClick = { biosFile?.let { NativeSession.boot(context, it, gameUri) } },
-                    enabled = biosFile != null && gameUri != null && !isRunning,
+                    enabled = biosFile != null && gameUri != null && isSurfaceReady && !isRunning,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Iniciar jogo")

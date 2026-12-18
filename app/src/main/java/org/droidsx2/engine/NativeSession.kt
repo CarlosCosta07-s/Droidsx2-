@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
+import android.os.SystemClock
 import android.os.Looper
 import android.util.Log
 import androidx.compose.runtime.mutableStateOf
@@ -25,13 +26,17 @@ import java.util.concurrent.atomic.AtomicLong
  */
 object NativeSession {
     private const val TAG = "Droidsx2Session"
+    private const val SURFACE_READY_TIMEOUT_MS = 10_000L
+    private const val SURFACE_POLL_INTERVAL_MS = 20L
 
     val status = mutableStateOf("Aguardando")
     val isRunning = mutableStateOf(false)
     val isPaused = mutableStateOf(false)
+    val isSurfaceReady = mutableStateOf(false)
 
     private val vmLoopActive = AtomicBoolean(false)
     private val stopRequested = AtomicBoolean(false)
+    private val nativeSurfaceAvailable = AtomicBoolean(false)
     private val sessionCounter = AtomicLong(0L)
     private val activeSessionId = AtomicLong(0L)
 
@@ -70,13 +75,15 @@ object NativeSession {
         sessionId: Long? = null,
         statusText: String? = null,
         running: Boolean? = null,
-        paused: Boolean? = null
+        paused: Boolean? = null,
+        surfaceReady: Boolean? = null
     ) {
         mainHandler.post {
             if (sessionId != null && activeSessionId.get() != sessionId) return@post
             statusText?.let { status.value = it }
             running?.let { isRunning.value = it }
             paused?.let { isPaused.value = it }
+            surfaceReady?.let { isSurfaceReady.value = it }
         }
     }
 
@@ -123,6 +130,26 @@ object NativeSession {
 
             mainHandler.post { completion(result) }
         }
+    }
+
+    fun onNativeSurfaceReady() {
+        nativeSurfaceAvailable.set(true)
+        publishUi(surfaceReady = true)
+    }
+
+    fun onNativeSurfaceUnavailable() {
+        nativeSurfaceAvailable.set(false)
+        publishUi(surfaceReady = false)
+    }
+
+    private fun awaitNativeSurface(): Boolean {
+        val deadline = SystemClock.elapsedRealtime() + SURFACE_READY_TIMEOUT_MS
+        while (!nativeSurfaceAvailable.get() && !stopRequested.get() &&
+            SystemClock.elapsedRealtime() < deadline
+        ) {
+            Thread.sleep(SURFACE_POLL_INTERVAL_MS)
+        }
+        return nativeSurfaceAvailable.get() && !stopRequested.get()
     }
 
     fun boot(context: Context, biosFile: File, gameUri: String?) {
@@ -177,10 +204,24 @@ object NativeSession {
                 NativeApp.setSetting("Filenames", "BIOS", "string", biosFile.name)
                 NativeApp.commitSettings()
 
-                if (stopRequested.get()) {
+                if (!awaitNativeSurface()) {
                     publishUi(
                         sessionId = sessionId,
-                        statusText = "Inicialização cancelada antes de iniciar a VM."
+                        statusText = if (stopRequested.get()) {
+                            "Inicialização cancelada."
+                        } else {
+                            "Falha: a superfície de vídeo não ficou pronta em 10 segundos."
+                        }
+                    )
+                    return@execute
+                }
+
+                // Surface callbacks can race with a rotation/background transition.
+                // Recheck immediately before entering the native boot path.
+                if (stopRequested.get() || !nativeSurfaceAvailable.get()) {
+                    publishUi(
+                        sessionId = sessionId,
+                        statusText = "Inicialização cancelada: superfície de vídeo indisponível."
                     )
                     return@execute
                 }
