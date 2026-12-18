@@ -49,6 +49,7 @@ Droidsx2 não distribui BIOS, jogos ou arquivos protegidos por direitos autorais
 - [Integração e licenças](docs/UPSTREAM_INTEGRATION.md)
 - [Estudo de emuladores Android](docs/ANDROID_EMULATOR_STUDY.md)
 - [Plano de integração ARM64/Android](docs/ARMSX2_ANDROID_PORT_PLAN.md)
+- [Contrato JNI do ARMSX2](docs/ARMSX2_JNI_CONTRACT.md)
 
 ## Créditos e licenças
 

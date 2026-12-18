@@ -6,7 +6,7 @@
 
 ## Estado
 
-O ARMSX2 foi registrado como submódulo Git em uma revisão imutável. O aplicativo agora possui uma opção explícita de build para apontar o Gradle diretamente ao CMake Android do submódulo. Essa opção está desativada por padrão; o shell de diagnóstico continua sendo o build padrão.
+O ARMSX2 foi registrado como submódulo Git em uma revisão imutável. O aplicativo possui uma opção explícita de build para apontar o Gradle diretamente ao CMake Android do submódulo. Essa opção está desativada por padrão; o shell de diagnóstico continua sendo o build padrão. Uma classe Java mínima `kr.co.iefriends.pcsx2.NativeApp` também foi criada para atender às assinaturas JNI requeridas durante `initialize()`.
 
 Nenhuma compilação do núcleo foi executada ou validada neste ambiente.
 

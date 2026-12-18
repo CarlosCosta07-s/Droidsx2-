@@ -22,8 +22,10 @@ O roteiro prioriza alcançar um primeiro boot reproduzível antes de investir em
 - [ ] Comparar em profundidade as alterações de EE, IOP, VU e GS com o PCSX2 correspondente.
 - [ ] Auditar licenças, dependências e avisos de terceiros antes de importar ou distribuir código.
 - [ ] Reproduzir o build Android com o NDK exigido pelo projeto candidato.
-- [ ] Mapear a API JNI e implementar callbacks Android necessários.
-- [ ] Conectar o Gradle diretamente ao CMake do submódulo, sem inclusão incorreta via `add_subdirectory`.
+- [x] Mapear callbacks exigidos por `initialize()` e criar a interface Java JNI mínima.
+- [ ] Implementar a camada de sessão completa e conectar callbacks ao estado da interface.
+- [x] Adicionar modo Gradle experimental que aponta diretamente ao CMake do submódulo, sem inclusão incorreta via `add_subdirectory`.
+- [ ] Validar a configuração e compilação desse modo com NDK real.
 - [ ] Fazer o target nativo compilar para `arm64-v8a`.
 - [ ] Verificar a correção dos recompiladores EE, IOP, VU0 e VU1 contra o interpretador.
 
