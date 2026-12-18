@@ -173,6 +173,8 @@ public final class NativeApp {
     // ---- Minimal native entry points needed by the first boot milestone ----
 
     public static native void initialize(String dataDirectory, String biosDirectory, int apiLevel);
+    public static native void setSetting(String section, String key, String type, String value);
+    public static native void commitSettings();
     public static native boolean runVMThread(String bootPath);
     public static native void pause();
     public static native void resume();
