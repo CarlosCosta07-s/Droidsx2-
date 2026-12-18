@@ -16,7 +16,7 @@ Responsável por navegação, biblioteca, configurações, seletor de documentos
 
 A superfície Android é criada e gerenciada pelo aplicativo. O renderer GS será conectado a ela quando a implementação gráfica estiver pronta; por enquanto a `SurfaceView` apenas valida seu ciclo de vida.
 
-A camada JNI registra o ciclo de carregamento da BIOS, o resumo dos lotes do EE e o contexto COP0 de exceções no Android Logcat, sob a tag `Droidsx2EE`. O registro contém PC inicial/final, PC e opcode da falha, estado de delay slot, código de exceção, EPC, BadVAddr e Status. O caminho de diagnóstico é parte do aplicativo Android; não existe executável de diagnóstico ou backend de produto para desktop.
+A camada JNI registra o ciclo de carregamento da BIOS, o resumo dos lotes do EE e o contexto COP0 de exceções no Android Logcat, sob a tag `Droidsx2EE`. O registro contém PC inicial/final, PC e opcode da falha, estado de delay slot, código de exceção, EPC, BadVAddr e Status. O caminho de diagnóstico é parte do aplicativo Android; não existe executável de diagnóstico ou backend de produto para desktop. Ao entrar na tela de emulação, `NativeSession` executa automaticamente um lote de até 250.000 instruções a partir do vetor de reset, sempre no worker Android; o resultado aparece no painel de diagnóstico e no Logcat. Esse lote limitado não representa boot concluído.
 
 ### Motor Droidsx2 — C++
 

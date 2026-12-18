@@ -17,12 +17,13 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Android-side owner of a Droidsx2 native-system session.
  *
- * This milestone validates and loads the user's primary BIOS into the Droidsx2 EE memory map.
- * It does not start a game yet: the EE interpreter and the remaining PS2 devices are still under
- * development. UI state is always published on Android's main thread.
+ * This milestone loads the user's primary BIOS and runs a bounded EE diagnostic batch from the
+ * reset vector. It does not start a game yet: the EE interpreter and remaining PS2 devices are
+ * still under development. UI state is always published on Android's main thread.
  */
 object NativeSession {
     private const val TAG = "Droidsx2Session"
+    private const val BIOS_DIAGNOSTIC_INSTRUCTION_BUDGET = 250_000
 
     val status = mutableStateOf("Núcleo próprio aguardando BIOS")
     val isRunning = mutableStateOf(false)
@@ -90,7 +91,7 @@ object NativeSession {
     fun boot(@Suppress("UNUSED_PARAMETER") context: Context, biosFile: File, gameUri: String?) {
         if (!operationActive.compareAndSet(false, true)) return
         mainHandler.post {
-            status.value = "Carregando a BIOS no núcleo Droidsx2..."
+            status.value = "Carregando a BIOS e executando diagnóstico do EE..."
             isRunning.value = true
             isPaused.value = false
         }
@@ -100,7 +101,17 @@ object NativeSession {
                 if (!biosFile.isFile || biosFile.length() <= 0L) {
                     throw IOException("Selecione uma BIOS válida antes de continuar.")
                 }
-                NativeBridge.nativeInitializeBios(biosFile.absolutePath)
+
+                val initializationMessage =
+                    NativeBridge.nativeInitializeBios(biosFile.absolutePath)
+                if (initializationMessage.startsWith("Falha", ignoreCase = true)) {
+                    initializationMessage
+                } else {
+                    val executionMessage = NativeBridge.nativeRunInstructions(
+                        BIOS_DIAGNOSTIC_INSTRUCTION_BUDGET
+                    )
+                    "$initializationMessage Diagnóstico EE: $executionMessage"
+                }
             }
 
             val message = result.fold(
@@ -110,7 +121,14 @@ object NativeSession {
                     } else {
                         " A imagem selecionada será integrada quando o subsistema CD/DVD estiver pronto."
                     }
-                    "Falha: a sessão de jogo ainda não pode iniciar. $nativeMessage$gameNote"
+
+                    if (nativeMessage.startsWith("Falha", ignoreCase = true)) {
+                        "$nativeMessage$gameNote"
+                    } else {
+                        "Falha: o boot completo e a execução de jogos ainda não estão implementados. " +
+                            "A BIOS foi carregada e o interpretador executou um lote limitado a " +
+                            "$BIOS_DIAGNOSTIC_INSTRUCTION_BUDGET instruções. $nativeMessage$gameNote"
+                    }
                 },
                 onFailure = { error ->
                     Log.e(TAG, "Falha ao preparar o sistema PS2 próprio.", error)

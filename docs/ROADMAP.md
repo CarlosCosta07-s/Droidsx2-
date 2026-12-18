@@ -58,6 +58,7 @@ Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o sub
 - [x] Criar execução limitada por quantidade de instruções, com teto por chamada e parada em exceção.
 - [x] Testar uma sequência de BIOS sintética com aritmética, branch delay slot e exceção BREAK.
 - [x] Registrar no Android Logcat PC, opcode, estado de delay slot e registradores COP0 quando um lote de execução encontra uma exceção.
+- [x] Executar automaticamente um lote diagnóstico limitado após carregar a BIOS na sessão Android, a partir do vetor de reset e fora da thread de UI.
 - [ ] Validar a sequência inicial de uma BIOS real em aparelho Android.
 - [ ] Completar a cobertura de instruções do interpretador EE, priorizando a execução real da BIOS antes de JIT.
 - [x] Implementar branch delay, exceções iniciais e loads/stores escalares no subconjunto atual.
