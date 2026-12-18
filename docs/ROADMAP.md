@@ -33,6 +33,7 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [x] Ligar fetch/load/store escalares e tradução TLB ao primeiro interpretador EE parcial.
 - [x] Implementar aritmética inteira básica, desvios e branch delay slot com testes sintéticos.
 - [x] Implementar `PADDUW` (MMI1[16]) encontrado no stub de inicialização da BIOS, com teste de saturação nos quatro lanes.
+- [x] Implementar HI1/LO1 e as operações `DIV1/DIVU1`, `MULT1/MULTU1`, `MADD1/MADDU1`, `MFHI1/MFLO1`, `MTHI1/MTLO1`; validar a sequência de divisão e leitura usada no caminho inicial da BIOS.
 - [ ] Ampliar cobertura do conjunto R5900 e validar contra programas de teste independentes.
 - [ ] Implementar VTLB/fast path somente após medir e validar o interpretador de referência.
 - [ ] Implementar ROM1/ROM2 e validação ROMDIR/ROMVER.

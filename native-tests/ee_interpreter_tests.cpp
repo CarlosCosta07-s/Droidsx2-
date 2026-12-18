@@ -426,12 +426,85 @@ void testBiosUsedPadduwMmi1Instruction() {
     check(interpreter.state().gpr[3].high == 0xFFFFFFFFFFFFFFFFULL,
           "PADDUW saturates the upper two unsigned 32-bit lanes independently");
 }
+
+void testMmiSecondaryHiLoBankAndArithmetic() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const auto encodeMmi = [](std::uint32_t rs, std::uint32_t rt,
+                              std::uint32_t rd, std::uint32_t function) noexcept {
+        return (0x1CU << 26U) | (rs << 21U) | (rt << 16U) |
+               (rd << 11U) | function;
+    };
+    const std::uint32_t program[] = {
+        encodeMmi(1U, 2U, 0U, 0x1AU), // DIV1
+        encodeMmi(0U, 0U, 3U, 0x12U), // MFLO1
+        encodeMmi(0U, 0U, 4U, 0x10U), // MFHI1
+        encodeMmi(5U, 6U, 7U, 0x18U), // MULT1
+        encodeMmi(8U, 9U, 10U, 0x19U), // MULTU1
+        encodeMmi(11U, 0U, 0U, 0x11U), // MTHI1
+        encodeMmi(12U, 0U, 0U, 0x13U), // MTLO1
+        encodeMmi(0U, 0U, 13U, 0x12U), // MFLO1
+        encodeMmi(0U, 0U, 14U, 0x10U), // MFHI1
+        encodeMmi(8U, 9U, 15U, 0x20U), // MADD1
+        encodeMmi(8U, 9U, 16U, 0x21U)  // MADDU1
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[1].low = 0xFFFFFFEAU; // -22
+    interpreter.stateForTesting().gpr[2].low = 7U;
+    interpreter.stateForTesting().gpr[5].low = 0xFFFFFFFEU; // -2
+    interpreter.stateForTesting().gpr[6].low = 5U;
+    interpreter.stateForTesting().gpr[8].low = 3U;
+    interpreter.stateForTesting().gpr[9].low = 7U;
+    interpreter.stateForTesting().gpr[11].low = 0x123456789ABCDEF0ULL;
+    interpreter.stateForTesting().gpr[12].low = 0xFEDCBA9876543210ULL;
+
+    for (int i = 0; i < 9; ++i) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "MMI secondary-bank instruction executes");
+    }
+    check(interpreter.state().lo.high == 0xFEDCBA9876543210ULL,
+          "MTLO1 writes the upper LO lane independently of the primary LO bank");
+    check(interpreter.state().hi.high == 0x123456789ABCDEF0ULL,
+          "MTHI1 writes the upper HI lane independently of the primary HI bank");
+    check(interpreter.state().gpr[3].low == 0xFFFFFFFFFFFFFFFDULL &&
+              interpreter.state().gpr[4].low == 0xFFFFFFFFFFFFFFFFULL,
+          "DIV1 then MFLO1/MFHI1 returns signed quotient and remainder");
+    check(interpreter.state().gpr[7].low == 0xFFFFFFFFFFFFFFF6ULL,
+          "MULT1 writes its sign-extended product into LO1 and Rd");
+    check(interpreter.state().gpr[10].low == 21U,
+          "MULTU1 writes its product into LO1 and Rd");
+    check(interpreter.state().gpr[13].low == 0xFEDCBA9876543210ULL &&
+              interpreter.state().gpr[14].low == 0x123456789ABCDEF0ULL,
+          "MFLO1/MFHI1 transfer the secondary accumulator lanes");
+
+    interpreter.stateForTesting().lo.high = 10U;
+    interpreter.stateForTesting().hi.high = 1U;
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "MADD1 executes with the secondary 64-bit accumulator");
+    check(interpreter.state().gpr[15].low == 31U &&
+              interpreter.state().lo.high == 31U &&
+              interpreter.state().hi.high == 1U,
+          "MADD1 accumulates the signed product in HI1/LO1");
+
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "MADDU1 executes with the secondary 64-bit accumulator");
+    check(interpreter.state().gpr[16].low == 52U &&
+              interpreter.state().lo.high == 52U &&
+              interpreter.state().hi.high == 1U,
+          "MADDU1 accumulates the unsigned product in HI1/LO1");
+}
 } // namespace
 
 int main() {
     testIntegerArithmeticAndZeroRegister();
     testRealResetProbeUsesEeProcessorId();
     testBiosUsedPadduwMmi1Instruction();
+    testMmiSecondaryHiLoBankAndArithmetic();
     testBranchDelaySlot();
     testMemoryLoadsStoresAndAddressExceptions();
     testQuadwordAndUnalignedMemoryOperations();

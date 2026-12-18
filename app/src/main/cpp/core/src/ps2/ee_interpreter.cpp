@@ -607,42 +607,133 @@ EeStepResult EeInterpreter::step() noexcept {
     case 0x15U: return scheduleBranch(rsValue != rtValue, true, branchTarget(nextPc, immediate)); // BNEL
     case 0x16U: return scheduleBranch(signedValue64(rsValue) <= 0, true, branchTarget(nextPc, immediate)); // BLEZL
     case 0x17U: return scheduleBranch(signedValue64(rsValue) > 0, true, branchTarget(nextPc, immediate)); // BGTZL
-    case 0x1CU: { // MMI: primary opcode with MMI1 subtable dispatch.
-        if (function != 0x28U || shift != 16U) {
-            return raiseException(EeExceptionCode::ReservedInstruction,
-                                  instructionPc, inDelaySlot, instruction);
-        }
-
-        // MMI1[16] = PADDUW: four independent unsigned 32-bit additions,
-        // saturating each lane at UINT32_MAX.
-        const auto readWordLane = [&](std::uint32_t registerIndex,
-                                      std::uint32_t lane) noexcept -> std::uint32_t {
-            if (registerIndex == 0U) return 0U;
-            const EeGpr128& value = state_.gpr[registerIndex];
-            if (lane < 2U) {
-                return static_cast<std::uint32_t>(value.low >> (lane * 32U));
-            }
-            return static_cast<std::uint32_t>(value.high >> ((lane - 2U) * 32U));
+    case 0x1CU: { // MMI primary opcode; operation is selected by funct.
+        const auto secondaryMultiplyResult = [&](std::uint64_t product) noexcept {
+            const std::uint32_t lowWord = static_cast<std::uint32_t>(product);
+            const std::uint32_t highWord = static_cast<std::uint32_t>(product >> 32U);
+            state_.lo.high = signExtend32(lowWord);
+            state_.hi.high = signExtend32(highWord);
+            if (rd != 0U) writeGpr(state_, rd, state_.lo.high);
         };
 
-        if (rd != 0U) {
-            std::uint64_t destinationLow = 0U;
-            std::uint64_t destinationHigh = 0U;
-            for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
-                const std::uint64_t sum =
-                    static_cast<std::uint64_t>(readWordLane(rs, lane)) +
-                    static_cast<std::uint64_t>(readWordLane(rt, lane));
-                const std::uint32_t saturated = sum > 0xFFFFFFFFULL ?
-                    0xFFFFFFFFU : static_cast<std::uint32_t>(sum);
-                const std::uint32_t shiftAmount = (lane & 1U) * 32U;
-                if (lane < 2U) {
-                    destinationLow |= static_cast<std::uint64_t>(saturated) << shiftAmount;
-                } else {
-                    destinationHigh |= static_cast<std::uint64_t>(saturated) << shiftAmount;
-                }
+        const auto secondaryDivideResult = [&](std::uint32_t quotient,
+                                                std::uint32_t remainder) noexcept {
+            state_.lo.high = signExtend32(quotient);
+            state_.hi.high = signExtend32(remainder);
+        };
+
+        switch (function) {
+        case 0x10U: // MFHI1
+            writeGpr(state_, rd, state_.hi.high);
+            break;
+        case 0x11U: // MTHI1
+            state_.hi.high = rsValue;
+            break;
+        case 0x12U: // MFLO1
+            writeGpr(state_, rd, state_.lo.high);
+            break;
+        case 0x13U: // MTLO1
+            state_.lo.high = rsValue;
+            break;
+        case 0x18U: { // MULT1
+            const std::int64_t lhs = signedValue32(static_cast<std::uint32_t>(rsValue));
+            const std::int64_t rhs = signedValue32(static_cast<std::uint32_t>(rtValue));
+            secondaryMultiplyResult(static_cast<std::uint64_t>(lhs * rhs));
+            break;
+        }
+        case 0x19U: { // MULTU1
+            const std::uint64_t product =
+                static_cast<std::uint64_t>(static_cast<std::uint32_t>(rsValue)) *
+                static_cast<std::uint64_t>(static_cast<std::uint32_t>(rtValue));
+            secondaryMultiplyResult(product);
+            break;
+        }
+        case 0x1AU: { // DIV1
+            const std::int32_t lhs = signedValue32(static_cast<std::uint32_t>(rsValue));
+            const std::int32_t rhs = signedValue32(static_cast<std::uint32_t>(rtValue));
+            if (static_cast<std::uint32_t>(lhs) == 0x80000000U &&
+                static_cast<std::uint32_t>(rhs) == 0xFFFFFFFFU) {
+                secondaryDivideResult(0x80000000U, 0U);
+            } else if (rhs != 0) {
+                secondaryDivideResult(
+                    static_cast<std::uint32_t>(lhs / rhs),
+                    static_cast<std::uint32_t>(lhs % rhs));
+            } else {
+                secondaryDivideResult(lhs < 0 ? 1U : 0xFFFFFFFFU,
+                                      static_cast<std::uint32_t>(lhs));
             }
-            state_.gpr[rd].low = destinationLow;
-            state_.gpr[rd].high = destinationHigh;
+            break;
+        }
+        case 0x1BU: { // DIVU1
+            const std::uint32_t lhs = static_cast<std::uint32_t>(rsValue);
+            const std::uint32_t rhs = static_cast<std::uint32_t>(rtValue);
+            if (rhs != 0U) {
+                secondaryDivideResult(lhs / rhs, lhs % rhs);
+            } else {
+                secondaryDivideResult(0xFFFFFFFFU, lhs);
+            }
+            break;
+        }
+        case 0x20U: // MADD1
+        case 0x21U: { // MADDU1
+            const std::uint64_t accumulator =
+                static_cast<std::uint64_t>(static_cast<std::uint32_t>(state_.lo.high)) |
+                (static_cast<std::uint64_t>(static_cast<std::uint32_t>(state_.hi.high)) << 32U);
+            std::uint64_t product = 0U;
+            if (function == 0x20U) {
+                const std::int64_t lhs = signedValue32(static_cast<std::uint32_t>(rsValue));
+                const std::int64_t rhs = signedValue32(static_cast<std::uint32_t>(rtValue));
+                product = static_cast<std::uint64_t>(lhs * rhs);
+            } else {
+                product =
+                    static_cast<std::uint64_t>(static_cast<std::uint32_t>(rsValue)) *
+                    static_cast<std::uint64_t>(static_cast<std::uint32_t>(rtValue));
+            }
+            secondaryMultiplyResult(accumulator + product);
+            break;
+        }
+        case 0x28U: { // MMI1 subtable
+            if (shift != 16U) {
+                return raiseException(EeExceptionCode::ReservedInstruction,
+                                      instructionPc, inDelaySlot, instruction);
+            }
+
+            // MMI1[16] = PADDUW: four independent unsigned 32-bit additions,
+            // saturating each lane at UINT32_MAX.
+            const auto readWordLane = [&](std::uint32_t registerIndex,
+                                          std::uint32_t lane) noexcept -> std::uint32_t {
+                if (registerIndex == 0U) return 0U;
+                const EeGpr128& value = state_.gpr[registerIndex];
+                if (lane < 2U) {
+                    return static_cast<std::uint32_t>(value.low >> (lane * 32U));
+                }
+                return static_cast<std::uint32_t>(value.high >> ((lane - 2U) * 32U));
+            };
+
+            if (shift == 16U && rd != 0U) {
+                std::uint64_t destinationLow = 0U;
+                std::uint64_t destinationHigh = 0U;
+                for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+                    const std::uint64_t sum =
+                        static_cast<std::uint64_t>(readWordLane(rs, lane)) +
+                        static_cast<std::uint64_t>(readWordLane(rt, lane));
+                    const std::uint32_t saturated = sum > 0xFFFFFFFFULL ?
+                        0xFFFFFFFFU : static_cast<std::uint32_t>(sum);
+                    const std::uint32_t shiftAmount = (lane & 1U) * 32U;
+                    if (lane < 2U) {
+                        destinationLow |= static_cast<std::uint64_t>(saturated) << shiftAmount;
+                    } else {
+                        destinationHigh |= static_cast<std::uint64_t>(saturated) << shiftAmount;
+                    }
+                }
+                state_.gpr[rd].low = destinationLow;
+                state_.gpr[rd].high = destinationHigh;
+            }
+            break;
+        }
+        default:
+            return raiseException(EeExceptionCode::ReservedInstruction,
+                                  instructionPc, inDelaySlot, instruction);
         }
         break;
     }

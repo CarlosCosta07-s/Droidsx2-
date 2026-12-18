@@ -14,6 +14,7 @@ struct EeGpr128 final {
 
 struct EeCpuState final {
     std::array<EeGpr128, 32> gpr{};
+    // Low 64-bit lanes are the primary HI/LO bank; high lanes back HI1/LO1.
     EeGpr128 hi{};
     EeGpr128 lo{};
     std::uint32_t pc = 0xBFC00000U;
