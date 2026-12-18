@@ -31,6 +31,7 @@ O carregamento da biblioteca é explícito. Em modo ARMSX2, o app só informa qu
 ### Ferramentas observadas na revisão
 
 - Gradle Wrapper: 9.4.1.
+- CMake SDK: 3.31.6.
 - Android Gradle Plugin: 9.2.1.
 - Kotlin: 2.4.0.
 - Android NDK: 29.0.14206865.

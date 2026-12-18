@@ -5,23 +5,39 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// The default build remains the small JNI diagnostic shell. Enable the real ARMSX2
-// native build explicitly after initializing the external/ARMSX2 submodule:
-//   ./gradlew -Pdroidsx2.useArmsx2Core=true :app:assembleDebug
+// Diagnostic shell is the default. Enable the real ARMSX2 native CMake project
+// only after running tools/prepare_armsx2.py to fetch Shaderc's pinned sources.
 val useArmsx2Core = providers.gradleProperty("droidsx2.useArmsx2Core")
     .orNull
     ?.toBoolean() ?: false
 
+val armsx2CppDir = file("../external/ARMSX2/platforms/android/app/src/main/cpp")
 val nativeCmakeFile = if (useArmsx2Core) {
-    file("../external/ARMSX2/platforms/android/app/src/main/cpp/CMakeLists.txt")
+    armsx2CppDir.resolve("CMakeLists.txt")
 } else {
     file("src/main/cpp/CMakeLists.txt")
 }
 
-if (useArmsx2Core && !nativeCmakeFile.isFile) {
-    throw GradleException(
-        "ARMSX2 submodule is missing. Run: git submodule update --init --recursive"
+if (useArmsx2Core) {
+    if (!nativeCmakeFile.isFile) {
+        throw GradleException(
+            "ARMSX2 submodule is missing. Run: git submodule update --init --recursive"
+        )
+    }
+
+    val shadercThirdParty = armsx2CppDir.resolve("3rdparty/shaderc/third_party")
+    val requiredShadercSources = listOf(
+        shadercThirdParty.resolve("glslang/CMakeLists.txt"),
+        shadercThirdParty.resolve("spirv-tools/CMakeLists.txt"),
+        shadercThirdParty.resolve("spirv-headers/CMakeLists.txt")
     )
+    val missingShadercSources = requiredShadercSources.filterNot { it.isFile }
+    if (missingShadercSources.isNotEmpty()) {
+        throw GradleException(
+            "Dependências do shaderc ausentes. Execute primeiro: " +
+                "python tools/prepare_armsx2.py"
+        )
+    }
 }
 
 android {
@@ -51,7 +67,16 @@ android {
     externalNativeBuild {
         cmake {
             path = nativeCmakeFile
-            version = "3.22.1"
+            version = "3.31.6"
+            arguments += listOf(
+                "-DANDROID=true",
+                "-DANDROID_STL=c++_static"
+            )
+            targets += if (useArmsx2Core) {
+                listOf("emucore")
+            } else {
+                listOf("droidsx2_android")
+            }
         }
     }
 

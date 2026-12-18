@@ -34,7 +34,7 @@ Clone o repositório com `git clone --recurse-submodules`. Em um clone existente
 
 ## Compilação
 
-O projeto usa Android Gradle Plugin, Kotlin, Jetpack Compose, CMake e Android NDK. O alvo inicial está configurado para `arm64-v8a`.
+O projeto usa Android Gradle Plugin, Kotlin, Jetpack Compose, CMake 3.31.6 e Android NDK 29. O alvo inicial está configurado para `arm64-v8a`.
 
 O Gradle Wrapper está incluído. A compilação completa ainda precisa ser validada em um ambiente com Android SDK/NDK instalados. A ponte nativa atual só informa seu estado; ela não inicializa o PCSX2.
 
@@ -49,6 +49,7 @@ Droidsx2 não distribui BIOS, jogos ou arquivos protegidos por direitos autorais
 - [Integração e licenças](docs/UPSTREAM_INTEGRATION.md)
 - [Estudo de emuladores Android](docs/ANDROID_EMULATOR_STUDY.md)
 - [Plano de integração ARM64/Android](docs/ARMSX2_ANDROID_PORT_PLAN.md)
+- [Preparação das dependências nativas](docs/ARMSX2_DEPENDENCIES.md)
 - [Contrato JNI do ARMSX2](docs/ARMSX2_JNI_CONTRACT.md)
 
 ## Créditos e licenças
