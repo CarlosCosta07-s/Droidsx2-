@@ -16,7 +16,7 @@ O motor possui TLB próprio de 48 entradas, banco COP0 e barramento do EE conect
 
 ## Otimizações nativas ARM64
 
-A camada de memória usa transferências little-endian de largura fixa, implementadas com acessos nativos seguros em hosts little-endian (incluindo Android ARM64) e fallback portável. A instrução MMI1 `PADDUW` possui um caminho NEON AArch64 com quatro lanes saturadas em paralelo e mantém uma implementação escalar de referência para os testes host. O CI compila os alvos Android Debug e Release para `arm64-v8a`; o build Release valida a variante otimizada do NDK. Ainda não há JIT ARM64 completo nem benchmark de desempenho em aparelho.
+A camada de memória usa transferências little-endian de largura fixa, implementadas com acessos nativos seguros em hosts little-endian (incluindo Android ARM64) e fallback portável. A instrução MMI1 `PADDUW` possui um caminho NEON AArch64 com quatro lanes saturadas em paralelo e mantém uma implementação escalar de referência para os testes host. O CI compila os alvos Android Debug e Release para `arm64-v8a`; o build Release valida a variante otimizada do NDK. O motor agora emite e mantém imagens AArch64 para um subconjunto inteiro, com fallback no interpretador e invalidação por página/TLB; os bytes ainda não são executados porque a memória executável W^X e a validação diferencial no aparelho permanecem pendentes. Ainda não há JIT ARM64 funcional nem benchmark de desempenho em aparelho.
 
 ## Direção técnica
 

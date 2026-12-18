@@ -41,7 +41,9 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [x] Instrumentar blocos básicos do EE com contador fixo, comprimento médio/máximo e seleção dos quatro candidatos mais quentes.
 - [x] Versionar páginas de código em RAM/scratchpad/BIOS e validar stamps virtuais/físicos pelo barramento, incluindo escrita self-modifying e remapeamento TLB.
 - [x] Decodificar os blocos quentes do EE em cache fixa de opcodes, incluindo branch delay slots e validação de stamps virtuais/físicos.
-- [ ] Emitir e executar código AArch64 para os blocos validados, com proteção W^X, sincronização de instruction cache e saída segura para o interpretador.
+- [x] Emitir imagens de código AArch64 para o subconjunto DADDU/DSUBU/AND/OR/XOR/NOR/DADDIU/ANDI/ORI/XORI/LUI, preservando desvios e instruções ainda não suportadas no interpretador.
+- [x] Manter cache fixa de quatro imagens ARM64, validada pelos stamps de código e com retomada no PC da primeira instrução não compilada.
+- [ ] Alocar páginas executáveis Android com transição RW→RX, sincronização de instruction cache e saída segura para o interpretador.
 - [ ] Implementar VTLB/fast path somente após medir e validar o interpretador de referência.
 - [ ] Implementar ROM1/ROM2 e validação ROMDIR/ROMVER.
 - [x] Mapear a janela de extensão DMA `0x1000F500–0x1000F5FF` como armazenamento de bootstrap, sem semântica DMA completa.

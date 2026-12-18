@@ -42,6 +42,7 @@ void Ps2System::shutdown() noexcept {
     activeBlockInstructionCount_ = 0U;
     blockProfiler_.reset();
     decodedBlockCache_.reset();
+    arm64CodeCache_.reset();
     interpreter_.reset();
     memoryBus_.reset();
     cop0_.reset();
@@ -164,10 +165,18 @@ EeRunResult Ps2System::runInstructions(std::uint32_t maximumInstructions) noexce
         if (hotBlock.executionCount != 0U) {
             // Only profile-selected hot blocks are pre-decoded. The reference
             // interpreter remains the execution backend at this stage.
-            decodedBlockCache_.acquire(hotBlock.startPc, *memoryBus_);
+            const EeDecodedBlockResult decoded =
+                decodedBlockCache_.acquire(hotBlock.startPc, *memoryBus_);
+            if (decoded.block != nullptr) {
+                // Generate a bounded AArch64 code image for the safe integer
+                // prefix. It remains data until Android W^X allocation and
+                // differential execution are enabled in a later step.
+                arm64CodeCache_.acquire(*decoded.block, *memoryBus_, arm64BlockCompiler_);
+            }
         }
     }
     result.decodedCacheStats = decodedBlockCache_.stats();
+    result.arm64CodeCacheStats = arm64CodeCache_.stats();
     return result;
 }
 

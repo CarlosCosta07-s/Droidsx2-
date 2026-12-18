@@ -128,6 +128,16 @@ std::string formatRunResult(
            << ",evicted=" << decodedCache.evictedBlocks
            << ",failures=" << decodedCache.decodeFailures << '}';
 
+    const auto& arm64Cache = result.arm64CodeCacheStats;
+    output << "; arm64_code={resident=" << arm64Cache.residentImages
+           << ",hits=" << arm64Cache.cacheHits
+           << ",compiled=" << arm64Cache.compiledImages
+           << ",partial=" << arm64Cache.partialImages
+           << ",invalidated=" << arm64Cache.invalidatedImages
+           << ",evicted=" << arm64Cache.evictedImages
+           << ",unsupported=" << arm64Cache.unsupportedBlocks
+           << ",words=" << arm64Cache.emittedWords << '}';
+
     return output.str();
 }
 

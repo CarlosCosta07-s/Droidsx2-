@@ -64,6 +64,12 @@ A revisão upstream mais recente consultada do ARMSX2 foi a release 3.0.4, commi
 
 Essa primeira etapa reduz trabalho escalar em transferências de memória e na operação vetorial identificada no caminho de bootstrap da BIOS. O ganho global ainda não foi medido em dispositivo; o benchmark ARM64 continua obrigatório antes de alegar melhoria percentual ou ampliar a estratégia para um JIT.
 
+### Emissão de código ARM64
+
+O motor possui um emissor AArch64 próprio para um subconjunto inicial de operações inteiras sem efeitos laterais de exceção: DADDU, DSUBU, AND, OR, XOR, NOR, DADDIU, ANDI, ORI, XORI e LUI. O compilador gera apenas o prefixo linear seguro do bloco; branch, delay slot, SYSCALL, BREAK, ERET e opcodes desconhecidos permanecem no interpretador. A imagem contém PC de retomada, contador de instruções e stamps das páginas de código. Uma cache de quatro imagens invalida o código gerado quando a memória ou o TLB deixam os opcodes obsoletos.
+
+Esta etapa produz words AArch64 e verifica o resultado contra uma sequência de referência montada independentemente. Ela ainda não mapeia memória executável nem chama os bytes. A próxima etapa Android será W^X (escrita RW, depois execução RX), limpeza do instruction cache e validação diferencial no dispositivo antes de ativar qualquer caminho de execução recompilada.
+
 ### Vídeo
 
 Manter o estado do GS independente da superfície Android. Tratar destruição e recriação da Surface como eventos normais. Vulkan e OpenGL devem ser avaliados em aparelhos reais; nenhum backend é declarado funcional neste marco.

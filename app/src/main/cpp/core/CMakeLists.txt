@@ -6,6 +6,7 @@ add_library(droidsx2_engine STATIC
     src/ps2/ee_timers.cpp
     src/ps2/ee_interpreter.cpp
     src/ps2/ps2_system.cpp
+    src/ps2/ee_arm64_block_compiler.cpp
 )
 
 target_include_directories(droidsx2_engine

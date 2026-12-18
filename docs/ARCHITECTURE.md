@@ -32,7 +32,8 @@ Estrutura atual:
 - `core/ps2/ee_interpreter`: primeiro decodificador/interpretador parcial do R5900 para instruções inteiras, desvios com delay slot, loads/stores escalares e operações COP0.
 - `core/ps2/ps2_system`: ciclo de vida inicial dos recursos de sistema.
 - `core/ps2/ee_block_profiler`: seleção dos blocos básicos mais executados sem alocação no caminho do EE.
-- `core/ps2/ee_decoded_block_cache`: cache limitada de opcodes pré-decodificados, com branch delay slots e invalidação por versão de página/TLB; ainda não executa código de máquina ARM64.
+- `core/ps2/ee_decoded_block_cache`: cache limitada de opcodes pré-decodificados, com branch delay slots e invalidação por versão de página/TLB.
+- `core/ps2/ee_arm64_block_compiler`: emissor AArch64 para o subconjunto inteiro não condicional e cache limitada de imagens compiladas; os bytes ainda não são executados, pois W^X e validação diferencial em aparelho estão pendentes.
 - `droidsx2_jni.cpp`: adaptador JNI do motor próprio e diagnóstico Logcat Android.
 
 ## Subsistema de memória implementado
