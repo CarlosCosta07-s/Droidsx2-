@@ -359,10 +359,50 @@ void testEiDiAndCacheHints() {
     check(interpreter.step().status == EeStepStatus::Executed, "CACHE is accepted as a deferred no-op");
     check(interpreter.step().status == EeStepStatus::Executed, "PREF is accepted as a deferred no-op");
 }
+
+void testRealResetProbeUsesEeProcessorId() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    // Mirrors the BIOS reset stub's architectural probe:
+    // MFC0 k0,PRid; SLTI at,k0,0x59; BNE at,zero,+5; NOP;
+    // LUI/ORI k0 with the supported EE startup continuation; JR k0; NOP.
+    const std::uint32_t program[] = {
+        (0x10U << 26U) | (26U << 16U) | (15U << 11U), // MFC0 k0,PRid
+        0x00000000U,                                  // NOP
+        encodeI(0x0AU, 26U, 1U, 0x0059),               // SLTI at,k0,0x59
+        encodeI(0x05U, 1U, 0U, 5),                    // BNE at,zero,+5
+        0x00000000U,                                  // delay slot
+        encodeI(0x0FU, 0U, 26U, static_cast<std::int16_t>(0xBFC0U)), // LUI k0,0xBFC0
+        encodeI(0x0DU, 26U, 26U, 0x0800),              // ORI k0,k0,0x0800
+        encodeR(26U, 0U, 0U, 0U, 0x08U),               // JR k0
+        0x00000000U                                   // delay slot
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+
+    const auto readId = interpreter.step();
+    check(readId.status == EeStepStatus::Executed &&
+              interpreter.state().gpr[26].low == EeCop0::kEeProcessorId,
+          "MFC0 reads the real EE PRid reset value into k0");
+
+    for (int instruction = 0; instruction < 8; ++instruction) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "BIOS-style PRid probe and jump sequence executes");
+    }
+    check(interpreter.state().pc == 0xBFC00800U,
+          "EE PRid value selects the expected non-fallback reset continuation");
+    check(interpreter.state().gpr[1].low == 0U,
+          "real EE PRid is not classified below the BIOS compatibility threshold");
+}
 } // namespace
 
 int main() {
     testIntegerArithmeticAndZeroRegister();
+    testRealResetProbeUsesEeProcessorId();
     testBranchDelaySlot();
     testMemoryLoadsStoresAndAddressExceptions();
     testQuadwordAndUnalignedMemoryOperations();

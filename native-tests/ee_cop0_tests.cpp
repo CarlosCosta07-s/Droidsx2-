@@ -96,8 +96,12 @@ void testCop0TlbInstructions() {
     check(cop0.readRegister(EeCop0::Random) == 47U &&
               cop0.readRegister(EeCop0::Wired) == 0U &&
               cop0.readRegister(EeCop0::Status) == 0x70400004U &&
-              cop0.readRegister(EeCop0::Config) == 0x00000440U,
+              cop0.readRegister(EeCop0::Config) == 0x00000440U &&
+              cop0.readRegister(EeCop0::Prid) == EeCop0::kEeProcessorId,
           "COP0 reset restores EE system defaults");
+    check(!cop0.writeRegister(EeCop0::Prid, 0U), "PRid is a read-only hardware identification register");
+    check(cop0.readRegister(EeCop0::Prid) == EeCop0::kEeProcessorId,
+          "attempted PRid write does not alter processor identification");
     check(cop0.tlb().probe(0x00400000U, 0x2AU) == EeTlb::kProbeFailure,
           "COP0 reset clears the attached TLB");
 }

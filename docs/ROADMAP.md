@@ -27,6 +27,7 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [x] Implementar entrada em exceções de nível 0/1: BadVAddr, Context, EntryHi, Cause, EPC, EXL, BEV, delay slot e vetores refill/general.
 - [x] Preservar EPC em exceções aninhadas e implementar ERET por EPC/ErrorEPC.
 - [ ] Implementar entrada de exceções especiais em ERL (reset/NMI/debug).
+- [x] Corrigir PRid do EE para `0x00002E20`, somente leitura, e testar o caminho de decisão do stub de reset da BIOS.
 - [x] Implementar barramento do EE com KSEG0/KSEG1 diretos, tradução TLB nos demais segmentos e fetch/load/store de 8/16/32/64 bits.
 - [x] Integrar memória, COP0 e barramento ao ciclo de vida da sessão `Ps2System`.
 - [x] Ligar fetch/load/store escalares e tradução TLB ao primeiro interpretador EE parcial.

@@ -58,6 +58,7 @@ public:
     static constexpr std::uint32_t kStatusErl = 1U << 2U;
     static constexpr std::uint32_t kStatusBev = 1U << 22U;
     static constexpr std::uint32_t kCauseBranchDelay = 1U << 31U;
+    static constexpr std::uint32_t kEeProcessorId = 0x00002E20U;
 
     enum Register : std::uint8_t {
         Index = 0,

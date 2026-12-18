@@ -28,6 +28,7 @@ void EeCop0::reset() noexcept {
     registers_[Wired] = 0U;
     registers_[Status] = 0x70400004U;
     registers_[Config] = 0x00000440U;
+    registers_[Prid] = kEeProcessorId;
     tlb_.reset();
 }
 
@@ -39,7 +40,7 @@ std::uint32_t EeCop0::readRegister(std::uint8_t index) const noexcept {
 }
 
 bool EeCop0::writeRegister(std::uint8_t index, std::uint32_t value) noexcept {
-    if (index >= kRegisterCount || index == Random) {
+    if (index >= kRegisterCount || index == Random || index == Prid) {
         return false;
     }
 
