@@ -6,12 +6,12 @@ plugins {
 android {
     namespace = "org.droidsx2"
     compileSdk = 37
-    ndkVersion = "30.0.16248370"
+    ndkVersion = "29.0.14206865"
 
     defaultConfig {
         applicationId = "org.droidsx2"
         minSdk = 29
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
 

@@ -7,20 +7,23 @@ O roteiro prioriza alcançar um primeiro boot reproduzível antes de investir em
 - [x] Criar projeto Android e módulo de aplicativo.
 - [x] Configurar Kotlin, Compose, CMake e NDK.
 - [x] Criar a fronteira inicial Kotlin/JNI/C++.
+- [x] Adicionar Gradle Wrapper 9.4.1 e alinhar AGP/Kotlin/NDK com a revisão de referência.
 - [ ] Validar sincronização Gradle e build em Android SDK/NDK.
 - [ ] Instalar e abrir o primeiro APK em dispositivo ARM64.
 
-**Estado:** estrutura de código criada; build ainda não verificado neste ambiente.
+**Estado:** wrapper e versões alinhados; build ainda não verificado neste ambiente.
 
 ## M1 — Escolher e integrar o núcleo ARM64 derivado do PCSX2
 
 - [x] Estudar ports e aplicativos Android de referência.
 - [x] Identificar ARMSX2 como candidato prioritário por declarar recompiladores ARM64 e manter um host Android.
-- [ ] Fixar uma revisão do ARMSX2 e registrar o commit-base do PCSX2.
-- [ ] Comparar alterações em EE, IOP, VU, GS/Vulkan, áudio e serviços Android.
-- [ ] Auditar licenças, dependências e avisos de terceiros antes de importar código.
+- [x] Fixar a revisão `82ebc6e67e0362784e031b786cef1c755de454fb` do ARMSX2 como submódulo.
+- [x] Inspecionar o ponto de entrada CMake Android, o target JNI `emucore`, os serviços de superfície e os backends Oboe/SDL3/Vulkan.
+- [ ] Comparar em profundidade as alterações de EE, IOP, VU e GS com o PCSX2 correspondente.
+- [ ] Auditar licenças, dependências e avisos de terceiros antes de importar ou distribuir código.
 - [ ] Reproduzir o build Android com o NDK exigido pelo projeto candidato.
-- [ ] Importar o núcleo validado, sem trazer interface de desktop.
+- [ ] Mapear a API JNI e implementar callbacks Android necessários.
+- [ ] Conectar o Gradle diretamente ao CMake do submódulo, sem inclusão incorreta via `add_subdirectory`.
 - [ ] Fazer o target nativo compilar para `arm64-v8a`.
 - [ ] Verificar a correção dos recompiladores EE, IOP, VU0 e VU1 contra o interpretador.
 
