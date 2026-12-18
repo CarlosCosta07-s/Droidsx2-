@@ -1,4 +1,5 @@
 #include "droidsx2/core/ps2/ee_memory.hpp"
+#include "droidsx2/core/ps2/ee_tlb.hpp"
 #include "droidsx2/core/ps2/ps2_system.hpp"
 
 #include <cstdint>
@@ -91,6 +92,107 @@ void testSystemLifecycle() {
     std::remove(path.c_str());
 }
 
+void testTlbBasicTranslationAndAsid() {
+    droidsx2::core::ps2::EeTlb tlb;
+    droidsx2::core::ps2::EeTlbEntry entry{};
+    entry.entryHi = 0x00400025U; // VPN2 0x00400000, ASID 0x25.
+    entry.entryLo0 = (0x2U << 6U) | (3U << 3U) | 0x6U; // PFN 2, cached, valid/dirty, ASID-specific.
+    entry.entryLo1 = (0x5U << 6U) | (3U << 3U) | 0x6U; // PFN 5, valid/dirty.
+    check(tlb.writeIndexed(7U, entry), "write a 4 KiB TLB entry");
+    check(tlb.probe(0x00400038U, 0x25U) == 7U, "TLBP finds matching ASID");
+    check(tlb.probe(0x00400038U, 0x26U) == droidsx2::core::ps2::EeTlb::kProbeFailure,
+          "TLBP rejects a mismatched ASID when entry is not global");
+
+    const auto even = tlb.translate(0x00400038U, 0x25U,
+                                    droidsx2::core::ps2::EeTlbAccess::Read);
+    check(even.succeeded() && even.physicalAddress == 0x00002038U,
+          "even TLB page translates PFN and page offset");
+    check(even.cacheMode == 3U && even.index == 7U,
+          "translation reports cache mode and entry index");
+
+    const auto odd = tlb.translate(0x00401028U, 0x25U,
+                                   droidsx2::core::ps2::EeTlbAccess::Execute);
+    check(odd.succeeded() && odd.physicalAddress == 0x00005028U,
+          "odd TLB page uses EntryLo1");
+    check(tlb.translate(0x00400000U, 0x26U,
+                        droidsx2::core::ps2::EeTlbAccess::Read).fault ==
+              droidsx2::core::ps2::EeTlbFault::Miss,
+          "translation reports an ASID miss");
+}
+
+void testTlbVariablePageAndPermissions() {
+    droidsx2::core::ps2::EeTlb tlb;
+    droidsx2::core::ps2::EeTlbEntry entry{};
+    entry.pageMask = 0x00006000U; // PageMask.Mask = 0x3 => 16 KiB pages.
+    entry.entryHi = 0x00800009U;
+    entry.entryLo0 = (0x4U << 6U) | 0x2U; // valid, clean, uncached.
+    entry.entryLo1 = (0x8U << 6U) | 0x2U;
+    check(tlb.writeIndexed(1U, entry), "accept a supported variable page mask");
+
+    const auto even = tlb.translate(0x00801234U, 0x09U,
+                                    droidsx2::core::ps2::EeTlbAccess::Read);
+    check(even.succeeded() && even.physicalAddress == 0x00005234U,
+          "variable-sized even page translates correctly");
+    const auto odd = tlb.translate(0x00805234U, 0x09U,
+                                   droidsx2::core::ps2::EeTlbAccess::Read);
+    check(odd.succeeded() && odd.physicalAddress == 0x00009234U,
+          "variable-sized odd page translates correctly");
+    check(tlb.translate(0x00801234U, 0x09U,
+                        droidsx2::core::ps2::EeTlbAccess::Write).fault ==
+              droidsx2::core::ps2::EeTlbFault::Modified,
+          "write to a clean TLB page reports a modified fault");
+    check(!tlb.writeIndexed(2U, {0x00004000U, 0U, 0U, 0U}),
+          "reject a non-contiguous PageMask encoding");
+}
+
+void testTlbGlobalInvalidAndScratchpad() {
+    droidsx2::core::ps2::EeTlb tlb;
+    droidsx2::core::ps2::EeTlbEntry global{};
+    global.entryHi = 0x01000011U;
+    global.entryLo0 = (0x10U << 6U) | 0x3U; // global + valid, clean.
+    global.entryLo1 = (0x11U << 6U) | 0x3U;
+    check(tlb.writeIndexed(0U, global), "write a global TLB entry");
+    check(tlb.probe(0x01000040U, 0x99U) == 0U,
+          "global match ignores the ASID only when both halves are global");
+
+    droidsx2::core::ps2::EeTlbEntry invalid{};
+    invalid.entryHi = 0x02000011U;
+    invalid.entryLo0 = 0U;
+    invalid.entryLo1 = 0x20U << 6U;
+    check(tlb.writeIndexed(2U, invalid), "write an invalid TLB page entry");
+    check(tlb.translate(0x02000000U, 0x11U,
+                        droidsx2::core::ps2::EeTlbAccess::Read).fault ==
+              droidsx2::core::ps2::EeTlbFault::Invalid,
+          "invalid TLB page reports an invalid fault");
+
+    droidsx2::core::ps2::EeTlbEntry scratch{};
+    scratch.entryHi = 0x70000000U | 0x33U;
+    scratch.entryLo0 = 1U << 31U; // SPR mapping.
+    check(tlb.writeIndexed(3U, scratch), "write an aligned scratchpad TLB entry");
+    const auto translated = tlb.translate(0x70003FF0U, 0x33U,
+                                          droidsx2::core::ps2::EeTlbAccess::Write);
+    check(translated.succeeded() && translated.scratchpad &&
+              translated.physicalAddress == 0x70003FF0U,
+          "scratchpad entry maps the full 16 KiB scratchpad window");
+}
+
+void testTlbReadWriteAndReset() {
+    droidsx2::core::ps2::EeTlb tlb;
+    droidsx2::core::ps2::EeTlbEntry source{};
+    source.entryHi = 0x03000042U;
+    source.entryLo0 = 0x123U;
+    check(tlb.writeIndexed(47U, source), "write the final TLB entry");
+    droidsx2::core::ps2::EeTlbEntry result{};
+    check(tlb.readIndexed(47U, result) && result.entryHi == source.entryHi &&
+              result.entryLo0 == source.entryLo0,
+          "TLBR returns stored architectural registers");
+    check(!tlb.writeIndexed(48U, source), "reject TLB index outside 48 entries");
+    check(!tlb.readIndexed(48U, result), "reject TLBR index outside 48 entries");
+    tlb.reset();
+    check(tlb.probe(0x03000000U, 0x42U) == droidsx2::core::ps2::EeTlb::kProbeFailure,
+          "TLB reset clears all entries");
+}
+
 void testUnmappedAndReset() {
     EeMemory memory;
     std::uint8_t byte = 0;
@@ -111,6 +213,10 @@ int main() {
     testScratchpad();
     testBiosReadOnlyAliases();
     testSystemLifecycle();
+    testTlbBasicTranslationAndAsid();
+    testTlbVariablePageAndPermissions();
+    testTlbGlobalInvalidAndScratchpad();
+    testTlbReadWriteAndReset();
     testUnmappedAndReset();
 
     if (failures != 0) {

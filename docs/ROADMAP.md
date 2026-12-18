@@ -18,11 +18,14 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [x] Implementar aliases físicos/cacheados/não cacheados para RAM e BIOS.
 - [x] Criar carregador da ROM principal da BIOS fornecida pelo usuário.
 - [x] Criar testes C++ para little-endian, aliases, ROM somente leitura, reset e ciclo de vida.
+- [x] Implementar o tradutor TLB independente de 48 entradas, com PageMask, pares de páginas variáveis, ASID/global, validade, dirty, cache mode e scratchpad.
+- [x] Cobrir tradução TLB, probe, permissões, páginas inválidas e reset com testes nativos.
+- [ ] Integrar TLB ao COP0: TLBR, TLBWI, TLBWR e TLBP; propagar exceções para o R5900.
+- [ ] Integrar tradução TLB ao caminho de fetch/load/store e implementar VTLB/fast path.
 - [ ] Implementar ROM1/ROM2 e validação ROMDIR/ROMVER.
-- [ ] Implementar tradução de endereços COP0/TLB e VTLB.
 - [ ] Implementar MMIO e registradores fundamentais do EE.
 
-Estado: a memória de acesso direto e o carregador primário da BIOS estão implementados. Ainda não há execução de instruções nem boot do sistema.
+Estado: a memória de acesso direto, o carregador primário da BIOS e o tradutor TLB isolado estão implementados e cobertos por testes host. A integração TLB/COP0, o interpretador de instruções e o boot do sistema continuam pendentes.
 
 ## M2 — Emotion Engine
 - [ ] Definir estado completo do R5900: GPRs, HI/LO, PC, COP0, FPU/COP1 e unidades multimídia.

@@ -1,0 +1,171 @@
+#include "droidsx2/core/ps2/ee_tlb.hpp"
+
+#include <cstddef>
+
+namespace droidsx2::core::ps2 {
+
+namespace {
+constexpr std::uint32_t kPageMaskShift = 13U;
+constexpr std::uint32_t kPageMaskField = 0xFFFU;
+constexpr std::uint32_t kEntryHiAsidMask = 0xFFU;
+constexpr std::uint32_t kEntryLoGlobal = 1U << 0U;
+constexpr std::uint32_t kEntryLoValid = 1U << 1U;
+constexpr std::uint32_t kEntryLoDirty = 1U << 2U;
+constexpr std::uint32_t kEntryLoCacheShift = 3U;
+constexpr std::uint32_t kEntryLoPfnShift = 6U;
+constexpr std::uint32_t kEntryLoPfnMask = 0xFFFFFU;
+constexpr std::uint32_t kEntryLoScratchpad = 1U << 31U;
+
+constexpr std::uint32_t entryLoPfn(std::uint32_t entryLo) noexcept {
+    return (entryLo >> kEntryLoPfnShift) & kEntryLoPfnMask;
+}
+
+constexpr std::uint8_t entryLoCacheMode(std::uint32_t entryLo) noexcept {
+    return static_cast<std::uint8_t>((entryLo >> kEntryLoCacheShift) & 0x7U);
+}
+
+constexpr std::uint32_t countSetBits(std::uint32_t value) noexcept {
+    std::uint32_t count = 0;
+    while (value != 0U) {
+        count += value & 1U;
+        value >>= 1U;
+    }
+    return count;
+}
+
+constexpr bool isGlobal(const EeTlbEntry& entry) noexcept {
+    return (entry.entryLo0 & kEntryLoGlobal) != 0U &&
+           (entry.entryLo1 & kEntryLoGlobal) != 0U;
+}
+} // namespace
+
+void EeTlb::reset() noexcept {
+    entries_.fill(EeTlbEntry{});
+}
+
+bool EeTlb::decodePageMask(std::uint32_t rawPageMask,
+                           std::uint32_t& pageMask,
+                           std::uint32_t& pageShift) noexcept {
+    pageMask = (rawPageMask >> kPageMaskShift) & kPageMaskField;
+
+    // R5900 page masks are contiguous low-order ones (0, 3, 0xF, 0x3F, ...).
+    if ((pageMask & (pageMask + 1U)) != 0U) {
+        return false;
+    }
+
+    const std::uint32_t setBits = countSetBits(pageMask);
+    if ((setBits & 1U) != 0U || setBits > 12U) {
+        return false;
+    }
+
+    pageShift = 12U + setBits;
+    return true;
+}
+
+bool EeTlb::tagMatches(const EeTlbEntry& entry,
+                       std::uint32_t virtualAddress,
+                       std::uint8_t asid,
+                       std::uint32_t pageShift) noexcept {
+    const bool scratchpad = (entry.entryLo0 & kEntryLoScratchpad) != 0U;
+    const std::uint32_t pairShift = scratchpad ? 14U : pageShift + 1U;
+    const std::uint32_t pairMask = ~((1U << pairShift) - 1U);
+    if ((virtualAddress & pairMask) != (entry.entryHi & pairMask)) {
+        return false;
+    }
+
+    return isGlobal(entry) ||
+           static_cast<std::uint8_t>(entry.entryHi & kEntryHiAsidMask) == asid;
+}
+
+bool EeTlb::writeIndexed(std::uint32_t index, const EeTlbEntry& entry) noexcept {
+    if (index >= kEntryCount) {
+        return false;
+    }
+
+    std::uint32_t pageMask = 0;
+    std::uint32_t pageShift = 0;
+    if (!decodePageMask(entry.pageMask, pageMask, pageShift)) {
+        return false;
+    }
+
+    // A scratchpad entry is a single 16 KiB aligned mapping, not a normal page pair.
+    if ((entry.entryLo0 & kEntryLoScratchpad) != 0U &&
+        (entry.entryHi & 0x3F00U) != 0U) {
+        return false;
+    }
+
+    entries_[index] = entry;
+    return true;
+}
+
+bool EeTlb::readIndexed(std::uint32_t index, EeTlbEntry& entry) const noexcept {
+    if (index >= kEntryCount) {
+        return false;
+    }
+    entry = entries_[index];
+    return true;
+}
+
+std::uint32_t EeTlb::probe(std::uint32_t virtualAddress, std::uint8_t asid) const noexcept {
+    for (std::uint32_t index = 0; index < kEntryCount; ++index) {
+        const auto& entry = entries_[index];
+        std::uint32_t pageMask = 0;
+        std::uint32_t pageShift = 0;
+        if (!decodePageMask(entry.pageMask, pageMask, pageShift)) {
+            continue;
+        }
+
+        if (tagMatches(entry, virtualAddress, asid, pageShift)) {
+            return index;
+        }
+    }
+    return kProbeFailure;
+}
+
+EeTlbResult EeTlb::translate(std::uint32_t virtualAddress,
+                             std::uint8_t asid,
+                             EeTlbAccess access) const noexcept {
+    for (std::uint32_t index = 0; index < kEntryCount; ++index) {
+        const auto& entry = entries_[index];
+        std::uint32_t pageMask = 0;
+        std::uint32_t pageShift = 0;
+        if (!decodePageMask(entry.pageMask, pageMask, pageShift) ||
+            !tagMatches(entry, virtualAddress, asid, pageShift)) {
+            continue;
+        }
+
+        if ((entry.entryLo0 & kEntryLoScratchpad) != 0U) {
+            const std::uint32_t scratchOffset = virtualAddress & 0x3FFFU;
+            return {EeTlbFault::None,
+                    kScratchpadPhysicalBase + scratchOffset,
+                    3U,
+                    static_cast<std::uint8_t>(index),
+                    true};
+        }
+
+        const std::uint32_t pageSize = 1U << pageShift;
+        const bool oddPage = (virtualAddress & pageSize) != 0U;
+        const std::uint32_t entryLo = oddPage ? entry.entryLo1 : entry.entryLo0;
+        if ((entryLo & kEntryLoValid) == 0U) {
+            return {EeTlbFault::Invalid, 0U, 0U,
+                    static_cast<std::uint8_t>(index), false};
+        }
+        if (access == EeTlbAccess::Write && (entryLo & kEntryLoDirty) == 0U) {
+            return {EeTlbFault::Modified, 0U, 0U,
+                    static_cast<std::uint8_t>(index), false};
+        }
+
+        const std::uint32_t pfn = entryLoPfn(entryLo) & ~pageMask;
+        const std::uint32_t physicalBase = pfn << 12U;
+        const std::uint32_t pageOffset = virtualAddress & (pageSize - 1U);
+        return {EeTlbFault::None,
+                physicalBase + pageOffset,
+                entryLoCacheMode(entryLo),
+                static_cast<std::uint8_t>(index),
+                false};
+    }
+
+    return {EeTlbFault::Miss, 0U, 0U, 0xFFU, false};
+}
+
+} // namespace droidsx2::core::ps2

@@ -12,7 +12,7 @@ Droidsx2 é um projeto independente. O motor de emulação, os adaptadores nativ
 
 A base Android carrega `libdroidsx2_core.so`, uma biblioteca nativa própria ligada ao alvo CMake `droidsx2_engine`. O primeiro subsistema do motor implementado é a memória do Emotion Engine: 32 MiB de RAM, 16 KiB de scratchpad, janela de ROM principal de 4 MiB, aliases físicos/cacheados/não cacheados e leitura/escrita little-endian. O carregador aceita arquivos de BIOS entre 4 MiB e 8 MiB e mapeia os primeiros 4 MiB como ROM principal.
 
-Os testes C++ do subsistema de memória passam no host. A geração do APK Android está configurada no CI, mas ainda precisa ser validada após esta mudança. **O emulador ainda não executa jogos:** interpretadores/recompiladores EE e IOP, VUs, TLB, MMIO, DMA, GS, SPU2, CD/DVD e o loop de temporização permanecem pendentes.
+O motor também possui um tradutor TLB do EE próprio, com 48 entradas, PageMask, páginas pares/ímpares de tamanho variável, ASID/global, permissões, scratchpad e resultados de falha explícitos. A tradução está isolada e coberta por testes, mas ainda não está ligada ao COP0, às instruções TLB nem ao caminho de acesso à memória do processador. Os testes C++ de memória e TLB passam no host. O CI ainda precisa validar a geração do APK Android após a correção do primeiro erro Kotlin. **O emulador ainda não executa jogos:** interpretadores/recompiladores EE e IOP, VUs, integração TLB/COP0, MMIO, DMA, GS, SPU2, CD/DVD e o loop de temporização permanecem pendentes.
 
 ## Direção técnica
 
