@@ -31,7 +31,8 @@ enum class EeMmioRegion : std::uint8_t {
     Vif0Fifo, Vif1Fifo, GifFifo, IpuFifo,
     Vif0Dma, Vif1Dma, GifDma, FromIpuDma, ToIpuDma,
     Sif0Dma, Sif1Dma, Sif2Dma, FromScratchpadDma, ToScratchpadDma,
-    Dmac, Intc, Sio, Sbus, SbusPs1, MemoryController, DmacExtension
+    Dmac, Intc, Sio, Sbus, SbusPs1, MemoryController, DmacExtension,
+    IopHardwarePage3
 };
 
 struct EeMemoryAccessResult final {
@@ -127,6 +128,7 @@ private:
     EeCop0& cop0_;
     EeTimers timers_{};
     std::array<std::uint8_t, 0x100U> dmacExtension_{};
+    std::array<std::uint8_t, 0x1000U> iopHardwarePage3_{};
 
 };
 

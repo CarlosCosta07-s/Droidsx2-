@@ -13,6 +13,8 @@ constexpr std::uint8_t kKseg0Cached = 3U;
 constexpr std::uint8_t kKseg1Uncached = 2U;
 constexpr std::uint32_t kDmacExtensionStart = 0x1000F500U;
 constexpr std::uint32_t kDmacExtensionEnd = 0x1000F600U;
+constexpr std::uint32_t kIopHardwarePage3Start = 0x1F803000U;
+constexpr std::uint32_t kIopHardwarePage3End = 0x1F804000U;
 
 constexpr bool isSupportedWidth(std::uint8_t width) noexcept {
     return width == 1U || width == 2U || width == 4U || width == 8U || width == 16U;
@@ -48,6 +50,8 @@ EeMmioRegion EeMemoryBus::classifyMmioRegion(std::uint32_t address) noexcept {
     if (address >= 0x1000F300U && address < 0x1000F400U) return EeMmioRegion::SbusPs1;
     if (address >= 0x1000F400U && address < 0x1000F500U) return EeMmioRegion::MemoryController;
     if (address >= 0x1000F500U && address < 0x1000F600U) return EeMmioRegion::DmacExtension;
+    if (address >= kIopHardwarePage3Start && address < kIopHardwarePage3End)
+        return EeMmioRegion::IopHardwarePage3;
     return EeMmioRegion::None;
 }
 
@@ -80,14 +84,17 @@ const char* EeMemoryBus::mmioRegionName(EeMmioRegion region) noexcept {
     case EeMmioRegion::SbusPs1: return "sbus_ps1";
     case EeMmioRegion::MemoryController: return "mch";
     case EeMmioRegion::DmacExtension: return "dmac_extension";
+    case EeMmioRegion::IopHardwarePage3: return "iop_hw_page3";
     }
     return "unknown";
 }
 
 bool EeMemoryBus::isDeviceRegion(std::uint32_t physicalAddress) noexcept {
-    // Keep the hot RAM-access path to two range comparisons. The detailed
-    // per-device classification is used only when reporting diagnostics.
-    return physicalAddress >= 0x10000000U && physicalAddress < 0x1000F600U;
+    // Keep detailed region classification out of the hot RAM path. Only the
+    // two supported MMIO windows are checked here; diagnostics decode the exact block.
+    return (physicalAddress >= 0x10000000U && physicalAddress < 0x1000F600U) ||
+           (physicalAddress >= kIopHardwarePage3Start &&
+            physicalAddress < kIopHardwarePage3End);
 }
 
 bool EeMemoryBus::readDevice(
@@ -95,6 +102,28 @@ bool EeMemoryBus::readDevice(
     std::uint8_t width,
     std::uint64_t& value) const noexcept {
     if (timers_.read(physicalAddress, width, value)) {
+        return true;
+    }
+
+    if (physicalAddress >= kIopHardwarePage3Start &&
+        physicalAddress < kIopHardwarePage3End &&
+        width <= 8U &&
+        physicalAddress + width <= kIopHardwarePage3End) {
+        const std::uint32_t offset = physicalAddress - kIopHardwarePage3Start;
+        if (width == 1U && offset == 0x100U) {
+            value = 0U; // TOOL configuration switches, as observed in PCSX2.
+            return true;
+        }
+        if (width == 1U && offset == 0x204U) {
+            value = 0x7CU; // TOOL board ID, as observed in PCSX2.
+            return true;
+        }
+
+        value = 0U;
+        for (std::uint8_t byte = 0U; byte < width; ++byte) {
+            value |= static_cast<std::uint64_t>(iopHardwarePage3_[offset + byte]) <<
+                     (static_cast<std::uint32_t>(byte) * 8U);
+        }
         return true;
     }
 
@@ -118,6 +147,18 @@ bool EeMemoryBus::writeDevice(
     std::uint8_t width,
     std::uint64_t value) noexcept {
     if (timers_.write(physicalAddress, width, value)) {
+        return true;
+    }
+
+    if (physicalAddress >= kIopHardwarePage3Start &&
+        physicalAddress < kIopHardwarePage3End &&
+        width <= 8U &&
+        physicalAddress + width <= kIopHardwarePage3End) {
+        const std::uint32_t offset = physicalAddress - kIopHardwarePage3Start;
+        for (std::uint8_t byte = 0U; byte < width; ++byte) {
+            iopHardwarePage3_[offset + byte] = static_cast<std::uint8_t>(
+                (value >> (static_cast<std::uint32_t>(byte) * 8U)) & 0xFFU);
+        }
         return true;
     }
 

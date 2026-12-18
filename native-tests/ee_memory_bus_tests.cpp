@@ -340,6 +340,38 @@ void testUnimplementedMmioReportsKnownRegionAndBusError() {
           "faulting MMIO address is identified as IPU");
 }
 
+void testPcsx2IopHardwarePage3ToolRegisters() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    std::uint8_t value = 0xFFU;
+    const auto boardId = bus.read8(0xBF803204U, value);
+    check(boardId.succeeded() && boardId.physicalAddress == 0x1F803204U &&
+              value == 0x7CU,
+          "IOP page-3 TOOL board-ID byte read returns the established 0x7C value");
+
+    value = 0xFFU;
+    const auto configSwitches = bus.read8(0xBF803100U, value);
+    check(configSwitches.succeeded() && configSwitches.physicalAddress == 0x1F803100U &&
+              value == 0U,
+          "IOP page-3 TOOL configuration-switch byte read returns zero");
+
+    check(EeMemoryBus::classifyMmioRegion(0x1F803204U) ==
+              EeMmioRegion::IopHardwarePage3 &&
+              std::string(EeMemoryBus::mmioRegionName(
+                  EeMemoryBus::classifyMmioRegion(0x1F803204U))) == "iop_hw_page3",
+          "IOP hardware page-3 is identified in the physical address map");
+
+    check(bus.write8(0xBF803220U, 0xA5U).succeeded(),
+          "IOP page-3 generic hardware byte can be written");
+    value = 0U;
+    check(bus.read8(0xBF803220U, value).succeeded() && value == 0xA5U,
+          "IOP page-3 generic hardware byte round-trips through private backing storage");
+}
+
 void testBootstrapMmioAndEeRootCounters() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -390,6 +422,7 @@ int main() {
     test128BitAlignedMemoryAccess();
     testPcsx2EeMmioMapClassification();
     testUnimplementedMmioReportsKnownRegionAndBusError();
+    testPcsx2IopHardwarePage3ToolRegisters();
     testBootstrapMmioAndEeRootCounters();
     testScratchpadTlbMapping();
 
