@@ -99,6 +99,8 @@ public:
     /** Advances the provisional EE clock and its root counters. */
     void advanceCycles(std::uint32_t cycles) noexcept { timers_.advanceCycles(cycles); }
     const EeTimers& timers() const noexcept { return timers_; }
+    bool gsBusDirectionToEe() const noexcept { return gsBusDirectionToEe_; }
+    bool gsOperationHeld() const noexcept { return gsOperationHeld_; }
 
     /** Converts a failed bus access into the corresponding R5900 exception. */
     EeExceptionResult enterExceptionForFault(
@@ -131,6 +133,14 @@ private:
         std::uint32_t physicalAddress,
         std::uint8_t width,
         std::uint64_t value) noexcept;
+    bool readGsRegister128(
+        std::uint32_t physicalAddress,
+        std::uint64_t& low,
+        std::uint64_t& high) const noexcept;
+    bool writeGsRegister128(
+        std::uint32_t physicalAddress,
+        std::uint64_t low,
+        std::uint64_t high) noexcept;
     void writeGsCsr(std::uint32_t value) noexcept;
     void writeGsImr(std::uint32_t value) noexcept;
     void resetGsRegisters() noexcept;

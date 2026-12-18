@@ -340,6 +340,53 @@ void testUnimplementedMmioReportsKnownRegionAndBusError() {
           "faulting MMIO address is identified as IPU");
 }
 
+void testPcsx2Gs128BitRegisterAccessAndBusDirection() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t gsSmode1 = 0xB2000010U;
+    constexpr std::uint64_t smodeLow = 0x0000000740834504ULL;
+    constexpr std::uint64_t smodeHigh = 0xA1B2C3D4E5F60718ULL;
+    const auto smodeWrite = bus.write128(gsSmode1, smodeLow, smodeHigh);
+    check(smodeWrite.succeeded() && smodeWrite.width == 16U,
+          "GS page-0 accepts a 128-bit register write");
+
+    std::uint64_t readLow = 0U;
+    std::uint64_t readHigh = 0U;
+    const auto smodeRead = bus.read128(gsSmode1, readLow, readHigh);
+    check(smodeRead.succeeded() && readLow == smodeLow && readHigh == smodeHigh,
+          "GS page-0 128-bit reads return raw stored register pairs");
+
+    constexpr std::uint32_t gsCsr = 0xB2001000U;
+    check(bus.write128(gsCsr, 1U << 9U, 0xFFFFFFFFFFFFFFFFULL).succeeded(),
+          "GS page-1 128-bit CSR writes use the CSR command handler");
+    std::uint64_t csr = 0U;
+    check(bus.read64(gsCsr, csr).succeeded() && csr == 0x551B4000ULL,
+          "GS 128-bit CSR reset restores status without storing its ignored upper half");
+
+    constexpr std::uint32_t gsImr = 0xB2001010U;
+    check(bus.write128(gsImr, 0xFFFFFFFFU, 0xAAAAAAAAAAAAAAAAULL).succeeded(),
+          "GS page-1 128-bit IMR writes use the IMR mask handler");
+    readLow = 0U;
+    readHigh = 0U;
+    check(bus.read128(gsImr, readLow, readHigh).succeeded() &&
+              readLow == 0x7F00U && readHigh == 0U,
+          "GS IMR 128-bit readback contains the writable mask and reserved-bit values");
+
+    constexpr std::uint32_t gsBusDir = 0xB2001040U;
+    check(bus.write64(gsBusDir, 1U).succeeded(),
+          "GS BUSDIR accepts a 64-bit direction write");
+    check(bus.gsBusDirectionToEe() && bus.gsOperationHeld(),
+          "GS BUSDIR records EE download direction and held-operation control state");
+    readLow = 0U;
+    readHigh = 0U;
+    check(bus.read128(gsBusDir, readLow, readHigh).succeeded() && readLow == 1U,
+          "GS BUSDIR state is retained in the raw privileged register bank");
+}
+
 void testPcsx2GsPrivilegedRegisters() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -503,6 +550,7 @@ int main() {
     testUnimplementedMmioReportsKnownRegionAndBusError();
     testPcsx2IopHardwarePage3ToolRegisters();
     testPcsx2GsPrivilegedRegisters();
+    testPcsx2Gs128BitRegisterAccessAndBusDirection();
     testPcsx2GsRegisterPage0SMode1Write();
     testBootstrapMmioAndEeRootCounters();
     testScratchpadTlbMapping();

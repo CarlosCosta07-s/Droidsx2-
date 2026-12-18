@@ -20,6 +20,9 @@ constexpr std::uint32_t kGsRegisterPage0End = 0x12001000U;
 constexpr std::uint32_t kGsPrivilegedPage1Start = 0x12001000U;
 constexpr std::uint32_t kGsPrivilegedPage1End = 0x12002000U;
 constexpr std::uint64_t kGsCsrResetReadback = 0x00000000551B4000ULL;
+constexpr std::uint32_t kGsBusDirOffset = 0x040U;
+constexpr std::uint32_t kGsCsrOffset = 0x000U;
+constexpr std::uint32_t kGsImrOffset = 0x010U;
 
 constexpr bool isSupportedWidth(std::uint8_t width) noexcept {
     return width == 1U || width == 2U || width == 4U || width == 8U || width == 16U;
@@ -156,11 +159,87 @@ bool EeMemoryBus::readGsRegister(
     return true;
 }
 
+bool EeMemoryBus::readGsRegister128(
+    std::uint32_t physicalAddress,
+    std::uint64_t& low,
+    std::uint64_t& high) const noexcept {
+    const bool page0 = physicalAddress >= kGsRegisterPage0Start &&
+                       physicalAddress <= kGsRegisterPage0End - 16U;
+    const bool page1 = physicalAddress >= kGsPrivilegedPage1Start &&
+                       physicalAddress <= kGsPrivilegedPage1End - 16U;
+    if (!page0 && !page1) {
+        return false;
+    }
+
+    const auto* bytes = page0
+        ? gsRegisterPage0_.data() + (physicalAddress - kGsRegisterPage0Start)
+        : gsPrivilegedPage1_.data() + (physicalAddress - kGsPrivilegedPage1Start);
+
+    std::uint64_t lowValue = 0U;
+    std::uint64_t highValue = 0U;
+    for (std::uint32_t byte = 0U; byte < 8U; ++byte) {
+        lowValue |= static_cast<std::uint64_t>(bytes[byte]) << (byte * 8U);
+        highValue |= static_cast<std::uint64_t>(bytes[byte + 8U]) << (byte * 8U);
+    }
+
+    if (page1) {
+        const std::uint32_t offset = physicalAddress - kGsPrivilegedPage1Start;
+        if (offset == kGsCsrOffset) {
+            lowValue = gsCsrStatus_;
+            highValue = 0U;
+        } else if (offset == kGsImrOffset) {
+            lowValue = gsImr_;
+            highValue = 0U;
+        }
+    }
+
+    low = lowValue;
+    high = highValue;
+    return true;
+}
+
+bool EeMemoryBus::writeGsRegister128(
+    std::uint32_t physicalAddress,
+    std::uint64_t low,
+    std::uint64_t high) noexcept {
+    const bool page0 = physicalAddress >= kGsRegisterPage0Start &&
+                       physicalAddress <= kGsRegisterPage0End - 16U;
+    const bool page1 = physicalAddress >= kGsPrivilegedPage1Start &&
+                       physicalAddress <= kGsPrivilegedPage1End - 16U;
+    if (!page0 && !page1) {
+        return false;
+    }
+
+    if (page1) {
+        const std::uint32_t offset = physicalAddress - kGsPrivilegedPage1Start;
+        // PCSX2's GS page-1 128-bit handler intercepts CSR and IMR only.
+        if (offset == kGsCsrOffset) {
+            writeGsCsr(static_cast<std::uint32_t>(low));
+            return true;
+        }
+        if (offset == kGsImrOffset) {
+            writeGsImr(static_cast<std::uint32_t>(low));
+            return true;
+        }
+    }
+
+    auto* bytes = page0
+        ? gsRegisterPage0_.data() + (physicalAddress - kGsRegisterPage0Start)
+        : gsPrivilegedPage1_.data() + (physicalAddress - kGsPrivilegedPage1Start);
+    for (std::uint32_t byte = 0U; byte < 8U; ++byte) {
+        bytes[byte] = static_cast<std::uint8_t>((low >> (byte * 8U)) & 0xFFU);
+        bytes[byte + 8U] = static_cast<std::uint8_t>((high >> (byte * 8U)) & 0xFFU);
+    }
+    return true;
+}
+
 void EeMemoryBus::resetGsRegisters() noexcept {
     gsRegisterPage0_.fill(0U);
     gsPrivilegedPage1_.fill(0U);
     gsCsrStatus_ = kGsCsrResetReadback;
     gsImr_ = 0x00007F00U;
+    gsBusDirectionToEe_ = false;
+    gsOperationHeld_ = false;
 }
 
 void EeMemoryBus::writeGsCsr(std::uint32_t value) noexcept {
@@ -207,6 +286,21 @@ bool EeMemoryBus::writeGsRegister(
     }
 
     const std::uint32_t offset = physicalAddress - kGsPrivilegedPage1Start;
+    // BUSDIR is a side-effecting 64-bit write in the PCSX2 GS page-1 handler.
+    if (offset == kGsBusDirOffset && width == 8U) {
+        gsBusDirectionToEe_ = (value & 1U) != 0U;
+        if (gsBusDirectionToEe_) {
+            // The hardware requests a GIF flush and marks the operation held.
+            // Keep only the control state until the Droidsx2 GIF path is connected.
+            gsOperationHeld_ = true;
+        }
+        for (std::uint8_t byte = 0U; byte < width; ++byte) {
+            gsPrivilegedPage1_[offset + byte] = static_cast<std::uint8_t>(
+                (value >> (static_cast<std::uint32_t>(byte) * 8U)) & 0xFFU);
+        }
+        return true;
+    }
+
     // Match the CSR access widths/lanes intercepted by the PCSX2 GS handlers.
     if (offset <= 3U && width == 1U) {
         writeGsCsr(static_cast<std::uint32_t>(value) << (offset * 8U));
@@ -554,6 +648,9 @@ EeMemoryAccessResult EeMemoryBus::read128(
 
     if (isDeviceRegion(result.physicalAddress) ||
         isDeviceRegion(result.physicalAddress + 8U)) {
+        if (readGsRegister128(result.physicalAddress, low, high)) {
+            return result;
+        }
         result.fault = EeMemoryFault::BusError;
         return result;
     }
@@ -628,10 +725,15 @@ EeMemoryAccessResult EeMemoryBus::write128(
     auto result = translate(virtualAddress, 16U, EeTlbAccess::Write);
     if (!result.succeeded()) return result;
 
-    if (result.physicalAddress > 0xFFFFFFF7U ||
-        isDeviceRegion(result.physicalAddress) ||
-        isDeviceRegion(result.physicalAddress + 8U)) {
+    if (result.physicalAddress > 0xFFFFFFF7U) {
         result.fault = EeMemoryFault::BusError;
+        return result;
+    }
+    if (isDeviceRegion(result.physicalAddress) ||
+        isDeviceRegion(result.physicalAddress + 8U)) {
+        if (!writeGsRegister128(result.physicalAddress, low, high)) {
+            result.fault = EeMemoryFault::BusError;
+        }
         return result;
     }
 
