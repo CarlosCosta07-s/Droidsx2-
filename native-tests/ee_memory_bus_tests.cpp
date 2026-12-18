@@ -231,6 +231,47 @@ void testScratchpadTlbMapping() {
     check(read.succeeded() && readBack == 0xBEEFU,
           "scratchpad bus round-trips data through translated mapping");
 }
+
+void testBootstrapMmioAndEeRootCounters() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t dmacExtension = 0xB000F500U;
+    const auto mmioWrite = bus.write32(dmacExtension, 0xFFFFFFFFU);
+    check(mmioWrite.succeeded() && mmioWrite.physicalAddress == 0x1000F500U,
+          "BIOS bootstrap write to the extended DMA register window is accepted");
+    std::uint32_t mmioReadBack = 0U;
+    const auto mmioRead = bus.read32(dmacExtension, mmioReadBack);
+    check(mmioRead.succeeded() && mmioReadBack == 0xFFFFFFFFU,
+          "extended DMA register storage round-trips the written value");
+
+    constexpr std::uint32_t timer0Count = 0xB0000000U;
+    constexpr std::uint32_t timer0Mode = 0xB0000010U;
+    check(bus.write32(timer0Mode, 0x80U).succeeded(),
+          "EE timer 0 can be enabled with bus-clock source 0");
+    check(bus.write32(timer0Count, 0U).succeeded(),
+          "EE timer 0 count can be reset");
+    bus.advanceCycles(20U);
+    std::uint32_t count = 0U;
+    check(bus.read32(timer0Count, count).succeeded() && count == 10U,
+          "EE timer 0 bus-clock source increments at the divide-by-two rate");
+
+    check(bus.write32(timer0Mode, 0x83U).succeeded(),
+          "EE timer 0 accepts the BIOS-selected HBlank clock source");
+    check(bus.write32(timer0Count, 0U).succeeded(),
+          "EE timer 0 can be reset before HBlank sampling");
+    bus.advanceCycles(EeTimers::kBootstrapHblankCycles - 21U);
+    check(bus.read32(timer0Count, count).succeeded() && count == 0U,
+          "HBlank timer does not advance before a bootstrap scanline pulse");
+    bus.advanceCycles(1U);
+    check(bus.read32(timer0Count, count).succeeded() && count == 1U,
+          "EE timer 0 advances once at the bootstrap HBlank cadence");
+    check(bus.read32(timer0Mode, count).succeeded() && (count & 0x83U) == 0x83U,
+          "EE timer mode register preserves the BIOS clock and enable bits");
+}
 } // namespace
 
 int main() {
@@ -238,6 +279,7 @@ int main() {
     testTlbReadWritePath();
     testTranslationAndMemoryFaults();
     test128BitAlignedMemoryAccess();
+    testBootstrapMmioAndEeRootCounters();
     testScratchpadTlbMapping();
 
     if (failures != 0) {

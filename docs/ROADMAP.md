@@ -32,12 +32,15 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [x] Integrar memória, COP0 e barramento ao ciclo de vida da sessão `Ps2System`.
 - [x] Ligar fetch/load/store escalares e tradução TLB ao primeiro interpretador EE parcial.
 - [x] Implementar aritmética inteira básica, desvios e branch delay slot com testes sintéticos.
+- [x] Implementar `PADDUW` (MMI1[16]) encontrado no stub de inicialização da BIOS, com teste de saturação nos quatro lanes.
 - [ ] Ampliar cobertura do conjunto R5900 e validar contra programas de teste independentes.
 - [ ] Implementar VTLB/fast path somente após medir e validar o interpretador de referência.
 - [ ] Implementar ROM1/ROM2 e validação ROMDIR/ROMVER.
-- [ ] Implementar MMIO e registradores fundamentais do EE.
+- [x] Mapear a janela de extensão DMA `0x1000F500–0x1000F5FF` como armazenamento de bootstrap, sem semântica DMA completa.
+- [x] Implementar banco inicial RCNT0–3 com count/mode/target/hold e divisores de clock.
+- [ ] Implementar MMIO completo, registradores DMA e semântica real de todos os dispositivos.
 
-Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o subconjunto inicial do interpretador EE estão integrados em `Ps2System` e cobertos por testes host. O interpretador ainda não é completo, as fontes especiais ERL, caches funcionais e controladora de interrupções continuam pendentes, e a execução da BIOS real ainda não foi validada.
+Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o subconjunto inicial do interpretador EE estão integrados em `Ps2System` e cobertos por testes host. O interpretador ainda não é completo, as fontes especiais ERL, caches funcionais e controladora de interrupções continuam pendentes. RCNT e PADDUW cobrem parte do trecho de reset com sincronismo provisório; a BIOS real ainda não foi executada ponta a ponta.
 
 ## M2 — Emotion Engine
 - [ ] Definir estado completo do R5900: GPRs, HI/LO, PC, COP0, FPU/COP1 e unidades multimídia.
@@ -56,7 +59,8 @@ Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o sub
 - [ ] Completar a cobertura de instruções do interpretador EE, priorizando a execução real da BIOS antes de JIT.
 - [x] Implementar branch delay, exceções iniciais e loads/stores escalares no subconjunto atual.
 - [ ] Completar exceções ERL, interrupções, instruções de memória especiais e comportamento completo de loads/stores.
-- [ ] Implementar temporização e integração com timers/interrupções.
+- [x] Integrar avanço provisório de ciclos ao runner e registrar o banco RCNT0–3.
+- [ ] Substituir HBlank sintético de 18.800 ciclos por eventos reais do GS, implementar gates e encaminhar IRQs dos timers.
 - [ ] Criar testes de instruções e programas de teste controlados.
 - [ ] Iniciar a BIOS pelo endereço de reset e executar um trecho verificável do código.
 

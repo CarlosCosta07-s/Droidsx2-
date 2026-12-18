@@ -398,11 +398,40 @@ void testRealResetProbeUsesEeProcessorId() {
     check(interpreter.state().gpr[1].low == 0U,
           "real EE PRid is not classified below the BIOS compatibility threshold");
 }
+
+void testBiosUsedPadduwMmi1Instruction() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    // Primary opcode 0x1C, MMI1 subtable (funct=0x28), PADDUW index 16.
+    // This matches the BIOS reset words' MMI1[16] decoder path.
+    const std::uint32_t padduw =
+        (0x1CU << 26U) | (1U << 21U) | (2U << 16U) |
+        (3U << 11U) | (16U << 6U) | 0x28U;
+    check(memory.write32(0U, padduw), "write BIOS-used PADDUW into synthetic EE program");
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[1].low = 0xFFFFFFFF00000001ULL;
+    interpreter.stateForTesting().gpr[1].high = 0x80000000FFFFFFFEULL;
+    interpreter.stateForTesting().gpr[2].low = 0x0000000100000002ULL;
+    interpreter.stateForTesting().gpr[2].high = 0x8000000000000001ULL;
+
+    const auto result = interpreter.step();
+    check(result.status == EeStepStatus::Executed,
+          "PADDUW MMI1 instruction from the BIOS bootstrap stream executes");
+    check(interpreter.state().gpr[3].low == 0xFFFFFFFF00000003ULL,
+          "PADDUW saturates the first two unsigned 32-bit lanes independently");
+    check(interpreter.state().gpr[3].high == 0xFFFFFFFFFFFFFFFFULL,
+          "PADDUW saturates the upper two unsigned 32-bit lanes independently");
+}
 } // namespace
 
 int main() {
     testIntegerArithmeticAndZeroRegister();
     testRealResetProbeUsesEeProcessorId();
+    testBiosUsedPadduwMmi1Instruction();
     testBranchDelaySlot();
     testMemoryLoadsStoresAndAddressExceptions();
     testQuadwordAndUnalignedMemoryOperations();

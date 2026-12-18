@@ -607,6 +607,46 @@ EeStepResult EeInterpreter::step() noexcept {
     case 0x15U: return scheduleBranch(rsValue != rtValue, true, branchTarget(nextPc, immediate)); // BNEL
     case 0x16U: return scheduleBranch(signedValue64(rsValue) <= 0, true, branchTarget(nextPc, immediate)); // BLEZL
     case 0x17U: return scheduleBranch(signedValue64(rsValue) > 0, true, branchTarget(nextPc, immediate)); // BGTZL
+    case 0x1CU: { // MMI: primary opcode with MMI1 subtable dispatch.
+        if (function != 0x28U || shift != 16U) {
+            return raiseException(EeExceptionCode::ReservedInstruction,
+                                  instructionPc, inDelaySlot, instruction);
+        }
+
+        // MMI1[16] = PADDUW: four independent unsigned 32-bit additions,
+        // saturating each lane at UINT32_MAX.
+        const auto readWordLane = [&](std::uint32_t registerIndex,
+                                      std::uint32_t lane) noexcept -> std::uint32_t {
+            if (registerIndex == 0U) return 0U;
+            const EeGpr128& value = state_.gpr[registerIndex];
+            if (lane < 2U) {
+                return static_cast<std::uint32_t>(value.low >> (lane * 32U));
+            }
+            return static_cast<std::uint32_t>(value.high >> ((lane - 2U) * 32U));
+        };
+
+        if (rd != 0U) {
+            std::uint64_t destinationLow = 0U;
+            std::uint64_t destinationHigh = 0U;
+            for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+                const std::uint64_t sum =
+                    static_cast<std::uint64_t>(readWordLane(rs, lane)) +
+                    static_cast<std::uint64_t>(readWordLane(rt, lane));
+                const std::uint32_t saturated = sum > 0xFFFFFFFFULL ?
+                    0xFFFFFFFFU : static_cast<std::uint32_t>(sum);
+                const std::uint32_t shiftAmount = (lane & 1U) * 32U;
+                if (lane < 2U) {
+                    destinationLow |= static_cast<std::uint64_t>(saturated) << shiftAmount;
+                } else {
+                    destinationHigh |= static_cast<std::uint64_t>(saturated) << shiftAmount;
+                }
+            }
+            state_.gpr[rd].low = destinationLow;
+            state_.gpr[rd].high = destinationHigh;
+        }
+        break;
+    }
+
     case 0x18U: { // DADDI
         const std::uint64_t rhs = static_cast<std::uint64_t>(
             static_cast<std::int64_t>(immediate));

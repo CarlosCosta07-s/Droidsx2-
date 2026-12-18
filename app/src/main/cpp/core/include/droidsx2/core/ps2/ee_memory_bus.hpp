@@ -2,7 +2,9 @@
 
 #include "droidsx2/core/ps2/ee_cop0.hpp"
 #include "droidsx2/core/ps2/ee_memory.hpp"
+#include "droidsx2/core/ps2/ee_timers.hpp"
 
+#include <array>
 #include <cstdint>
 
 namespace droidsx2::core::ps2 {
@@ -68,6 +70,10 @@ public:
         std::uint64_t low,
         std::uint64_t high) noexcept;
 
+    /** Advances the provisional EE clock and its root counters. */
+    void advanceCycles(std::uint32_t cycles) noexcept { timers_.advanceCycles(cycles); }
+    const EeTimers& timers() const noexcept { return timers_; }
+
     /** Converts a failed bus access into the corresponding R5900 exception. */
     EeExceptionResult enterExceptionForFault(
         const EeMemoryAccessResult& accessResult,
@@ -79,9 +85,21 @@ private:
     static EeMemoryFault mapTlbFault(EeTlbFault fault) noexcept;
     static EeMemoryAccessResult accessFailure(
         std::uint32_t virtualAddress, EeMemoryFault fault) noexcept;
+    static bool isDeviceRegion(std::uint32_t physicalAddress) noexcept;
+    bool readDevice(
+        std::uint32_t physicalAddress,
+        std::uint8_t width,
+        std::uint64_t& value) const noexcept;
+    bool writeDevice(
+        std::uint32_t physicalAddress,
+        std::uint8_t width,
+        std::uint64_t value) noexcept;
 
     EeMemory& memory_;
     EeCop0& cop0_;
+    EeTimers timers_{};
+    std::array<std::uint8_t, 0x100U> dmacExtension_{};
+
 };
 
 } // namespace droidsx2::core::ps2

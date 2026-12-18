@@ -84,6 +84,9 @@ EeRunResult Ps2System::runInstructions(std::uint32_t maximumInstructions) noexce
 
     for (std::uint32_t index = 0; index < maximumInstructions; ++index) {
         result.lastStep = interpreter_->step();
+        // Until instruction-specific timing exists, the reference interpreter
+        // advances the EE bus clock by one cycle per instruction step.
+        memoryBus_->advanceCycles(1U);
         result.endPc = interpreter_->state().pc;
         const std::uint64_t executed =
             interpreter_->state().instructionsExecuted - initialCount;
