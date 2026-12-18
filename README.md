@@ -1,7 +1,7 @@
 # Droidsx2
 
 <p align="center">
-  <img src="assets/droidsx2-icon.png" alt="Ícone oficial do Droidsx2" width="180" />
+  <img src="assets/droidsx2-icon.webp" alt="Ícone oficial do Droidsx2" width="180" />
 </p>
 
 **Emulador de PlayStation 2 desenvolvido exclusivamente para Android.**
