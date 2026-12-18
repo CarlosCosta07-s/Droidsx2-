@@ -223,6 +223,8 @@ EeStepResult EeInterpreter::raiseMemoryException(
     result.instruction = instruction;
     result.inBranchDelaySlot = inBranchDelaySlot;
     result.memoryFault = accessResult.fault;
+    result.faultVirtualAddress = accessResult.virtualAddress;
+    result.faultPhysicalAddress = accessResult.physicalAddress;
     result.exception = exception;
     state_.pc = result.pcAfter;
     return result;

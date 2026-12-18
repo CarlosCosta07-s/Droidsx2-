@@ -36,6 +36,8 @@ struct EeStepResult final {
     std::uint32_t instruction = 0;
     bool inBranchDelaySlot = false;
     EeMemoryFault memoryFault = EeMemoryFault::None;
+    std::uint32_t faultVirtualAddress = 0U;
+    std::uint32_t faultPhysicalAddress = 0U;
     EeExceptionResult exception{};
 };
 

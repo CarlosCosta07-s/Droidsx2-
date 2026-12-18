@@ -154,6 +154,31 @@ void testMemoryLoadsStoresAndAddressExceptions() {
           "address exception enters BEV general vector and records BadVAddr");
 }
 
+void testBusErrorReportsFaultAddress() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    cop0.writeRegister(EeCop0::Status,
+        cop0.readRegister(EeCop0::Status) & ~EeCop0::kStatusErl);
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const std::uint32_t loadByte = encodeI(0x24U, 1U, 3U, 0); // LBU r3,0(r1)
+    check(memory.write32(0U, loadByte), "write LBU used by bus-error diagnostic test");
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[1].low = 0xB0002000U;
+
+    const auto fault = interpreter.step();
+    check(fault.status == EeStepStatus::Exception &&
+              fault.memoryFault == EeMemoryFault::BusError,
+          "unmapped KSEG1 data read raises a data-bus exception");
+    check(fault.faultVirtualAddress == 0xB0002000U &&
+              fault.faultPhysicalAddress == 0x10002000U,
+          "bus exception preserves virtual and translated physical fault addresses");
+    check(((cop0.readRegister(EeCop0::Cause) >> 2U) & 0x1FU) == 7U,
+          "unmapped data read reports the architectural DBE exception code");
+}
+
 void testTlbMissDuringBranchDelay() {
     EeMemory memory;
     EeCop0 cop0;
@@ -542,6 +567,7 @@ int main() {
     testBiosMmi3PorInstruction();
     testBranchDelaySlot();
     testMemoryLoadsStoresAndAddressExceptions();
+    testBusErrorReportsFaultAddress();
     testQuadwordAndUnalignedMemoryOperations();
     testVariableShiftsConditionalMovesAndTrap();
     testEiDiAndCacheHints();

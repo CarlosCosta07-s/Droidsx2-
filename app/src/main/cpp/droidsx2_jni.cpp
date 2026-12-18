@@ -75,6 +75,27 @@ std::string formatRunResult(
                << "; exception_vector=0x" << std::hex << std::setw(8)
                << result.lastStep.exception.vectorAddress;
 
+        if (result.lastStep.memoryFault != droidsx2::core::ps2::EeMemoryFault::None) {
+            output << "; fault_vaddr=0x" << std::hex << std::uppercase << std::setw(8)
+                   << result.lastStep.faultVirtualAddress
+                   << "; fault_paddr=0x" << std::setw(8)
+                   << result.lastStep.faultPhysicalAddress;
+
+            const std::uint32_t instruction = result.lastStep.instruction;
+            if (instruction != 0U) {
+                const std::uint32_t baseRegister = (instruction >> 21U) & 0x1FU;
+                const std::uint32_t targetRegister = (instruction >> 16U) & 0x1FU;
+                if (const auto* interpreter = system.interpreter()) {
+                    output << "; base_reg=r" << std::dec << baseRegister
+                           << "; base_value=0x" << std::hex << std::setw(16)
+                           << interpreter->state().gpr[baseRegister].low
+                           << "; target_reg=r" << std::dec << targetRegister
+                           << "; target_value=0x" << std::hex << std::setw(16)
+                           << interpreter->state().gpr[targetRegister].low;
+                }
+            }
+        }
+
         if (const auto* cop0 = system.cop0()) {
             const std::uint32_t cause = cop0->readRegister(EeCop0::Cause);
             const std::uint32_t status = cop0->readRegister(EeCop0::Status);
