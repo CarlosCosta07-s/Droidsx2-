@@ -16,6 +16,8 @@ Responsável por navegação, biblioteca, configurações, seletor de documentos
 
 A superfície Android é criada e gerenciada pelo aplicativo. O renderer GS será conectado a ela quando a implementação gráfica estiver pronta; por enquanto a `SurfaceView` apenas valida seu ciclo de vida.
 
+A camada JNI registra o ciclo de carregamento da BIOS, o resumo dos lotes do EE e o contexto COP0 de exceções no Android Logcat, sob a tag `Droidsx2EE`. O registro contém PC inicial/final, PC e opcode da falha, estado de delay slot, código de exceção, EPC, BadVAddr e Status. O caminho de diagnóstico é parte do aplicativo Android; não existe executável de diagnóstico ou backend de produto para desktop.
+
 ### Motor Droidsx2 — C++
 
 O alvo CMake `droidsx2_engine` contém a implementação original dos subsistemas do PS2. O alvo compartilhado `droidsx2_core` liga esse motor à JNI. O núcleo não importa nem compila o target `emucore` do ARMSX2 ou o target desktop do PCSX2.
@@ -29,7 +31,7 @@ Estrutura atual:
 - `core/ps2/ee_timers`: registradores RCNT0–3, contagem por divisores e fonte HBlank provisória para testes do bootstrap.
 - `core/ps2/ee_interpreter`: primeiro decodificador/interpretador parcial do R5900 para instruções inteiras, desvios com delay slot, loads/stores escalares e operações COP0.
 - `core/ps2/ps2_system`: ciclo de vida inicial dos recursos de sistema.
-- `droidsx2_jni.cpp`: adaptador JNI do motor próprio.
+- `droidsx2_jni.cpp`: adaptador JNI do motor próprio e diagnóstico Logcat Android.
 
 ## Subsistema de memória implementado
 

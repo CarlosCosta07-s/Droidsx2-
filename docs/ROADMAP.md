@@ -42,7 +42,7 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [x] Implementar banco inicial RCNT0–3 com count/mode/target/hold e divisores de clock.
 - [ ] Implementar MMIO completo, registradores DMA e semântica real de todos os dispositivos.
 
-Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o subconjunto inicial do interpretador EE estão integrados em `Ps2System` e cobertos por testes host. O interpretador ainda não é completo, as fontes especiais ERL, caches funcionais e controladora de interrupções continuam pendentes. RCNT, PADDUW, HI1/LO1 e POR cobrem parte do trecho de reset com sincronismo provisório; a BIOS real ainda não foi executada ponta a ponta.
+Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o subconjunto inicial do interpretador EE estão integrados em `Ps2System` e cobertos por testes host. A ponte JNI também registra falhas de execução no Logcat Android com o contexto COP0 para facilitar a validação no aparelho. O interpretador ainda não é completo, as fontes especiais ERL, caches funcionais e controladora de interrupções continuam pendentes. RCNT, PADDUW, HI1/LO1 e POR cobrem parte do trecho de reset com sincronismo provisório; a BIOS real ainda não foi executada ponta a ponta.
 
 ## M2 — Emotion Engine
 - [ ] Definir estado completo do R5900: GPRs, HI/LO, PC, COP0, FPU/COP1 e unidades multimídia.
@@ -57,6 +57,7 @@ Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o sub
 - [x] Integrar o interpretador ao ciclo de vida de `Ps2System`.
 - [x] Criar execução limitada por quantidade de instruções, com teto por chamada e parada em exceção.
 - [x] Testar uma sequência de BIOS sintética com aritmética, branch delay slot e exceção BREAK.
+- [x] Registrar no Android Logcat PC, opcode, estado de delay slot e registradores COP0 quando um lote de execução encontra uma exceção.
 - [ ] Validar a sequência inicial de uma BIOS real em aparelho Android.
 - [ ] Completar a cobertura de instruções do interpretador EE, priorizando a execução real da BIOS antes de JIT.
 - [x] Implementar branch delay, exceções iniciais e loads/stores escalares no subconjunto atual.

@@ -1,13 +1,17 @@
 #include <jni.h>
+#include <android/log.h>
 
 #include "droidsx2/core/ps2/ps2_system.hpp"
 
+#include <cstdint>
 #include <iomanip>
 #include <mutex>
 #include <sstream>
 #include <string>
 
 namespace {
+
+constexpr char kLogTag[] = "Droidsx2EE";
 
 droidsx2::core::ps2::Ps2System g_system;
 std::mutex g_systemMutex;
@@ -40,6 +44,9 @@ const char* stopReasonName(droidsx2::core::ps2::EeRunStopReason reason) noexcept
 std::string formatRunResult(
     const droidsx2::core::ps2::EeRunResult& result,
     const droidsx2::core::ps2::Ps2System& system) {
+    using droidsx2::core::ps2::EeCop0;
+    using droidsx2::core::ps2::EeRunStopReason;
+
     std::ostringstream output;
     output << "motivo=" << stopReasonName(result.reason)
            << "; executadas=" << result.executedInstructions
@@ -48,19 +55,40 @@ std::string formatRunResult(
            << std::setfill('0') << result.startPc
            << "; pc_final=0x" << std::setw(8) << result.endPc;
 
-    if (result.reason == droidsx2::core::ps2::EeRunStopReason::Exception ||
-        result.reason == droidsx2::core::ps2::EeRunStopReason::BlockedByErrorLevel) {
+    if (result.reason == EeRunStopReason::Exception ||
+        result.reason == EeRunStopReason::BlockedByErrorLevel) {
+        output << "; fault_pc=0x" << std::setw(8) << result.lastStep.pcBefore
+               << "; instruction=0x" << std::setw(8) << result.lastStep.instruction
+               << "; delay_slot=" << std::dec << (result.lastStep.inBranchDelaySlot ? 1 : 0)
+               << "; memory_fault=" << static_cast<unsigned>(result.lastStep.memoryFault)
+               << "; exception_vector=0x" << std::hex << std::setw(8)
+               << result.lastStep.exception.vectorAddress;
+
         if (const auto* cop0 = system.cop0()) {
-            output << "; cause_exc_code="
-                   << std::dec << ((cop0->readRegister(
-                       droidsx2::core::ps2::EeCop0::Cause) >> 2U) & 0x1FU);
+            const std::uint32_t cause = cop0->readRegister(EeCop0::Cause);
+            const std::uint32_t status = cop0->readRegister(EeCop0::Status);
+            output << "; cause=0x" << std::hex << std::setw(8) << cause
+                   << "; cause_exc_code=" << std::dec << ((cause >> 2U) & 0x1FU)
+                   << "; epc=0x" << std::hex << std::setw(8)
+                   << cop0->readRegister(EeCop0::Epc)
+                   << "; badvaddr=0x" << std::setw(8)
+                   << cop0->readRegister(EeCop0::BadVAddr)
+                   << "; status=0x" << std::setw(8) << status;
         }
-        output << "; fault_pc=0x" << std::hex << std::uppercase
-               << std::setw(8) << result.lastStep.pcBefore
-               << "; instruction=0x" << std::setw(8) << result.lastStep.instruction;
     }
 
     return output.str();
+}
+
+void logRunResult(const droidsx2::core::ps2::EeRunResult& result,
+                  const std::string& summary) {
+    using droidsx2::core::ps2::EeRunStopReason;
+    const int priority =
+        result.reason == EeRunStopReason::Exception ||
+        result.reason == EeRunStopReason::BlockedByErrorLevel
+            ? ANDROID_LOG_ERROR
+            : ANDROID_LOG_INFO;
+    __android_log_print(priority, kLogTag, "EE run: %s", summary.c_str());
 }
 
 } // namespace
@@ -69,7 +97,7 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_org_droidsx2_engine_NativeBridge_nativeGetCoreInfo(JNIEnv* env, jclass) {
     return toJavaString(
         env,
-        "Droidsx2 native core | EE RAM + BIOS + TLB/COP0 + memory bus | partial integer R5900 interpreter"
+        "Droidsx2 Android native core | EE RAM + BIOS + TLB/COP0 + memory bus | partial integer R5900 interpreter"
     );
 }
 
@@ -77,15 +105,20 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_org_droidsx2_engine_NativeBridge_nativeInitializeBios(JNIEnv* env, jclass, jstring biosPath) {
     const std::string path = toUtf8(env, biosPath);
     if (path.empty()) {
+        __android_log_print(ANDROID_LOG_WARN, kLogTag, "BIOS initialization rejected: empty path");
         return toJavaString(env, "Falha: caminho da BIOS vazio.");
     }
 
     std::lock_guard<std::mutex> lock(g_systemMutex);
     std::string error;
     if (!g_system.initialize(path, &error)) {
+        __android_log_print(ANDROID_LOG_ERROR, kLogTag,
+                            "BIOS initialization failed: %s", error.c_str());
         return toJavaString(env, "Falha ao carregar a BIOS: " + error);
     }
 
+    __android_log_print(ANDROID_LOG_INFO, kLogTag,
+                        "BIOS loaded; EE interpreter reset to 0xBFC00000. Full BIOS boot is not implemented.");
     return toJavaString(
         env,
         "BIOS principal carregada. Interpretador R5900 parcial inicializado no vetor de reset; "
@@ -97,6 +130,8 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_org_droidsx2_engine_NativeBridge_nativeRunInstructions(
     JNIEnv* env, jclass, jint maximumInstructions) {
     if (maximumInstructions <= 0) {
+        __android_log_print(ANDROID_LOG_WARN, kLogTag,
+                            "EE run rejected: invalid instruction limit %d", maximumInstructions);
         return toJavaString(env, "limite_invalido: use entre 1 e 1000000 instrucoes.");
     }
 
@@ -104,16 +139,27 @@ Java_org_droidsx2_engine_NativeBridge_nativeRunInstructions(
     const auto result = g_system.runInstructions(
         static_cast<std::uint32_t>(maximumInstructions));
     if (result.reason == droidsx2::core::ps2::EeRunStopReason::SystemNotInitialized) {
+        __android_log_print(ANDROID_LOG_WARN, kLogTag,
+                            "EE run rejected: system is not initialized");
         return toJavaString(env, "sistema_nao_inicializado");
     }
     if (result.reason == droidsx2::core::ps2::EeRunStopReason::InvalidInstructionLimit) {
+        __android_log_print(ANDROID_LOG_WARN, kLogTag,
+                            "EE run rejected: invalid instruction limit %d", maximumInstructions);
         return toJavaString(env, "limite_invalido: maximo de 1000000 instrucoes.");
     }
-    return toJavaString(env, formatRunResult(result, g_system));
+
+    const std::string summary = formatRunResult(result, g_system);
+    logRunResult(result, summary);
+    return toJavaString(env, summary);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_org_droidsx2_engine_NativeBridge_nativeShutdown(JNIEnv*, jclass) {
     std::lock_guard<std::mutex> lock(g_systemMutex);
+    const bool wasInitialized = g_system.isInitialized();
     g_system.shutdown();
+    if (wasInitialized) {
+        __android_log_print(ANDROID_LOG_INFO, kLogTag, "Native PS2 session shut down");
+    }
 }
