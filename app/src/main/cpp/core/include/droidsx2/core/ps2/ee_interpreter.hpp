@@ -38,6 +38,8 @@ struct EeStepResult final {
     EeMemoryFault memoryFault = EeMemoryFault::None;
     std::uint32_t faultVirtualAddress = 0U;
     std::uint32_t faultPhysicalAddress = 0U;
+    std::uint8_t memoryAccessWidth = 0U;
+    EeTlbAccess memoryAccess = EeTlbAccess::Read;
     EeExceptionResult exception{};
 };
 

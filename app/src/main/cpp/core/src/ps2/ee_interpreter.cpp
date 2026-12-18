@@ -225,6 +225,8 @@ EeStepResult EeInterpreter::raiseMemoryException(
     result.memoryFault = accessResult.fault;
     result.faultVirtualAddress = accessResult.virtualAddress;
     result.faultPhysicalAddress = accessResult.physicalAddress;
+    result.memoryAccessWidth = accessResult.width;
+    result.memoryAccess = access;
     result.exception = exception;
     state_.pc = result.pcAfter;
     return result;

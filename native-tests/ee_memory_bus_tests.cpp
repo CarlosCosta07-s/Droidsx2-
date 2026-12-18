@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <iostream>
+#include <string>
 #include <vector>
 
 namespace {
@@ -278,6 +279,66 @@ void testScratchpadTlbMapping() {
           "scratchpad bus round-trips data through translated mapping");
 }
 
+void testPcsx2EeMmioMapClassification() {
+    using namespace droidsx2::core::ps2;
+    struct RegionCase final { std::uint32_t address; EeMmioRegion expected; };
+    const RegionCase cases[] = {
+        {0x10000000U, EeMmioRegion::Timers},
+        {0x10001FFFU, EeMmioRegion::Timers},
+        {0x10002000U, EeMmioRegion::Ipu},
+        {0x10003000U, EeMmioRegion::Gif},
+        {0x10003800U, EeMmioRegion::Vif0},
+        {0x10003C00U, EeMmioRegion::Vif1},
+        {0x10004000U, EeMmioRegion::Vif0Fifo},
+        {0x10005000U, EeMmioRegion::Vif1Fifo},
+        {0x10006000U, EeMmioRegion::GifFifo},
+        {0x10007000U, EeMmioRegion::IpuFifo},
+        {0x10008000U, EeMmioRegion::Vif0Dma},
+        {0x10009000U, EeMmioRegion::Vif1Dma},
+        {0x1000A000U, EeMmioRegion::GifDma},
+        {0x1000B000U, EeMmioRegion::FromIpuDma},
+        {0x1000B400U, EeMmioRegion::ToIpuDma},
+        {0x1000C000U, EeMmioRegion::Sif0Dma},
+        {0x1000C400U, EeMmioRegion::Sif1Dma},
+        {0x1000C800U, EeMmioRegion::Sif2Dma},
+        {0x1000D000U, EeMmioRegion::FromScratchpadDma},
+        {0x1000D400U, EeMmioRegion::ToScratchpadDma},
+        {0x1000E000U, EeMmioRegion::Dmac},
+        {0x1000F000U, EeMmioRegion::Intc},
+        {0x1000F100U, EeMmioRegion::Sio},
+        {0x1000F200U, EeMmioRegion::Sbus},
+        {0x1000F300U, EeMmioRegion::SbusPs1},
+        {0x1000F400U, EeMmioRegion::MemoryController},
+        {0x1000F500U, EeMmioRegion::DmacExtension},
+        {0x1000F5FFU, EeMmioRegion::DmacExtension},
+        {0x1000F600U, EeMmioRegion::None}
+    };
+
+    for (const auto& item : cases) {
+        check(EeMemoryBus::classifyMmioRegion(item.address) == item.expected,
+              "EE MMIO boundary matches the established PS2 hardware map");
+    }
+}
+
+void testUnimplementedMmioReportsKnownRegionAndBusError() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    std::uint8_t value = 0U;
+    const auto read = bus.read8(0xB0002000U, value);
+    check(read.fault == EeMemoryFault::BusError &&
+              read.physicalAddress == 0x10002000U &&
+              read.width == 1U && read.access == EeTlbAccess::Read,
+          "unimplemented IPU access stays a bus error and reports its exact access shape");
+    check(EeMemoryBus::classifyMmioRegion(read.physicalAddress) == EeMmioRegion::Ipu &&
+              std::string(EeMemoryBus::mmioRegionName(
+                  EeMemoryBus::classifyMmioRegion(read.physicalAddress))) == "ipu",
+          "faulting MMIO address is identified as IPU");
+}
+
 void testBootstrapMmioAndEeRootCounters() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -326,6 +387,8 @@ int main() {
     testTlbReadWritePath();
     testTranslationAndMemoryFaults();
     test128BitAlignedMemoryAccess();
+    testPcsx2EeMmioMapClassification();
+    testUnimplementedMmioReportsKnownRegionAndBusError();
     testBootstrapMmioAndEeRootCounters();
     testScratchpadTlbMapping();
 

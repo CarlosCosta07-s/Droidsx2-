@@ -11,8 +11,6 @@ constexpr std::uint32_t kKsegEnd = 0xC0000000U;
 constexpr std::uint32_t kPhysicalAddressMask = 0x1FFFFFFFU;
 constexpr std::uint8_t kKseg0Cached = 3U;
 constexpr std::uint8_t kKseg1Uncached = 2U;
-constexpr std::uint32_t kTimerStart = 0x10000000U;
-constexpr std::uint32_t kTimerEnd = 0x10002000U;
 constexpr std::uint32_t kDmacExtensionStart = 0x1000F500U;
 constexpr std::uint32_t kDmacExtensionEnd = 0x1000F600U;
 
@@ -23,9 +21,71 @@ constexpr bool isSupportedWidth(std::uint8_t width) noexcept {
 
 
 
+EeMmioRegion EeMemoryBus::classifyMmioRegion(std::uint32_t address) noexcept {
+    if (address >= 0x10000000U && address < 0x10002000U) return EeMmioRegion::Timers;
+    if (address >= 0x10002000U && address < 0x10003000U) return EeMmioRegion::Ipu;
+    if (address >= 0x10003000U && address < 0x10003800U) return EeMmioRegion::Gif;
+    if (address >= 0x10003800U && address < 0x10003C00U) return EeMmioRegion::Vif0;
+    if (address >= 0x10003C00U && address < 0x10004000U) return EeMmioRegion::Vif1;
+    if (address >= 0x10004000U && address < 0x10005000U) return EeMmioRegion::Vif0Fifo;
+    if (address >= 0x10005000U && address < 0x10006000U) return EeMmioRegion::Vif1Fifo;
+    if (address >= 0x10006000U && address < 0x10007000U) return EeMmioRegion::GifFifo;
+    if (address >= 0x10007000U && address < 0x10008000U) return EeMmioRegion::IpuFifo;
+    if (address >= 0x10008000U && address < 0x10009000U) return EeMmioRegion::Vif0Dma;
+    if (address >= 0x10009000U && address < 0x1000A000U) return EeMmioRegion::Vif1Dma;
+    if (address >= 0x1000A000U && address < 0x1000B000U) return EeMmioRegion::GifDma;
+    if (address >= 0x1000B000U && address < 0x1000B400U) return EeMmioRegion::FromIpuDma;
+    if (address >= 0x1000B400U && address < 0x1000C000U) return EeMmioRegion::ToIpuDma;
+    if (address >= 0x1000C000U && address < 0x1000C400U) return EeMmioRegion::Sif0Dma;
+    if (address >= 0x1000C400U && address < 0x1000C800U) return EeMmioRegion::Sif1Dma;
+    if (address >= 0x1000C800U && address < 0x1000D000U) return EeMmioRegion::Sif2Dma;
+    if (address >= 0x1000D000U && address < 0x1000D400U) return EeMmioRegion::FromScratchpadDma;
+    if (address >= 0x1000D400U && address < 0x1000E000U) return EeMmioRegion::ToScratchpadDma;
+    if (address >= 0x1000E000U && address < 0x1000F000U) return EeMmioRegion::Dmac;
+    if (address >= 0x1000F000U && address < 0x1000F100U) return EeMmioRegion::Intc;
+    if (address >= 0x1000F100U && address < 0x1000F200U) return EeMmioRegion::Sio;
+    if (address >= 0x1000F200U && address < 0x1000F300U) return EeMmioRegion::Sbus;
+    if (address >= 0x1000F300U && address < 0x1000F400U) return EeMmioRegion::SbusPs1;
+    if (address >= 0x1000F400U && address < 0x1000F500U) return EeMmioRegion::MemoryController;
+    if (address >= 0x1000F500U && address < 0x1000F600U) return EeMmioRegion::DmacExtension;
+    return EeMmioRegion::None;
+}
+
+const char* EeMemoryBus::mmioRegionName(EeMmioRegion region) noexcept {
+    switch (region) {
+    case EeMmioRegion::None: return "unmapped";
+    case EeMmioRegion::Timers: return "timers";
+    case EeMmioRegion::Ipu: return "ipu";
+    case EeMmioRegion::Gif: return "gif";
+    case EeMmioRegion::Vif0: return "vif0";
+    case EeMmioRegion::Vif1: return "vif1";
+    case EeMmioRegion::Vif0Fifo: return "vif0_fifo";
+    case EeMmioRegion::Vif1Fifo: return "vif1_fifo";
+    case EeMmioRegion::GifFifo: return "gif_fifo";
+    case EeMmioRegion::IpuFifo: return "ipu_fifo";
+    case EeMmioRegion::Vif0Dma: return "vif0_dma";
+    case EeMmioRegion::Vif1Dma: return "vif1_dma";
+    case EeMmioRegion::GifDma: return "gif_dma";
+    case EeMmioRegion::FromIpuDma: return "from_ipu_dma";
+    case EeMmioRegion::ToIpuDma: return "to_ipu_dma";
+    case EeMmioRegion::Sif0Dma: return "sif0_dma";
+    case EeMmioRegion::Sif1Dma: return "sif1_dma";
+    case EeMmioRegion::Sif2Dma: return "sif2_dma";
+    case EeMmioRegion::FromScratchpadDma: return "from_spr_dma";
+    case EeMmioRegion::ToScratchpadDma: return "to_spr_dma";
+    case EeMmioRegion::Dmac: return "dmac";
+    case EeMmioRegion::Intc: return "intc";
+    case EeMmioRegion::Sio: return "sio";
+    case EeMmioRegion::Sbus: return "sbus";
+    case EeMmioRegion::SbusPs1: return "sbus_ps1";
+    case EeMmioRegion::MemoryController: return "mch";
+    case EeMmioRegion::DmacExtension: return "dmac_extension";
+    }
+    return "unknown";
+}
+
 bool EeMemoryBus::isDeviceRegion(std::uint32_t physicalAddress) noexcept {
-    return (physicalAddress >= kTimerStart && physicalAddress < kTimerEnd) ||
-           (physicalAddress >= kDmacExtensionStart && physicalAddress < kDmacExtensionEnd);
+    return classifyMmioRegion(physicalAddress) != EeMmioRegion::None;
 }
 
 bool EeMemoryBus::readDevice(
@@ -85,10 +145,14 @@ EeMemoryFault EeMemoryBus::mapTlbFault(EeTlbFault fault) noexcept {
 
 EeMemoryAccessResult EeMemoryBus::accessFailure(
     std::uint32_t virtualAddress,
+    std::uint8_t width,
+    EeTlbAccess access,
     EeMemoryFault fault) noexcept {
     EeMemoryAccessResult result{};
     result.fault = fault;
     result.virtualAddress = virtualAddress;
+    result.width = width;
+    result.access = access;
     return result;
 }
 
@@ -97,11 +161,11 @@ EeMemoryAccessResult EeMemoryBus::translate(
     std::uint8_t width,
     EeTlbAccess access) const noexcept {
     if (!isSupportedWidth(width)) {
-        return accessFailure(virtualAddress, EeMemoryFault::BusError);
+        return accessFailure(virtualAddress, width, access, EeMemoryFault::BusError);
     }
 
     if (width > 1U && (virtualAddress & (static_cast<std::uint32_t>(width) - 1U)) != 0U) {
-        return accessFailure(virtualAddress, EeMemoryFault::AddressError);
+        return accessFailure(virtualAddress, width, access, EeMemoryFault::AddressError);
     }
 
     // KSEG0 and KSEG1 are the EE's direct-mapped kernel segments.
@@ -110,6 +174,8 @@ EeMemoryAccessResult EeMemoryBus::translate(
         result.fault = EeMemoryFault::None;
         result.virtualAddress = virtualAddress;
         result.physicalAddress = virtualAddress & kPhysicalAddressMask;
+        result.width = width;
+        result.access = access;
         result.cacheMode = virtualAddress < kKseg1Base ? kKseg0Cached : kKseg1Uncached;
         result.directMapped = true;
         return result;
@@ -118,7 +184,7 @@ EeMemoryAccessResult EeMemoryBus::translate(
     const EeTlbResult translated = cop0_.translate(virtualAddress, access);
     const EeMemoryFault fault = mapTlbFault(translated.fault);
     if (fault != EeMemoryFault::None) {
-        EeMemoryAccessResult result = accessFailure(virtualAddress, fault);
+        EeMemoryAccessResult result = accessFailure(virtualAddress, width, access, fault);
         result.tlbIndex = translated.index;
         return result;
     }
@@ -127,6 +193,8 @@ EeMemoryAccessResult EeMemoryBus::translate(
     result.fault = EeMemoryFault::None;
     result.virtualAddress = virtualAddress;
     result.physicalAddress = translated.physicalAddress;
+    result.width = width;
+    result.access = access;
     result.cacheMode = translated.cacheMode;
     result.tlbIndex = translated.index;
     return result;

@@ -175,6 +175,9 @@ void testBusErrorReportsFaultAddress() {
     check(fault.faultVirtualAddress == 0xB0002000U &&
               fault.faultPhysicalAddress == 0x10002000U,
           "bus exception preserves virtual and translated physical fault addresses");
+    check(fault.memoryAccessWidth == 1U &&
+              fault.memoryAccess == EeTlbAccess::Read,
+          "bus exception preserves the actual failing access width and direction");
     check(((cop0.readRegister(EeCop0::Cause) >> 2U) & 0x1FU) == 7U,
           "unmapped data read reports the architectural DBE exception code");
 }

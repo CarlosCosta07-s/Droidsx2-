@@ -25,12 +25,23 @@ struct EeCodePageStamp final {
     std::uint8_t cacheMode = 0U;
 };
 
+enum class EeMmioRegion : std::uint8_t {
+    None,
+    Timers, Ipu, Gif, Vif0, Vif1,
+    Vif0Fifo, Vif1Fifo, GifFifo, IpuFifo,
+    Vif0Dma, Vif1Dma, GifDma, FromIpuDma, ToIpuDma,
+    Sif0Dma, Sif1Dma, Sif2Dma, FromScratchpadDma, ToScratchpadDma,
+    Dmac, Intc, Sio, Sbus, SbusPs1, MemoryController, DmacExtension
+};
+
 struct EeMemoryAccessResult final {
     EeMemoryFault fault = EeMemoryFault::BusError;
     std::uint32_t virtualAddress = 0;
     std::uint32_t physicalAddress = 0;
     std::uint8_t cacheMode = 0;
     std::uint8_t tlbIndex = 0xFFU;
+    std::uint8_t width = 0U;
+    EeTlbAccess access = EeTlbAccess::Read;
     bool directMapped = false;
 
     constexpr bool succeeded() const noexcept { return fault == EeMemoryFault::None; }
@@ -49,6 +60,9 @@ class EeMemoryBus final {
 public:
     EeMemoryBus(EeMemory& memory, EeCop0& cop0) noexcept
         : memory_(memory), cop0_(cop0) {}
+
+    static EeMmioRegion classifyMmioRegion(std::uint32_t physicalAddress) noexcept;
+    static const char* mmioRegionName(EeMmioRegion region) noexcept;
 
     bool getCodePageStamp(std::uint32_t virtualAddress,
                           EeCodePageStamp& stamp) const noexcept;
@@ -95,7 +109,10 @@ public:
 private:
     static EeMemoryFault mapTlbFault(EeTlbFault fault) noexcept;
     static EeMemoryAccessResult accessFailure(
-        std::uint32_t virtualAddress, EeMemoryFault fault) noexcept;
+        std::uint32_t virtualAddress,
+        std::uint8_t width,
+        EeTlbAccess access,
+        EeMemoryFault fault) noexcept;
     static bool isDeviceRegion(std::uint32_t physicalAddress) noexcept;
     bool readDevice(
         std::uint32_t physicalAddress,

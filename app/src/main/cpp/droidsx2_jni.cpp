@@ -79,7 +79,19 @@ std::string formatRunResult(
             output << "; fault_vaddr=0x" << std::hex << std::uppercase << std::setw(8)
                    << result.lastStep.faultVirtualAddress
                    << "; fault_paddr=0x" << std::setw(8)
-                   << result.lastStep.faultPhysicalAddress;
+                   << result.lastStep.faultPhysicalAddress
+                   << "; fault_region="
+                   << droidsx2::core::ps2::EeMemoryBus::mmioRegionName(
+                          droidsx2::core::ps2::EeMemoryBus::classifyMmioRegion(
+                              result.lastStep.faultPhysicalAddress))
+                   << "; fault_width=" << std::dec
+                   << static_cast<unsigned>(result.lastStep.memoryAccessWidth)
+                   << "; fault_access=";
+            switch (result.lastStep.memoryAccess) {
+            case droidsx2::core::ps2::EeTlbAccess::Read: output << "read"; break;
+            case droidsx2::core::ps2::EeTlbAccess::Write: output << "write"; break;
+            case droidsx2::core::ps2::EeTlbAccess::Execute: output << "execute"; break;
+            }
 
             const std::uint32_t instruction = result.lastStep.instruction;
             if (instruction != 0U) {
