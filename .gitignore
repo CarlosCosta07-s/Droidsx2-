@@ -1,0 +1,13 @@
+# Gradle and Android build output
+.gradle/
+**/build/
+**/.cxx/
+local.properties
+
+# Android Studio
+.idea/
+*.iml
+captures/
+
+# Native build output
+cmake-build-*/

@@ -1,0 +1,64 @@
+# Roteiro de desenvolvimento
+
+O roteiro prioriza alcançar um primeiro boot reproduzível antes de investir em funcionalidades cosméticas.
+
+## M0 — Fundação Android
+
+- [x] Criar projeto Android e módulo de aplicativo.
+- [x] Configurar Kotlin, Compose, CMake e NDK.
+- [x] Criar a fronteira inicial Kotlin/JNI/C++.
+- [ ] Validar sincronização Gradle e build em Android SDK/NDK.
+- [ ] Instalar e abrir o primeiro APK em dispositivo ARM64.
+
+**Estado:** estrutura de código criada; build ainda não verificado neste ambiente.
+
+## M1 — Integrar o núcleo PCSX2
+
+- [ ] Fixar uma revisão upstream específica do PCSX2.
+- [ ] Importar o código e preservar avisos, licenças e dependências.
+- [ ] Desativar a dependência da interface Qt e identificar dependências de host desktop.
+- [ ] Fazer o target nativo compilar para `arm64-v8a`.
+- [ ] Mapear recompiladores EE, IOP e VU para ARM64 e medir a execução real.
+- [ ] Definir os adaptadores de memória, temporização, threads e arquivos do Android.
+
+**Critério de saída:** biblioteca nativa ligada ao núcleo real, sem símbolos de stub no caminho de inicialização.
+
+## M2 — Primeiro boot e primeiro frame
+
+- [ ] Inicializar BIOS fornecida pelo usuário.
+- [ ] Ligar VM, GS e renderer Android.
+- [ ] Exibir primeiro frame de forma estável.
+- [ ] Fazer pausa, retomada e encerramento sem travamentos.
+- [ ] Registrar logs nativos úteis para diagnóstico.
+
+**Critério de saída:** boot de sistema reproduzível em dispositivo Android real.
+
+## M3 — Sessão jogável
+
+- [ ] Leitura de imagens de disco pela URI concedida pelo usuário.
+- [ ] Entrada por tela sensível ao toque e controles físicos.
+- [ ] Mixagem e saída de áudio Android.
+- [ ] Cartões de memória e estados salvos.
+- [ ] Biblioteca com metadados e configurações por jogo.
+
+**Critério de saída:** executar um jogo de propriedade do usuário com imagem, som, controle e salvamento funcionais.
+
+## M4 — Desempenho e estabilidade Android
+
+- [ ] Perfil por dispositivo e por jogo.
+- [ ] Escala de resolução interna e limites de velocidade.
+- [ ] Ajuste de frameskip apenas quando tecnicamente necessário e com transparência.
+- [ ] Resposta a pressão de memória, aquecimento e perda de foco.
+- [ ] Testes prolongados para detectar degradação térmica e vazamentos.
+
+## M5 — Preparação da primeira versão pública
+
+- [ ] Matriz de compatibilidade documentada.
+- [ ] Relatório de licenças e avisos de terceiros completo.
+- [ ] Fluxo de configuração inicial claro, incluindo BIOS do usuário.
+- [ ] Testes de regressão e pacote Android assinado.
+- [ ] Notas de versão que descrevam somente funções realmente testadas.
+
+## Fora do escopo
+
+Versões para PC, Linux, macOS, iOS ou outros sistemas não fazem parte deste projeto.
