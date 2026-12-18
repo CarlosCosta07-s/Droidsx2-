@@ -12,16 +12,19 @@ O roteiro prioriza alcançar um primeiro boot reproduzível antes de investir em
 
 **Estado:** estrutura de código criada; build ainda não verificado neste ambiente.
 
-## M1 — Integrar o núcleo PCSX2
+## M1 — Escolher e integrar o núcleo ARM64 derivado do PCSX2
 
-- [ ] Fixar uma revisão upstream específica do PCSX2.
-- [ ] Importar o código e preservar avisos, licenças e dependências.
-- [ ] Desativar a dependência da interface Qt e identificar dependências de host desktop.
+- [x] Estudar ports e aplicativos Android de referência.
+- [x] Identificar ARMSX2 como candidato prioritário por declarar recompiladores ARM64 e manter um host Android.
+- [ ] Fixar uma revisão do ARMSX2 e registrar o commit-base do PCSX2.
+- [ ] Comparar alterações em EE, IOP, VU, GS/Vulkan, áudio e serviços Android.
+- [ ] Auditar licenças, dependências e avisos de terceiros antes de importar código.
+- [ ] Reproduzir o build Android com o NDK exigido pelo projeto candidato.
+- [ ] Importar o núcleo validado, sem trazer interface de desktop.
 - [ ] Fazer o target nativo compilar para `arm64-v8a`.
-- [ ] Mapear recompiladores EE, IOP e VU para ARM64 e medir a execução real.
-- [ ] Definir os adaptadores de memória, temporização, threads e arquivos do Android.
+- [ ] Verificar a correção dos recompiladores EE, IOP, VU0 e VU1 contra o interpretador.
 
-**Critério de saída:** biblioteca nativa ligada ao núcleo real, sem símbolos de stub no caminho de inicialização.
+**Critério de saída:** biblioteca nativa ligada ao núcleo real, validada em Android ARM64, sem símbolos de stub no caminho de inicialização.
 
 ## M2 — Primeiro boot e primeiro frame
 

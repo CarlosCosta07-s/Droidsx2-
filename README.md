@@ -22,7 +22,7 @@ Droidsx2 é um projeto independente que pretende adaptar o núcleo de emulação
 | Ponte Kotlin/JNI/C++ | Inicializada; ainda sem emulador |
 | Núcleo PCSX2 | Não integrado |
 | Renderizador GS para Android | A definir e adaptar |
-| Recompiladores ARM64 | A validar |
+| Recompiladores ARM64 | Candidato identificado; ainda não integrado |
 | Áudio, controles e jogos | Não integrados |
 | Build instalável | Ainda não validado |
 
@@ -41,9 +41,10 @@ Droidsx2 não distribui BIOS, jogos ou arquivos protegidos por direitos autorais
 - [Arquitetura](docs/ARCHITECTURE.md)
 - [Roteiro de desenvolvimento](docs/ROADMAP.md)
 - [Integração e licenças do PCSX2](docs/UPSTREAM_INTEGRATION.md)
+- [Estudo de emuladores Android e escolha da base ARM64](docs/ANDROID_EMULATOR_STUDY.md)
 
 ## Créditos e licenças
 
-O projeto pretende utilizar o núcleo do [PCSX2](https://github.com/PCSX2/pcsx2), desenvolvido pela equipe PCSX2 e distribuído sob GNU GPL versão 3 ou posterior. O repositório Droidsx2 atualmente contém uma licença AGPL-3.0; os avisos, licenças e dependências de terceiros do núcleo serão preservados e auditados antes da incorporação do código.
+O projeto pretende utilizar o núcleo do [PCSX2](https://github.com/PCSX2/pcsx2), desenvolvido pela equipe PCSX2 e distribuído sob GNU GPL versão 3 ou posterior. O repositório Droidsx2 atualmente contém uma licença AGPL-3.0; os avisos, licenças e dependências do núcleo ou de um fork derivado serão preservados e auditados antes da incorporação do código.
 
 Droidsx2 é um projeto independente e não é afiliado nem endossado pela equipe PCSX2 ou pela Sony.
