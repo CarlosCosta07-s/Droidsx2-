@@ -283,6 +283,7 @@ void testPcsx2EeMmioMapClassification() {
     using namespace droidsx2::core::ps2;
     struct RegionCase final { std::uint32_t address; EeMmioRegion expected; };
     const RegionCase cases[] = {
+        {0x00100000U, EeMmioRegion::None},
         {0x10000000U, EeMmioRegion::Timers},
         {0x10001FFFU, EeMmioRegion::Timers},
         {0x10002000U, EeMmioRegion::Ipu},

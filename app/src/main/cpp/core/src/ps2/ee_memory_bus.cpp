@@ -85,7 +85,9 @@ const char* EeMemoryBus::mmioRegionName(EeMmioRegion region) noexcept {
 }
 
 bool EeMemoryBus::isDeviceRegion(std::uint32_t physicalAddress) noexcept {
-    return classifyMmioRegion(physicalAddress) != EeMmioRegion::None;
+    // Keep the hot RAM-access path to two range comparisons. The detailed
+    // per-device classification is used only when reporting diagnostics.
+    return physicalAddress >= 0x10000000U && physicalAddress < 0x1000F600U;
 }
 
 bool EeMemoryBus::readDevice(
