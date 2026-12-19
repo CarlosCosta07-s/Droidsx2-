@@ -727,6 +727,8 @@ inline constexpr std::uint8_t kRegisterTrxpos = 0x51U;
 inline constexpr std::uint8_t kRegisterTrxreg = 0x52U;
 inline constexpr std::uint8_t kRegisterTrxdir = 0x53U;
 inline constexpr std::uint8_t kPsmct32 = 0x00U;
+inline constexpr std::uint8_t kPsmct24 = 0x01U;
+inline constexpr std::uint8_t kPsmct16 = 0x02U;
 
 inline constexpr RegisterOffset kRegisterOffsets[] = {
     {"PMODE", 0x0000U}, {"SMODE1", 0x0010U},

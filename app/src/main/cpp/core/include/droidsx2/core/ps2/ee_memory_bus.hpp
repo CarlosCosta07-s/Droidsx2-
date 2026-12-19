@@ -115,6 +115,11 @@ public:
                                   std::uint32_t x,
                                   std::uint32_t y,
                                   std::uint32_t& pixel) const noexcept;
+    bool readGsLocalMemoryPsmct16(std::uint32_t basePointer,
+                                  std::uint32_t bufferWidthPages,
+                                  std::uint32_t x,
+                                  std::uint32_t y,
+                                  std::uint16_t& pixel) const noexcept;
     std::uint64_t gsImageTransferPixelsRemaining() const noexcept;
 
     /** Converts a failed bus access into the corresponding R5900 exception. */
@@ -169,6 +174,7 @@ private:
     void applyGifAdWrite(std::uint8_t gsRegister, std::uint64_t value) noexcept;
     void applyGsRegisterValue(std::uint8_t gsRegister, std::uint64_t value) noexcept;
     void applyGifImageWrite(std::uint64_t low, std::uint64_t high) noexcept;
+    void applyGsTransferPixel(std::uint32_t pixel) noexcept;
     static bool readDmaQword(void* context,
                              std::uint32_t physicalAddress,
                              std::uint64_t& low,

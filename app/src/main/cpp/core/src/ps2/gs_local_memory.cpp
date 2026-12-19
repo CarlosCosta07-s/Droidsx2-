@@ -17,6 +17,31 @@ constexpr std::array<std::uint8_t, 16> kPsmct32ColumnWord{{
     0U, 1U, 4U, 5U, 8U, 9U, 12U, 13U,
     2U, 3U, 6U, 7U, 10U, 11U, 14U, 15U
 }};
+
+constexpr std::array<std::uint8_t, 32> kPsmct16BlockLayout{{
+    0U, 2U, 8U, 10U,
+    1U, 3U, 9U, 11U,
+    4U, 6U, 12U, 14U,
+    5U, 7U, 13U, 15U,
+    16U, 18U, 24U, 26U,
+    17U, 19U, 25U, 27U,
+    20U, 22U, 28U, 30U,
+    21U, 23U, 29U, 31U
+}};
+
+constexpr std::array<std::uint8_t, 32> kPsmct16ColumnWord{{
+    0U, 1U, 4U, 5U, 8U, 9U, 12U, 13U,
+    0U, 1U, 4U, 5U, 8U, 9U, 12U, 13U,
+    2U, 3U, 6U, 7U, 10U, 11U, 14U, 15U,
+    2U, 3U, 6U, 7U, 10U, 11U, 14U, 15U
+}};
+
+constexpr std::array<std::uint8_t, 32> kPsmct16ColumnHalf{{
+    0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+    1U, 1U, 1U, 1U, 1U, 1U, 1U, 1U,
+    0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+    1U, 1U, 1U, 1U, 1U, 1U, 1U, 1U
+}};
 } // namespace
 
 GsLocalMemory::GsLocalMemory()
@@ -90,6 +115,87 @@ bool GsLocalMemory::readPsmct32Pixel(
         return false;
     }
     pixel = words_[address];
+    return true;
+}
+
+bool GsLocalMemory::pixelHalfWordAddress(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthPages,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::size_t& wordAddress,
+    std::uint8_t& halfWord) noexcept {
+    if (basePointer > 0x3FFFU || bufferWidthPages == 0U ||
+        bufferWidthPages > 0x3FU || x > 0x7FFU || y > 0x7FFU) {
+        return false;
+    }
+
+    // PSMCT16 uses 64x64-pixel pages, 16x8-pixel blocks and 16x2-pixel
+    // columns. Each 32-bit local-memory word contains two adjacent pixels.
+    const std::uint32_t pageX = x / 64U;
+    const std::uint32_t pageY = y / 64U;
+    const std::uint32_t page = pageX + pageY * bufferWidthPages;
+    const std::uint32_t pageXPixel = x - pageX * 64U;
+    const std::uint32_t pageYPixel = y - pageY * 64U;
+
+    const std::uint32_t blockX = pageXPixel / 16U;
+    const std::uint32_t blockY = pageYPixel / 8U;
+    const std::uint32_t block = kPsmct16BlockLayout[blockX + blockY * 4U];
+    const std::uint32_t blockXPixel = pageXPixel - blockX * 16U;
+    const std::uint32_t blockYPixel = pageYPixel - blockY * 8U;
+
+    const std::uint32_t column = blockYPixel / 2U;
+    const std::uint32_t columnY = blockYPixel - column * 2U;
+    const std::uint32_t pixelIndex = blockXPixel + columnY * 16U;
+    const std::uint32_t columnWord = kPsmct16ColumnWord[pixelIndex];
+
+    const std::uint64_t address =
+        static_cast<std::uint64_t>(basePointer) * 64U +
+        static_cast<std::uint64_t>(page) * 2048U +
+        static_cast<std::uint64_t>(block) * 64U +
+        static_cast<std::uint64_t>(column) * 16U +
+        columnWord;
+
+    wordAddress = static_cast<std::size_t>(address & (kWordCount - 1U));
+    halfWord = kPsmct16ColumnHalf[pixelIndex];
+    return true;
+}
+
+bool GsLocalMemory::writePsmct16Pixel(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthPages,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::uint16_t pixel) noexcept {
+    std::size_t address = 0U;
+    std::uint8_t halfWord = 0U;
+    if (!pixelHalfWordAddress(
+            basePointer, bufferWidthPages, x, y, address, halfWord)) {
+        return false;
+    }
+
+    const std::uint32_t shift = static_cast<std::uint32_t>(halfWord) * 16U;
+    const std::uint32_t mask = 0xFFFFU << shift;
+    words_[address] = (words_[address] & ~mask) |
+                      (static_cast<std::uint32_t>(pixel) << shift);
+    return true;
+}
+
+bool GsLocalMemory::readPsmct16Pixel(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthPages,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::uint16_t& pixel) const noexcept {
+    std::size_t address = 0U;
+    std::uint8_t halfWord = 0U;
+    if (!pixelHalfWordAddress(
+            basePointer, bufferWidthPages, x, y, address, halfWord)) {
+        return false;
+    }
+
+    const std::uint32_t shift = static_cast<std::uint32_t>(halfWord) * 16U;
+    pixel = static_cast<std::uint16_t>((words_[address] >> shift) & 0xFFFFU);
     return true;
 }
 
