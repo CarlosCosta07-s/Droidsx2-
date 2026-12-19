@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp as lerpOffset
@@ -32,7 +33,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -69,7 +69,7 @@ import kotlin.random.Random
  *    clarão e o wordmark DROIDSX2 se revela.
  *
  * Para pular, é preciso segurar a tela por 3 segundos (depois do primeiro segundo
- * de abertura), com um anel de progresso; assim um toque sem querer não pula.
+ * de abertura), com uma barra de progresso na base da tela; assim um toque sem querer não pula.
  */
 @Composable
 fun Ps2BootIntro(
@@ -136,12 +136,12 @@ fun Ps2BootIntro(
             }
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            // Ler a linha do tempo aqui redesenha a cada quadro, inclusive o anel de progresso.
+            // Ler a linha do tempo aqui redesenha a cada quadro, inclusive a barra de progresso.
             val tick = timeline.floatValue
             drawIntro(tick, towers, motes)
             val hold = holdStartMs.longValue
             if (hold >= 0L) {
-                drawSkipRing((SystemClock.uptimeMillis() - hold) / SKIP_HOLD_MS.toFloat())
+                drawSkipBar((SystemClock.uptimeMillis() - hold) / SKIP_HOLD_MS.toFloat())
             }
         }
 
@@ -238,7 +238,7 @@ fun Ps2BootIntro(
             "SEGURE A TELA POR 3 SEGUNDOS PARA PULAR",
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 18.dp)
+                .padding(bottom = 28.dp)
                 .graphicsLayer {
                     val t = timeline.floatValue
                     alpha = 0.35f * smooth(1.5f, 2.2f, t) *
@@ -267,26 +267,43 @@ fun Ps2BootIntro(
 /** Tempo que o dedo precisa ficar na tela para pular a abertura. */
 private const val SKIP_HOLD_MS = 3_000L
 
-/** Anel que enche enquanto o usuário segura a tela, acima da dica de rodapé. */
-private fun DrawScope.drawSkipRing(progress: Float) {
+/** Barra na base da tela que enche da esquerda para a direita enquanto o usuário segura. */
+private fun DrawScope.drawSkipBar(progress: Float) {
     val p = progress.coerceIn(0f, 1f)
-    val radius = 15f * density
-    val center = Offset(size.width / 2f, size.height - 64f * density)
-    drawCircle(
-        color = Ps2Colors.Ice.copy(alpha = 0.18f),
-        radius = radius,
-        center = center,
-        style = Stroke(width = 2.5f * density)
+    val margin = 24f * density
+    val barHeight = 5f * density
+    val left = margin
+    val width = size.width - margin * 2f
+    val top = size.height - 12f * density - barHeight
+    val corner = CornerRadius(barHeight / 2f)
+
+    // Trilho.
+    drawRoundRect(
+        color = Ps2Colors.Ice.copy(alpha = 0.16f),
+        topLeft = Offset(left, top),
+        size = Size(width, barHeight),
+        cornerRadius = corner
     )
-    drawArc(
-        color = Ps2Colors.Cyan,
-        startAngle = -90f,
-        sweepAngle = 360f * p,
-        useCenter = false,
-        topLeft = Offset(center.x - radius, center.y - radius),
-        size = Size(radius * 2f, radius * 2f),
-        style = Stroke(width = 2.5f * density, cap = StrokeCap.Round)
-    )
+    if (p > 0f) {
+        val filled = width * p
+        // Brilho suave atrás do trecho preenchido.
+        drawRoundRect(
+            color = Ps2Colors.Cyan.copy(alpha = 0.30f),
+            topLeft = Offset(left, top - 3f * density),
+            size = Size(filled, barHeight + 6f * density),
+            cornerRadius = CornerRadius((barHeight + 6f * density) / 2f)
+        )
+        drawRoundRect(
+            brush = Brush.horizontalGradient(
+                listOf(Ps2Colors.Blue, Ps2Colors.Cyan, Ps2Colors.Ice),
+                startX = left,
+                endX = left + width
+            ),
+            topLeft = Offset(left, top),
+            size = Size(filled, barHeight),
+            cornerRadius = corner
+        )
+    }
 }
 
 // ---------------------------------------------------------------------------
