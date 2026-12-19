@@ -10,24 +10,28 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp as lerpOffset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -35,10 +39,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
+import org.droidsx2.ui.components.PsSymbol
+import org.droidsx2.ui.components.drawPsSymbol
+import org.droidsx2.ui.components.emblemOffset
 import org.droidsx2.ui.theme.Ps2Colors
 import org.droidsx2.ui.theme.Ps2Fonts
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -46,9 +54,14 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Abertura de primeira execução: uma homenagem ao console que marcou uma
- * geração. Uma faísca azul no escuro, uma frase de saudade, uma travessia por
- * torres translúcidas flutuando no vazio e, por fim, o wordmark com clarão.
+ * Abertura de primeira execução, em três atos:
+ *
+ * 1. **Texto:** a frase de homenagem enquanto quadrado, triângulo, X e círculo
+ *    aparecem e acendem, um a um, com o brilho da cor de cada botão.
+ * 2. **Voo:** as torres translúcidas sobem no vazio e os símbolos decolam,
+ *    cruzando a cena em órbitas com rastro de luz.
+ * 3. **Marca:** os símbolos convergem no losango dos botões de ação, há um
+ *    clarão e o wordmark DROIDSX2 se revela.
  *
  * Toque na tela (depois do primeiro segundo) para pular.
  */
@@ -82,9 +95,9 @@ fun Ps2BootIntro(
                 withTimeoutOrNull(1800) { ready.await() }
                 sound?.play()
             }
-            val start = androidx.compose.runtime.withFrameNanos { it }
+            val start = withFrameNanos { it }
             while (true) {
-                val now = androidx.compose.runtime.withFrameNanos { it }
+                val now = withFrameNanos { it }
                 val t = (now - start) / 1_000_000_000f
                 timeline.floatValue = t
                 if (t >= IntroTimeline.END) break
@@ -107,13 +120,14 @@ fun Ps2BootIntro(
             drawIntro(timeline.floatValue, towers, motes)
         }
 
-        // Frase de homenagem.
+        // Ato 1: frase de homenagem, abaixo da fileira de símbolos.
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
                 .padding(horizontal = 48.dp)
                 .graphicsLayer {
                     val t = timeline.floatValue
+                    translationY = size.height * 0.07f
                     alpha = smooth(IntroTimeline.TAGLINE_IN, IntroTimeline.TAGLINE_IN + 1.0f, t) *
                         (1f - smooth(IntroTimeline.TAGLINE_OUT - 0.8f, IntroTimeline.TAGLINE_OUT, t))
                 },
@@ -143,25 +157,26 @@ fun Ps2BootIntro(
             )
         }
 
-        // Wordmark.
+        // Ato 3: wordmark, abaixo da marca formada pelos símbolos.
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
                 .graphicsLayer {
                     val lt = timeline.floatValue - IntroTimeline.LOGO
+                    translationY = size.height * 0.20f
                     alpha = smooth(0f, 1.1f, lt)
                     val s = 1.08f - 0.08f * easeOutCubic(lt / 2.2f)
                     scaleX = s
                     scaleY = s
                 },
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
                 "DROIDSX2",
                 style = TextStyle(
                     fontFamily = Ps2Fonts.Display,
-                    fontSize = 46.sp,
+                    fontSize = 42.sp,
                     letterSpacing = 10.sp,
                     color = Ps2Colors.TextPrimary,
                     shadow = Shadow(Ps2Colors.Cyan.copy(alpha = 0.9f), blurRadius = 40f)
@@ -201,7 +216,8 @@ fun Ps2BootIntro(
                 .padding(bottom = 18.dp)
                 .graphicsLayer {
                     val t = timeline.floatValue
-                    alpha = 0.35f * smooth(1.5f, 2.2f, t) * (1f - smooth(8.5f, 9.2f, t))
+                    alpha = 0.35f * smooth(1.5f, 2.2f, t) *
+                        (1f - smooth(IntroTimeline.LOGO - 0.4f, IntroTimeline.LOGO + 0.3f, t))
                 },
             style = TextStyle(
                 fontFamily = Ps2Fonts.Ui,
@@ -335,25 +351,6 @@ private fun DrawScope.drawIntro(t: Float, towers: List<Tower>, motes: List<Mote>
     val h = size.height
     val tl = IntroTimeline
 
-    // Faísca inicial.
-    val spark = smooth(tl.SPARK, tl.SPARK + 0.6f, t) * (1f - smooth(tl.SCENE - 0.2f, tl.SCENE + 0.6f, t))
-    if (spark > 0f) {
-        val r = size.minDimension * (0.05f + 0.07f * spark)
-        drawCircle(
-            brush = Brush.radialGradient(
-                listOf(
-                    Ps2Colors.Ice.copy(alpha = 0.95f * spark),
-                    Ps2Colors.Cyan.copy(alpha = 0.28f * spark),
-                    Color.Transparent
-                ),
-                center = Offset(w / 2f, h / 2f),
-                radius = r
-            ),
-            radius = r,
-            center = Offset(w / 2f, h / 2f)
-        )
-    }
-
     val sceneA = smooth(tl.SCENE, tl.SCENE + 1.4f, t)
     if (sceneA > 0f) {
         // Vazio azul-marinho com brilho no horizonte.
@@ -402,15 +399,19 @@ private fun DrawScope.drawIntro(t: Float, towers: List<Tower>, motes: List<Mote>
         )
     }
 
-    // Clarão, faixa de luz e escurecimento atrás do logotipo.
+    // Os quatro símbolos: acendem, voam e formam a marca.
+    drawSymbols(t)
+
+    // Clarão, faixa de luz e escurecimento atrás do wordmark.
     val lt = t - tl.LOGO
     if (lt > 0f) {
+        val emblem = Offset(w / 2f, h * 0.33f)
         val dark = smooth(0f, 1.2f, lt) * 0.40f
         drawRect(
             brush = Brush.radialGradient(
                 listOf(Color.Black.copy(alpha = dark), Color.Transparent),
-                center = Offset(w / 2f, h / 2f),
-                radius = min(w, h) * 0.9f
+                center = Offset(w / 2f, h * 0.68f),
+                radius = min(w, h) * 0.75f
             )
         )
 
@@ -419,11 +420,11 @@ private fun DrawScope.drawIntro(t: Float, towers: List<Tower>, motes: List<Mote>
             drawRect(
                 brush = Brush.radialGradient(
                     listOf(
-                        Ps2Colors.Ice.copy(alpha = 0.80f * flash),
-                        Ps2Colors.Cyan.copy(alpha = 0.30f * flash),
+                        Ps2Colors.Ice.copy(alpha = 0.60f * flash),
+                        Ps2Colors.Cyan.copy(alpha = 0.25f * flash),
                         Color.Transparent
                     ),
-                    center = Offset(w / 2f, h / 2f),
+                    center = emblem,
                     radius = max(w, h) * 0.6f
                 )
             )
@@ -433,6 +434,7 @@ private fun DrawScope.drawIntro(t: Float, towers: List<Tower>, motes: List<Mote>
         val streak = smooth(0f, 0.2f, lt) * (1f - smooth(1.0f, 2.4f, lt)) * 0.9f
         if (streak > 0f) {
             val half = sweep * w * 0.45f
+            val y = h * 0.60f
             drawRect(
                 brush = Brush.horizontalGradient(
                     listOf(
@@ -443,8 +445,200 @@ private fun DrawScope.drawIntro(t: Float, towers: List<Tower>, motes: List<Mote>
                     startX = w / 2f - half,
                     endX = w / 2f + half
                 ),
-                topLeft = Offset(w / 2f - half, h / 2f - 1.5f),
+                topLeft = Offset(w / 2f - half, y - 1.5f),
                 size = Size(half * 2f, 3f)
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Símbolos dos botões
+// ---------------------------------------------------------------------------
+
+/** Ordem em que aparecem e acendem: quadrado, triângulo, X, círculo. */
+private val symbolOrder = listOf(PsSymbol.Square, PsSymbol.Triangle, PsSymbol.Cross, PsSymbol.Circle)
+
+private class SymbolFrame(
+    val symbol: PsSymbol,
+    val pos: Offset,
+    val half: Float,
+    val color: Color,
+    val glow: Float,
+    val rotation: Float,
+    val depth: Float
+)
+
+/** Instante em que o símbolo [index] pousa na marca. */
+private fun arrivalTime(index: Int): Float =
+    IntroTimeline.LAUNCH + index * IntroTimeline.LAUNCH_STAGGER + IntroTimeline.FLIGHT
+
+/**
+ * Posição do símbolo no voo, com [p] indo de 0 (decolagem) a 1 (pouso).
+ * Sai da fileira, entra numa órbita larga em torno da tela e, no final, espirala
+ * até o seu lugar no losango da marca.
+ */
+private fun flightPosition(
+    index: Int,
+    p: Float,
+    rowPos: Offset,
+    slot: Offset,
+    orbitCenter: Offset,
+    rx: Float,
+    ry: Float
+): Offset {
+    val dir = if (index % 2 == 0) 1f else -1f
+    val phi = index * (PI.toFloat() / 2f) + 0.5f + dir * 2f * PI.toFloat() * 1.3f * p
+    val orbit = Offset(orbitCenter.x + rx * cos(phi), orbitCenter.y + ry * sin(phi))
+    val w1 = smooth(0f, 0.28f, p)
+    val w3 = smooth(0.70f, 1f, p)
+    return lerpOffset(lerpOffset(rowPos, orbit, w1), slot, w3)
+}
+
+private fun DrawScope.drawSymbols(t: Float) {
+    val tl = IntroTimeline
+    val w = size.width
+    val h = size.height
+    val u = size.minDimension * 0.052f
+    val stroke = u * 0.30f
+    val rowGap = u * 3.8f
+    val rowY = h * 0.30f
+    val emblem = Offset(w / 2f, h * 0.33f)
+    val r = u * 2.3f
+    val orbitCenter = Offset(w / 2f, h * 0.46f)
+    val rx = w * 0.40f
+    val ry = h * 0.27f
+
+    val frames = ArrayList<SymbolFrame>(4)
+
+    for (i in symbolOrder.indices) {
+        val s = symbolOrder[i]
+        val light = tl.SYMBOL_LIGHT[i]
+        val appear = smooth(light - 0.45f, light - 0.05f, t)
+        if (appear <= 0f) continue
+
+        val rowPos = Offset(w / 2f + (i - 1.5f) * rowGap, rowY)
+        val slot = emblem + emblemOffset(s, r)
+        val launch = tl.LAUNCH + i * tl.LAUNCH_STAGGER
+        val p = ((t - launch) / tl.FLIGHT).coerceIn(0f, 1f)
+        val dir = if (i % 2 == 0) 1f else -1f
+
+        // Acendimento: a cor entra de uma vez, com um clarão que decai.
+        val lit = smooth(light, light + 0.15f, t)
+        val burst = if (t >= light) exp(-(t - light) * 3.2f) else 0f
+        val breath = 0.5f + 0.5f * sin(t * 2.2f + i)
+        var glow = lit * (0.55f + 0.20f * breath) + burst * 1.2f
+
+        // Pulso ao pousar e clarão coletivo quando a marca se forma.
+        val arrival = arrivalTime(i)
+        if (t >= arrival) glow += exp(-(t - arrival) * 4f) * 0.8f
+        if (t >= tl.LOGO) glow += exp(-(t - tl.LOGO) * 2.2f) * 1.2f
+
+        val pos: Offset
+        var scale = 1f
+        var rotation = 0f
+        var depth = 0f
+
+        if (p <= 0f) {
+            // Na fileira: flutua levemente e salta quando acende.
+            val bob = sin(t * 1.6f + i) * u * 0.12f
+            pos = Offset(rowPos.x, rowPos.y + bob)
+            scale = 1f + 0.22f * burst
+        } else {
+            pos = flightPosition(i, p, rowPos, slot, orbitCenter, rx, ry)
+            val dirPhi = i * (PI.toFloat() / 2f) + 0.5f + dir * 2f * PI.toFloat() * 1.3f * p
+            val w1 = smooth(0f, 0.28f, p)
+            val w3 = smooth(0.70f, 1f, p)
+            depth = cos(dirPhi) * w1 * (1f - w3)
+            scale = 1f + 0.6f * depth
+            rotation = dir * 720f * smooth(0f, 1f, p)
+            glow += 0.25f * depth
+
+            // Luz colorida que o símbolo lança sobre a cena.
+            val lightA = 0.16f * smooth(0f, 0.1f, p) * (1f - smooth(0.9f, 1f, p))
+            if (lightA > 0f) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(s.color.copy(alpha = lightA), Color.Transparent),
+                        center = pos,
+                        radius = u * 9f
+                    ),
+                    radius = u * 9f,
+                    center = pos
+                )
+            }
+
+            // Rastro de poeira luminosa: posições anteriores da mesma trajetória.
+            val trailFade = smooth(0f, 0.1f, p) * (1f - smooth(0.92f, 1f, p))
+            for (k in 1..14) {
+                val pk = p - k * 0.011f
+                if (pk <= 0f) break
+                val q = flightPosition(i, pk, rowPos, slot, orbitCenter, rx, ry)
+                val f = 1f - k / 15f
+                drawCircle(
+                    color = s.color.copy(alpha = 0.32f * f * trailFade),
+                    radius = u * 0.42f * f * scale,
+                    center = q
+                )
+            }
+        }
+
+        val dim = Color.White.copy(alpha = 0.55f)
+        val base = lerpColor(dim, s.color, lit)
+        frames += SymbolFrame(
+            symbol = s,
+            pos = pos,
+            half = u * scale,
+            color = base.copy(alpha = base.alpha * appear),
+            glow = glow * appear,
+            rotation = rotation,
+            depth = depth
+        )
+    }
+
+    // Os mais distantes primeiro, para que os que passam perto cubram os de trás.
+    frames.sortBy { it.depth }
+    for (f in frames) {
+        drawPsSymbol(
+            symbol = f.symbol,
+            center = f.pos,
+            half = f.half,
+            color = f.color,
+            strokeWidth = stroke * (f.half / u),
+            glow = f.glow,
+            rotationDegrees = f.rotation
+        )
+    }
+
+    // Marca formada: anel tracejado girando e onda de choque.
+    val lt = t - tl.LOGO
+    if (lt > 0f) {
+        val ringA = smooth(0f, 1.0f, lt)
+        val ringR = r * 1.95f
+        drawCircle(
+            color = Ps2Colors.Cyan.copy(alpha = 0.50f * ringA),
+            radius = ringR,
+            center = emblem,
+            style = Stroke(
+                width = 1.4f * density,
+                pathEffect = PathEffect.dashPathEffect(
+                    floatArrayOf(6f * density, 10f * density),
+                    t * 30f * density
+                )
+            )
+        )
+        drawCircle(
+            color = Ps2Colors.Ice.copy(alpha = 0.18f * ringA),
+            radius = ringR * 1.18f,
+            center = emblem,
+            style = Stroke(width = 1f * density)
+        )
+        if (lt in 0f..1.6f) {
+            drawCircle(
+                color = Ps2Colors.Ice.copy(alpha = 0.6f * (1f - lt / 1.6f)),
+                radius = easeOutCubic(lt / 1.6f) * w * 0.5f,
+                center = emblem,
+                style = Stroke(width = 2f * density)
             )
         }
     }

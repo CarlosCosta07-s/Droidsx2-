@@ -1,7 +1,10 @@
 package org.droidsx2.ui.home
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,6 +20,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -24,20 +28,111 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.droidsx2.ui.components.PsSymbol
+import org.droidsx2.ui.components.drawPsSymbol
+import org.droidsx2.ui.components.emblemOffset
 import org.droidsx2.ui.theme.Ps2Colors
 import org.droidsx2.ui.theme.Ps2Fonts
 
 enum class CoverKind { Game, Bios, Add }
 
-/** Cor de destaque derivada do título (estável entre execuções). */
 private fun hueFor(seed: String): Float = ((seed.hashCode() and 0x7fffffff) % 360).toFloat()
 
+/** Cor de destaque derivada do título (estável entre execuções). */
 fun accentFor(seed: String): Color = Color.hsv(hueFor(seed), 0.70f, 0.95f)
 
+private fun accentOf(kind: CoverKind, title: String): Color = when (kind) {
+    CoverKind.Game -> accentFor(title)
+    CoverKind.Bios -> Ps2Colors.Cyan
+    CoverKind.Add -> Ps2Colors.Ice
+}
+
+private fun deepOf(kind: CoverKind, title: String): Color =
+    Color.hsv(if (kind == CoverKind.Game) hueFor(title) else 220f, 0.85f, 0.22f)
+
 /**
- * Capa procedural: como o app não baixa arte de jogos, cada título ganha uma
- * capa própria — gradiente, torres e um disco — gerada a partir do nome.
+ * Arte procedural, independente de tamanho: como o app não baixa capas, cada
+ * título ganha a sua — gradiente, torres e um disco — gerada a partir do nome.
+ * O item "Menu do sistema" mostra a marca dos quatro símbolos.
  */
+private fun DrawScope.drawCoverArt(kind: CoverKind, accent: Color, deep: Color, bottomShade: Boolean) {
+    val w = size.width
+    val h = size.height
+    val unit = size.minDimension
+
+    drawRect(
+        Brush.linearGradient(
+            listOf(accent.copy(alpha = 0.85f), deep, Ps2Colors.Void),
+            start = Offset(0f, 0f),
+            end = Offset(w, h)
+        )
+    )
+
+    when (kind) {
+        CoverKind.Add -> {
+            drawRoundRect(
+                color = Ps2Colors.Ice.copy(alpha = 0.55f),
+                topLeft = Offset(unit * 0.07f, unit * 0.07f),
+                size = Size(w - unit * 0.14f, h - unit * 0.14f),
+                cornerRadius = CornerRadius(unit * 0.07f),
+                style = Stroke(
+                    width = 2f * density,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f * density, 8f * density))
+                )
+            )
+            val c = Offset(w / 2f, h * 0.42f)
+            val arm = unit * 0.13f
+            drawLine(Ps2Colors.Ice, Offset(c.x - arm, c.y), Offset(c.x + arm, c.y), 3f * density)
+            drawLine(Ps2Colors.Ice, Offset(c.x, c.y - arm), Offset(c.x, c.y + arm), 3f * density)
+        }
+
+        CoverKind.Bios -> {
+            // A marca do app: os quatro símbolos no losango dos botões.
+            val c = Offset(w / 2f, h * 0.42f)
+            val r = unit * 0.20f
+            PsSymbol.entries.forEach { s ->
+                drawPsSymbol(
+                    symbol = s,
+                    center = c + emblemOffset(s, r),
+                    half = unit * 0.075f,
+                    color = s.color,
+                    strokeWidth = unit * 0.032f,
+                    glow = 0.45f
+                )
+            }
+        }
+
+        CoverKind.Game -> {
+            // Torres translúcidas ao fundo da capa.
+            for (i in 0..8) {
+                val bw = w * 0.055f
+                val bh = h * (0.22f + ((i * 37) % 50) / 100f)
+                val x = w * (0.06f + 0.105f * i)
+                drawRect(Color.White.copy(alpha = 0.08f), Offset(x, h - bh), Size(bw, bh))
+                drawRect(
+                    Color.White.copy(alpha = 0.25f),
+                    Offset(x, h - bh),
+                    Size(bw, 1.2f * density)
+                )
+            }
+            // Disco no canto superior direito.
+            val disc = Offset(w * 0.80f, h * 0.26f)
+            drawCircle(Color.White.copy(alpha = 0.22f), unit * 0.13f, disc, style = Stroke(1.5f * density))
+            drawCircle(Color.White.copy(alpha = 0.12f), unit * 0.05f, disc)
+        }
+    }
+
+    if (bottomShade && kind != CoverKind.Add) {
+        drawRect(
+            Brush.verticalGradient(
+                listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)),
+                startY = h * 0.45f,
+                endY = h
+            )
+        )
+    }
+}
+
 @Composable
 fun GameCover(
     kind: CoverKind,
@@ -47,76 +142,11 @@ fun GameCover(
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(14.dp)
-    val accent = when (kind) {
-        CoverKind.Game -> accentFor(title)
-        CoverKind.Bios -> Ps2Colors.Cyan
-        CoverKind.Add -> Ps2Colors.Ice
-    }
-    val deep = Color.hsv(if (kind == CoverKind.Game) hueFor(title) else 220f, 0.85f, 0.22f)
+    val accent = accentOf(kind, title)
+    val deep = deepOf(kind, title)
 
     Box(modifier.size(size).clip(shape)) {
-        Canvas(Modifier.fillMaxSize()) {
-            val w = this.size.width
-            val h = this.size.height
-
-            drawRect(
-                Brush.linearGradient(
-                    listOf(accent.copy(alpha = 0.85f), deep, Ps2Colors.Void),
-                    start = Offset(0f, 0f),
-                    end = Offset(w, h)
-                )
-            )
-
-            if (kind == CoverKind.Add) {
-                val stroke = Stroke(
-                    width = 2f * density,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f * density, 8f * density))
-                )
-                drawRoundRect(
-                    color = Ps2Colors.Ice.copy(alpha = 0.55f),
-                    topLeft = Offset(10f * density, 10f * density),
-                    size = Size(w - 20f * density, h - 20f * density),
-                    cornerRadius = CornerRadius(10f * density),
-                    style = stroke
-                )
-                val c = Offset(w / 2f, h * 0.42f)
-                val arm = w * 0.13f
-                drawLine(Ps2Colors.Ice, Offset(c.x - arm, c.y), Offset(c.x + arm, c.y), 3f * density)
-                drawLine(Ps2Colors.Ice, Offset(c.x, c.y - arm), Offset(c.x, c.y + arm), 3f * density)
-                return@Canvas
-            }
-
-            // Torres translúcidas ao fundo da capa.
-            for (i in 0..6) {
-                val bw = w * 0.07f
-                val bh = h * (0.25f + ((i * 37) % 50) / 100f)
-                val x = w * (0.08f + 0.13f * i)
-                drawRect(
-                    Color.White.copy(alpha = 0.08f),
-                    topLeft = Offset(x, h - bh),
-                    size = Size(bw, bh)
-                )
-                drawRect(
-                    Color.White.copy(alpha = 0.25f),
-                    topLeft = Offset(x, h - bh),
-                    size = Size(bw, 1.2f * density)
-                )
-            }
-
-            // Disco no canto superior direito.
-            val disc = Offset(w * 0.76f, h * 0.24f)
-            drawCircle(Color.White.copy(alpha = 0.22f), w * 0.13f, disc, style = Stroke(1.5f * density))
-            drawCircle(Color.White.copy(alpha = 0.12f), w * 0.05f, disc)
-
-            // Escurece a base para o título ficar legível.
-            drawRect(
-                Brush.verticalGradient(
-                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)),
-                    startY = h * 0.45f,
-                    endY = h
-                )
-            )
-        }
+        Canvas(Modifier.fillMaxSize()) { drawCoverArt(kind, accent, deep, bottomShade = true) }
 
         Text(
             tag,
@@ -141,5 +171,40 @@ fun GameCover(
                 color = Ps2Colors.TextPrimary
             )
         )
+    }
+}
+
+/**
+ * Arte de destaque (16:9) do item em foco, como a "key art" do menu do PS5.
+ * A altura vem do espaço disponível; a largura acompanha a proporção.
+ */
+@Composable
+fun HeroArt(
+    kind: CoverKind,
+    title: String,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(18.dp)
+    val accent = accentOf(kind, title)
+    val deep = deepOf(kind, title)
+
+    Box(
+        modifier
+            .fillMaxHeight()
+            .aspectRatio(16f / 9f)
+            .clip(shape)
+            .border(1.dp, Ps2Colors.GlassBorder, shape)
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawCoverArt(kind, accent, deep, bottomShade = false)
+            // Brilho de borda e reflexo suave no topo, no espírito de vidro do PS5.
+            drawRect(
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.14f), Color.Transparent),
+                    startY = 0f,
+                    endY = size.height * 0.5f
+                )
+            )
+        }
     }
 }

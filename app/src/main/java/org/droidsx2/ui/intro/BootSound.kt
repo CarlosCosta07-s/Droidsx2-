@@ -93,6 +93,22 @@ object BootSound {
         val twoPi = 2.0 * PI
         val rnd = Random(2000)
 
+        // 0. Uma nota cristalina para cada símbolo que acende (quadrado, triângulo, X, círculo).
+        run {
+            val pings = doubleArrayOf(587.33, 739.99, 880.0, 1108.73)
+            for (k in pings.indices) {
+                val start = (IntroTimeline.SYMBOL_LIGHT[k] * SAMPLE_RATE).toInt()
+                val end = minOf(n, start + SAMPLE_RATE * 2)
+                for (i in start until end) {
+                    val tt = (i - start) / sr
+                    val env = (1f - exp(-tt * 900f)) * exp(-tt / 0.55f)
+                    val tone = sin(twoPi * pings[k] * tt) +
+                        0.35 * sin(twoPi * pings[k] * 2.0 * tt) * exp(-tt / 0.25f)
+                    mix[i] += (tone * 0.34 * env).toFloat()
+                }
+            }
+        }
+
         // 1. Sub grave: o "chão" do vazio.
         run {
             var ph = 0.0
