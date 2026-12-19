@@ -1459,6 +1459,8 @@ void testVif1D1DestinationChainRejectsSourceChainTagIds() {
           "GS releases the unsupported destination-chain descriptor");
 
     std::uint32_t value = 0U;
+    std::uint64_t actualLow = 0U;
+    std::uint64_t actualHigh = 0U;
     check(bus.read32(vif1Chcr, value).succeeded() &&
               (value & EeDmac::kChcrStartMask) == 0U,
           "D1 stops rather than interpreting NEXT as a destination-chain tag");
