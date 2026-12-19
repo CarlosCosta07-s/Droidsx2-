@@ -3652,7 +3652,9 @@ void testSif1EeDmaSourceChainFeedsIopDma10() {
               bus.write32(0xA0000000U | EeDmac::kSif1Chcr,
                           EeDmac::kChcrStartMask | (1U << 2U)).succeeded(),
           "send the SIF1 packet through D6 source-chain mode");
-    bus.advanceCycles(64U);
+    // EeMemoryBus advances EE-side DMA only; the IOP DMA10 consumer is
+    // clocked independently by the IOP domain, so tick it explicitly here.
+    bus.iopBus().advanceIopCycles(8U);
 
     std::array<std::uint32_t, 4U> received{};
     bool allWordsMatch = true;
