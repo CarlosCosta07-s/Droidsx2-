@@ -1512,12 +1512,12 @@ void testVif1D1DestinationChainTieIrqStopsAfterPayload() {
     constexpr std::uint64_t firstPayloadHigh = 0x99AABBCCDDEEFF00ULL;
     constexpr std::uint64_t secondPayloadLow = 0x0123456789ABCDEFULL;
     constexpr std::uint64_t secondPayloadHigh = 0xFEDCBA9876543210ULL;
-    constexpr std::array<std::uint64_t, 4U> stream{{
-        firstTag, firstPayloadLow, endTag, secondPayloadLow
+    constexpr std::array<std::uint64_t, 8U> stream{{
+        firstTag, 0U,
+        firstPayloadLow, firstPayloadHigh,
+        endTag, 0U,
+        secondPayloadLow, secondPayloadHigh
     }};
-    // Build four QWs in the GS source surface. PSMCT32 packs each QW from
-    // four 32-bit pixels, so the first and second halves of each tag/payload
-    // are retained in the same byte order used by VIF1's reverse FIFO.
     constexpr std::uint64_t uploadConfig =
         (static_cast<std::uint64_t>(sourceBlock) << 32U) |
         (1ULL << 48U) |
@@ -1529,18 +1529,11 @@ void testVif1D1DestinationChainTieIrqStopsAfterPayload() {
           "TIE/IRQ test allocates four PSMCT32 readback QWs");
 
     bool uploaded = true;
-    for (const std::uint64_t qword : stream) {
-        uploaded = bus.write64(hwreg, qword).succeeded() && uploaded;
+    for (const std::uint64_t half : stream) {
+        uploaded = bus.write64(hwreg, half).succeeded() && uploaded;
     }
-    // A 128-bit tag is represented by two consecutive HWREG writes.
-    // The helper above uploads only the low 64-bit half of each QW; upload
-    // the remaining high halves as a second contiguous sequence.
-    (void)uploaded;
-    check(bus.write64(hwreg, firstTag >> 32U).succeeded() &&
-              bus.write64(hwreg, firstPayloadHigh).succeeded() &&
-              bus.write64(hwreg, endTag >> 32U).succeeded() &&
-              bus.write64(hwreg, secondPayloadHigh).succeeded(),
-          "TIE/IRQ test completes the high halves of the descriptor stream");
+    check(uploaded,
+          "TIE/IRQ test uploads the four tag-and-payload QWs in low/high order");
 
     const std::uint64_t readbackConfig =
         static_cast<std::uint64_t>(sourceBlock) |
