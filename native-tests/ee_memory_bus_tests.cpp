@@ -1768,7 +1768,7 @@ void testVif1D1DestinationChainRejectsInvalidDestinationWithoutConsumingPayload(
               bus.write32(vif1Stat,
                           hardware_data::ee::kVif1StatusFields[11].mask).succeeded() &&
               bus.write64(trxdir, 1U).succeeded(),
-          "D1 processes an END tag with an invalid main-RAM destination");
+          "D1 processes an END tag with a misaligned main-RAM destination");
 
     std::uint32_t value = 0U;
     check(bus.read32(vif1Chcr, value).succeeded() &&
