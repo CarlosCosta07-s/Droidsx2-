@@ -17,7 +17,7 @@ struct GsClutEntry final {
 
 /**
  * Temporary GS CLUT storage. CSM2 reads raw palette entries from GS VRAM;
- * color expansion (including TEXA) belongs to the future texture pipeline.
+ * the raw palette cache stays separate from the TEXA expansion helper.
  */
 class GsClut final {
 public:
@@ -33,14 +33,14 @@ public:
 
     /**
      * Expands one raw CLUT word to 0xAABBGGRR. TEXA is the raw GS TEXA
-     * register value; PSMCT16/24 apply TA0/TA1 and AEM as appropriate.
+     * register value; PSMCT16/16S apply TA0/TA1 and AEM. CSM2 CPSM24 preserves its cached 32-bit word.
      */
     static bool expandEntryToRgba(const GsClutEntry& entry,
                                   std::uint64_t texa,
                                   std::uint32_t& rgba8888) noexcept;
 
     /**
-     * Reads a PSMT8/PSMT4 index from GS VRAM and resolves CSM2 CPSM16/32/24
+     * Reads a PSMT8/PSMT4 index from GS VRAM and resolves CSM2 CPSM16/16S/32/24
      * entries. Thirty-two/24-bit entries use the GS 16-color block swizzle.
      */
     bool resolveIndexedTexel(const GsLocalMemory& localMemory,

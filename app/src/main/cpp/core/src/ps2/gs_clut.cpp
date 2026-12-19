@@ -44,8 +44,8 @@ bool GsClut::loadCsm2(const GsLocalMemory& localMemory,
     const bool cpsm32 = colorStorageMode == hardware_data::gs::kClutPsmct32;
     const bool cpsm24 = colorStorageMode == hardware_data::gs::kClutPsmct24;
     const bool cpsm16 = colorStorageMode == hardware_data::gs::kClutPsmct16;
-    if (!cpsm32 && !cpsm24 && !cpsm16) {
-        // PSMCT16S has a different page/block swizzle and remains unsupported.
+    const bool cpsm16s = colorStorageMode == hardware_data::gs::kClutPsmct16s;
+    if (!cpsm32 && !cpsm24 && !cpsm16 && !cpsm16s) {
         return false;
     }
 
@@ -57,8 +57,8 @@ bool GsClut::loadCsm2(const GsLocalMemory& localMemory,
     const std::uint32_t entryCount = indexed4 ? 16U : 256U;
     const std::uint32_t csa =
         static_cast<std::uint32_t>((tex0 >> 56U) & 0x1FU);
-    // 32/24-bit CLUT formats expose four CSA bits; 16-bit CLUT formats expose
-    // all five. The temporary buffer is a 512-entry circular address space.
+    // 32/24-bit CLUT formats expose four CSA bits; PSMCT16/16S expose all
+    // five. The temporary buffer is a 512-entry circular address space.
     const std::uint32_t csaBank = (cpsm32 || cpsm24) ? (csa & 0x0FU) : csa;
     const std::uint32_t destinationBase = csaBank * 16U;
 
@@ -74,9 +74,9 @@ bool GsClut::loadCsm2(const GsLocalMemory& localMemory,
         return false;
     }
 
-    // Stage the complete source row first. CPSM32 and CPSM24 both fetch a
-    // 32-bit VRAM word; CPSM16 fetches one halfword. No cache update is
-    // committed if any source address is rejected.
+    // Stage the complete source row first. CPSM32/24 fetch 32-bit VRAM words;
+    // CPSM16 and CPSM16S fetch halfwords with their respective swizzles.
+    // No cache update is committed if any source address is rejected.
     std::array<GsClutEntry, 256U> staged{};
     for (std::uint32_t index = 0U; index < entryCount; ++index) {
         std::uint32_t rawValue = 0U;
@@ -86,6 +86,14 @@ bool GsClut::loadCsm2(const GsLocalMemory& localMemory,
                     sourceX + index, rowOffset, rawValue)) {
                 return false;
             }
+        } else if (cpsm16s) {
+            std::uint16_t raw16 = 0U;
+            if (!localMemory.readPsmct16sPixel(
+                    decision.basePointer, bufferWidth,
+                    sourceX + index, rowOffset, raw16)) {
+                return false;
+            }
+            rawValue = raw16;
         } else {
             std::uint16_t raw16 = 0U;
             if (!localMemory.readPsmct16Pixel(
@@ -142,7 +150,8 @@ bool GsClut::expandEntryToRgba(
         // not to this already-loaded CLUT word.
         expanded = entry.rawValue;
         break;
-    case hardware_data::gs::kClutPsmct16: {
+    case hardware_data::gs::kClutPsmct16:
+    case hardware_data::gs::kClutPsmct16s: {
         const std::uint16_t color =
             static_cast<std::uint16_t>(entry.rawValue & 0xFFFFU);
         const std::uint32_t red =
@@ -179,11 +188,13 @@ bool GsClut::resolveIndexedTexel(
     const std::uint32_t colorStorageMode =
         static_cast<std::uint32_t>((tex0 >> 51U) & 0x0FU);
     const bool csm2 = ((tex0 >> 55U) & 1U) != 0U;
-    if (!csm2 || colorStorageMode == hardware_data::gs::kClutPsmct16s) {
+    if (!csm2) {
         return false;
     }
 
-    const bool cpsm16 = colorStorageMode == hardware_data::gs::kClutPsmct16;
+    const bool cpsm16 =
+        colorStorageMode == hardware_data::gs::kClutPsmct16 ||
+        colorStorageMode == hardware_data::gs::kClutPsmct16s;
     const bool cpsm32 = colorStorageMode == hardware_data::gs::kClutPsmct32;
     const bool cpsm24 = colorStorageMode == hardware_data::gs::kClutPsmct24;
     if (!cpsm16 && !cpsm32 && !cpsm24) {

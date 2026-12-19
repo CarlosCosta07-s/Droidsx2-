@@ -393,10 +393,10 @@ void testUnsupportedCsm2InputsFailWithoutCacheMutation() {
     check(!clut.loadCsm2(
               memory,
               makeTex0(hardware_data::gs::kPsmt8, 0x55U,
-                       hardware_data::gs::kClutPsmct16s, 1U, 0U, 2U),
+                       0x0BU, 1U, 0U, 2U),
               texclut) &&
               clut.cachedBasePointer0() == 0U,
-          "PSMCT16S remains unsupported until its distinct GS swizzle is implemented");
+          "unknown CPSM values do not update the CLD cache");
 
     check(!clut.loadCsm2(
               memory,
@@ -460,6 +460,79 @@ void uploadPaletteRow(EeMemoryBus& bus,
     }
 }
 
+void testPsmct16sSwizzleAndCsm2PaletteLookup() {
+    GsLocalMemory memory;
+    constexpr std::uint32_t sourceBase = 0x70U;
+    constexpr std::uint32_t sourceDbw = 1U;
+
+    // Round-trip a complete 64x64 page to detect collisions in the
+    // independent PSMCT16S block permutation and halfword lanes.
+    for (std::uint32_t y = 0U; y < 64U; ++y) {
+        for (std::uint32_t x = 0U; x < 64U; ++x) {
+            const auto value =
+                static_cast<std::uint16_t>(1U + y * 64U + x);
+            check(memory.writePsmct16sPixel(
+                      sourceBase, sourceDbw, x, y, value),
+                  "write every PSMCT16S texel in one GS page");
+        }
+    }
+    for (std::uint32_t y = 0U; y < 64U; ++y) {
+        for (std::uint32_t x = 0U; x < 64U; ++x) {
+            std::uint16_t value = 0U;
+            check(memory.readPsmct16sPixel(
+                      sourceBase, sourceDbw, x, y, value) &&
+                      value == static_cast<std::uint16_t>(1U + y * 64U + x),
+                  "read every PSMCT16S texel without address collisions");
+        }
+    }
+
+    constexpr std::uint32_t paletteX = 16U;
+    constexpr std::uint32_t paletteY = 7U;
+    for (std::uint32_t index = 0U; index < 16U; ++index) {
+        check(memory.writePsmct16sPixel(
+                  sourceBase, sourceDbw, paletteX + index, paletteY,
+                  static_cast<std::uint16_t>(0x9000U + index * 0x0111U)),
+              "seed PSMCT16S CSM2 palette source entries");
+    }
+
+    GsClut clut;
+    const std::uint64_t tex0 = makeTex0(
+        hardware_data::gs::kPsmt4, sourceBase,
+        hardware_data::gs::kClutPsmct16s, 1U, 31U, 1U);
+    const std::uint64_t texclut = makeTexclut(1U, 1U, paletteY);
+    check(clut.loadCsm2(memory, tex0, texclut),
+          "CSM2 loads PSMCT16S using its dedicated block swizzle");
+    for (std::uint32_t index = 0U; index < 16U; ++index) {
+        GsClutEntry entry{};
+        check(clut.readEntry(496U + index, entry) &&
+                  entry.rawValue == 0x9000U + index * 0x0111U &&
+                  entry.colorStorageMode == hardware_data::gs::kClutPsmct16s,
+              "PSMCT16S loads the entire CSA 31 palette bank");
+    }
+
+    constexpr std::uint32_t textureBase = 0x120U;
+    constexpr std::uint32_t textureDbw = 2U;
+    constexpr std::uint8_t indices[4] = {0U, 1U, 7U, 15U};
+    for (std::uint32_t x = 0U; x < 4U; ++x) {
+        check(memory.writePsmt4Pixel(
+                  textureBase, textureDbw, x, 0U, indices[x]),
+              "seed PSMT4 indices for PSMCT16S resolution");
+        GsClutEntry resolved{};
+        check(clut.resolveIndexedTexel(
+                  memory, tex0, textureBase, textureDbw, x, 0U, resolved) &&
+                  resolved.rawValue ==
+                      0x9000U + static_cast<std::uint32_t>(indices[x]) * 0x0111U,
+              "PSMT4 resolves PSMCT16S entries through five-bit CSA");
+    }
+
+    std::uint32_t rgba = 0U;
+    check(GsClut::expandEntryToRgba(
+              GsClutEntry{0x801FU, hardware_data::gs::kClutPsmct16s, true},
+              0x35ULL | (1ULL << 15U) | (0xD0ULL << 32U), rgba) &&
+              rgba == 0xD00000F8U,
+          "PSMCT16S shares the sixteen-bit TEXA alpha expansion");
+}
+
 void testTexaExpandsCpsm16AndCpsm24AndPreservesCpsm32() {
     const std::uint64_t texa =
         0x35ULL | (1ULL << 15U) | (0xD0ULL << 32U);
@@ -497,10 +570,11 @@ void testTexaExpandsCpsm16AndCpsm24AndPreservesCpsm32() {
               texa, rgba) &&
               rgba == 0xA1B2C3D4U,
           "PSMCT32 preserves its native RGBA value without TEXA replacement");
-    check(!GsClut::expandEntryToRgba(
-              GsClutEntry{0U, hardware_data::gs::kClutPsmct16s, true},
-              texa, rgba),
-          "PSMCT16S color expansion remains unsupported with its swizzled source");
+    check(GsClut::expandEntryToRgba(
+              GsClutEntry{0x801FU, hardware_data::gs::kClutPsmct16s, true},
+              texa, rgba) &&
+              rgba == 0xD00000F8U,
+          "PSMCT16S shares the sixteen-bit TEXA alpha expansion");
     check(!GsClut::expandEntryToRgba(
               GsClutEntry{}, texa, rgba),
           "invalid CLUT entries cannot be expanded");
@@ -625,6 +699,7 @@ int main() {
     testPsmt8Csm2CsaWrapsTheTemporaryClutAndResolvesIndices();
     testPsmt4Csm2HonorsCsaAndResolvesNibbleIndices();
     testCsm2SupportsPsmct32AndPsmct24Palettes();
+    testPsmct16sSwizzleAndCsm2PaletteLookup();
     testTexaExpandsCpsm16AndCpsm24AndPreservesCpsm32();
     testCldReloadAndBasePointerCacheRules();
     testUnsupportedCsm2InputsFailWithoutCacheMutation();
