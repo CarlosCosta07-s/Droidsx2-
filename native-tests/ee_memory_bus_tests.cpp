@@ -652,11 +652,14 @@ void testGifDmaRegListDispatchesGsRegisters() {
           "start normal GIF DMA carrying a two-register REGLIST packet");
 
     std::uint64_t firstRead = 0U;
+    std::uint64_t firstHigh = 0U;
     std::uint64_t secondRead = 0U;
-    check(bus.read128(0xB2000060U, firstRead, secondRead).succeeded() &&
+    std::uint64_t secondHigh = 0U;
+    check(bus.read128(0xB2000060U, firstRead, firstHigh).succeeded() &&
+              bus.read128(0xB2000070U, secondRead, secondHigh).succeeded() &&
               firstRead == firstRegisterValue &&
               secondRead == secondRegisterValue,
-          "REGLIST descriptor TEX0_1/TEX0_2 update adjacent GS slots while raw page reads remain available through the 128-bit path");
+          "REGLIST descriptor TEX0_1/TEX0_2 update their separate 16-byte GS register slots");
     check(!bus.dmacUnit().gifTransferActive() &&
               bus.dmacUnit().gifQwc() == 0U &&
               bus.gifUnit().adWriteCount() == 0U,
