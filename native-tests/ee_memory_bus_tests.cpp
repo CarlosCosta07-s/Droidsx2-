@@ -2,6 +2,7 @@
 #include "droidsx2/core/ps2/ee_memory.hpp"
 #include "droidsx2/core/ps2/ee_memory_bus.hpp"
 
+#include <array>
 #include <cstdint>
 #include <iostream>
 #include <string>
@@ -687,6 +688,126 @@ void testVif1D1DmaReadsGsLocalToHostIntoEeRam() {
           "VIF1_STAT exposes the cleared FDR direction");
     check(bus.write64(busdir, 0U).succeeded(),
           "BUSDIR returns to the normal host-to-GS direction after DMA");
+}
+
+void testVif1D1ReadbacksPsmct16AndPsmct16sToRamAndScratchpad() {
+    using namespace droidsx2::core::ps2;
+
+    constexpr std::array<std::uint16_t, 8U> pixels{{
+        0x0123U, 0x1456U, 0x2789U, 0x3ABCU,
+        0x4DEFU, 0x5012U, 0x6345U, 0x7678U
+    }};
+
+    const auto runFormat = [&pixels](
+        std::uint32_t psm,
+        std::uint32_t sourceBlock,
+        std::uint32_t destination,
+        bool scratchpadDestination) {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        EeMemoryBus bus(memory, cop0);
+
+        constexpr std::uint32_t bitbltbuf = 0xB2000500U;
+        constexpr std::uint32_t trxpos = 0xB2000510U;
+        constexpr std::uint32_t trxreg = 0xB2000520U;
+        constexpr std::uint32_t trxdir = 0xB2000530U;
+        constexpr std::uint32_t hwreg = 0xB2000540U;
+        constexpr std::uint32_t busdir = 0xB2001040U;
+        constexpr std::uint32_t dmacCtrl = 0xB000E000U;
+        constexpr std::uint32_t dmacStat = 0xB000E010U;
+        constexpr std::uint32_t vif1Stat = 0xB0003C00U;
+        constexpr std::uint32_t vif1Madr = 0xB0009010U;
+        constexpr std::uint32_t vif1Qwc = 0xB0009020U;
+        constexpr std::uint32_t vif1Chcr = 0xB0009000U;
+
+        const std::uint64_t uploadConfig =
+            (static_cast<std::uint64_t>(sourceBlock) << 32U) |
+            (1ULL << 48U) |
+            (static_cast<std::uint64_t>(psm) << 56U);
+        check(bus.write64(bitbltbuf, uploadConfig).succeeded(),
+              "16-bit D1 setup configures the GS destination surface");
+        check(bus.write64(trxpos, 0U).succeeded(),
+              "16-bit D1 setup selects the upload origin");
+        check(bus.write64(trxreg, 8U | (1ULL << 32U)).succeeded(),
+              "16-bit D1 setup selects eight pixels");
+        check(bus.write64(trxdir, 0U).succeeded(),
+              "16-bit D1 setup opens host-to-local transfer");
+
+        std::array<std::uint64_t, 2U> expected{};
+        for (std::size_t word = 0U; word < expected.size(); ++word) {
+            for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+                expected[word] |=
+                    static_cast<std::uint64_t>(pixels[word * 4U + lane]) <<
+                    (lane * 16U);
+            }
+            check(bus.write64(hwreg, expected[word]).succeeded(),
+                  "16-bit D1 setup uploads four pixels through HWREG");
+        }
+
+        const std::uint64_t readbackConfig =
+            static_cast<std::uint64_t>(sourceBlock) |
+            (1ULL << 16U) |
+            (static_cast<std::uint64_t>(psm) << 24U);
+        check(bus.write64(bitbltbuf, readbackConfig).succeeded(),
+              "BITBLTBUF selects the 16-bit readback source");
+        check(bus.write64(trxpos, 0U).succeeded(),
+              "TRXPOS selects the 16-bit readback origin");
+        check(bus.write64(trxreg, 8U | (1ULL << 32U)).succeeded(),
+              "TRXREG selects eight 16-bit pixels");
+        check(bus.write64(busdir, 1U).succeeded(),
+              "BUSDIR routes the 16-bit readback toward the EE");
+
+        const std::uint32_t dmaDestination = scratchpadDestination
+            ? 0x80000000U : destination;
+        check(bus.write32(dmacCtrl, 1U).succeeded() &&
+                  bus.write32(vif1Madr, dmaDestination).succeeded() &&
+                  bus.write32(vif1Qwc, 1U).succeeded() &&
+                  bus.write32(vif1Chcr, EeDmac::kChcrStartMask).succeeded(),
+              "D1 starts a single-quadword transfer for the 16-bit source");
+        check(bus.write32(vif1Stat,
+                          hardware_data::ee::kVif1StatusFields[11].mask).succeeded(),
+              "VIF1 FDR selects FIFO-to-memory mode");
+
+        std::uint32_t chcr = 0U;
+        check(bus.read32(vif1Chcr, chcr).succeeded() &&
+                  (chcr & EeDmac::kChcrStartMask) != 0U,
+              "D1 waits until the GS local-to-host stream is armed");
+        check(bus.write64(trxdir, 1U).succeeded(),
+              "TRXDIR starts and releases the 16-bit local-to-host stream");
+
+        std::uint64_t actualLow = 0U;
+        std::uint64_t actualHigh = 0U;
+        bool dataMatches = false;
+        if (scratchpadDestination) {
+            dataMatches =
+                memory.read64(EeMemory::kScratchpadBase, actualLow) &&
+                memory.read64(EeMemory::kScratchpadBase + 8U, actualHigh);
+        } else {
+            const std::uint32_t destinationVirtual = 0x80000000U | destination;
+            dataMatches = bus.read128(
+                destinationVirtual, actualLow, actualHigh).succeeded();
+        }
+        check(dataMatches && actualLow == expected[0U] &&
+                  actualHigh == expected[1U],
+              "D1 preserves all eight 16-bit pixels and their order in EE memory");
+        check(bus.read32(vif1Chcr, chcr).succeeded() &&
+                  (chcr & EeDmac::kChcrStartMask) == 0U,
+              "D1 clears STR after the 16-bit readback quadword");
+        std::uint32_t stat = 0U;
+        check(bus.read32(dmacStat, stat).succeeded() &&
+                  (stat & (1U << 1U)) != 0U,
+              "16-bit D1 completion raises the channel-1 interrupt flag");
+        check(bus.readGsLocalToHostQword(actualLow, actualHigh) == false,
+              "16-bit GS readback stream is exhausted after D1");
+        check(bus.write32(vif1Stat, 0U).succeeded(),
+              "16-bit D1 test clears VIF1 FDR");
+        check(bus.write64(busdir, 0U).succeeded(),
+              "16-bit D1 test restores BUSDIR");
+    };
+
+    runFormat(hardware_data::gs::kPsmct16, 0x240U, 0x5000U, false);
+    runFormat(hardware_data::gs::kPsmct16s, 0x260U, 0U, true);
 }
 
 void testGifDmaChannel2NormalTransfer() {
@@ -1818,6 +1939,7 @@ int main() {
     testGifRegistersAndPath2Fifo();
     testBootstrapMmioAndEeRootCounters();
     testVif1D1DmaReadsGsLocalToHostIntoEeRam();
+    testVif1D1ReadbacksPsmct16AndPsmct16sToRamAndScratchpad();
     testGifDmaChannel2NormalTransfer();
     testGifDmaRegListDispatchesGsRegisters();
     testGifImageUploadPath2Psmct32PageWrap();
