@@ -51,7 +51,24 @@ public:
                           std::uint32_t y,
                           std::uint16_t& pixel) const noexcept;
 
+    bool writePsmt8Pixel(std::uint32_t basePointer,
+                         std::uint32_t bufferWidthUnits64,
+                         std::uint32_t x,
+                         std::uint32_t y,
+                         std::uint8_t pixel) noexcept;
+
+    bool readPsmt8Pixel(std::uint32_t basePointer,
+                        std::uint32_t bufferWidthUnits64,
+                        std::uint32_t x,
+                        std::uint32_t y,
+                        std::uint8_t& pixel) const noexcept;
+
 private:
+    static bool pixelByteAddress(std::uint32_t basePointer,
+                                 std::uint32_t bufferWidthUnits64,
+                                 std::uint32_t x,
+                                 std::uint32_t y,
+                                 std::size_t& byteAddress) noexcept;
     static bool pixelHalfWordAddress(std::uint32_t basePointer,
                                      std::uint32_t bufferWidthPages,
                                      std::uint32_t x,

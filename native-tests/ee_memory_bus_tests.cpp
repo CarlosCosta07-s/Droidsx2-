@@ -882,9 +882,9 @@ void testGifImageUploadPath2Psmct32PageWrap() {
     cop0.reset();
     EeMemoryBus bus(memory, cop0);
 
-    // The 3x2 rectangle crosses both the 64x32 page edge and the 4 MiB
+    // The 4x2 rectangle crosses the 64x32 page edge and the 4 MiB
     // local-memory boundary. DBW=2 defines the horizontal page pitch.
-    configureGsHostToLocalTransfer(bus, 0x3FFFU, 2U, 62U, 31U, 3U, 2U);
+    configureGsHostToLocalTransfer(bus, 0x3FFFU, 2U, 62U, 31U, 4U, 2U);
 
     constexpr std::uint64_t imageTag =
         2ULL | (1ULL << 15U) | (2ULL << 58U);
@@ -894,27 +894,27 @@ void testGifImageUploadPath2Psmct32PageWrap() {
     constexpr std::uint64_t secondHigh = 0x8888888877777777ULL;
 
     check(bus.write128(0xB0006000U, imageTag, 0U).succeeded(),
-          "Path-2 accepts an IMAGE tag for a six-pixel PSMCT32 upload");
+          "Path-2 accepts an IMAGE tag for an eight-pixel PSMCT32 upload");
     check(bus.write128(0xB0006000U, firstLow, firstHigh).succeeded() &&
               bus.write128(0xB0006000U, secondLow, secondHigh).succeeded(),
           "Path-2 forwards two complete image payload QWs to the GS");
 
-    const std::uint32_t expected[6] = {
-        0x11111111U, 0x22222222U, 0x33333333U,
-        0x44444444U, 0x55555555U, 0x66666666U
+    const std::uint32_t expected[8] = {
+        0x11111111U, 0x22222222U, 0x33333333U, 0x44444444U,
+        0x55555555U, 0x66666666U, 0x77777777U, 0x88888888U
     };
     for (std::uint32_t row = 0U; row < 2U; ++row) {
-        for (std::uint32_t column = 0U; column < 3U; ++column) {
+        for (std::uint32_t column = 0U; column < 4U; ++column) {
             std::uint32_t actual = 0U;
             check(bus.readGsLocalMemoryPsmct32(
                       0x3FFFU, 2U, 62U + column, 31U + row, actual) &&
-                      actual == expected[row * 3U + column],
+                      actual == expected[row * 4U + column],
                   "PSMCT32 image upload preserves pixel order across page and VRAM wrap");
         }
     }
     check(bus.gsImageTransferPixelsRemaining() == 0U &&
               bus.gifUnit().path2Format() == GifUnit::Path2Format::Idle,
-          "IMAGE completes six transfer pixels and consumes padded payload words");
+          "IMAGE completes eight transfer pixels and consumes padded payload words");
 }
 
 void testGifImageUploadPath3DmaPsmct32() {
@@ -967,10 +967,10 @@ void testGifImageUploadPath2Psmct16PageAndVramWrap() {
     cop0.reset();
     EeMemoryBus bus(memory, cop0);
 
-    // PSMCT16 uses 64x64 pages. This 3x3 region crosses both page axes
+    // PSMCT16 uses 64x64 pages. This 4x3 region crosses both page axes
     // and wraps page addresses at the 4 MiB VRAM boundary.
     configureGsHostToLocalTransfer(
-        bus, 0x3FFFU, 2U, 63U, 63U, 3U, 3U,
+        bus, 0x3FFFU, 2U, 63U, 63U, 4U, 3U,
         hardware_data::gs::kPsmct16);
 
     constexpr std::uint64_t imageTag =
@@ -983,33 +983,33 @@ void testGifImageUploadPath2Psmct16PageAndVramWrap() {
         0x1106ULL << 16U | 0x1105ULL;
     constexpr std::uint64_t secondPayloadLow = 0x110CULL << 48U |
         0x110BULL << 32U | 0x110AULL << 16U | 0x1109ULL;
-    constexpr std::uint64_t secondPayloadHigh = 0x1100ULL;
+    constexpr std::uint64_t secondPayloadHigh = 0xEEEEEEEEEEEEEEEEULL;
 
     check(bus.write128(0xB0006000U, imageTag, 0U).succeeded(),
-          "Path-2 accepts a two-QW IMAGE tag for nine PSMCT16 pixels");
+          "Path-2 accepts a two-QW IMAGE tag for twelve PSMCT16 pixels");
     check(bus.write128(
               0xB0006000U, firstPayloadLow, firstPayloadHigh).succeeded() &&
               bus.write128(
                   0xB0006000U, secondPayloadLow, secondPayloadHigh).succeeded(),
           "Path-2 carries the PSMCT16 pixel stream continuously across GIF QWs");
 
-    const std::uint16_t expected[9] = {
-        0x1101U, 0x1102U, 0x1103U,
-        0x1104U, 0x1105U, 0x1106U,
-        0x1107U, 0x1108U, 0x1109U
+    const std::uint16_t expected[12] = {
+        0x1101U, 0x1102U, 0x1103U, 0x1104U,
+        0x1105U, 0x1106U, 0x1107U, 0x1108U,
+        0x1109U, 0x110AU, 0x110BU, 0x110CU
     };
     for (std::uint32_t row = 0U; row < 3U; ++row) {
-        for (std::uint32_t column = 0U; column < 3U; ++column) {
+        for (std::uint32_t column = 0U; column < 4U; ++column) {
             std::uint16_t actual = 0U;
             check(bus.readGsLocalMemoryPsmct16(
                       0x3FFFU, 2U, 63U + column, 63U + row, actual) &&
-                      actual == expected[row * 3U + column],
+                      actual == expected[row * 4U + column],
                   "PSMCT16 upload preserves halfword order across page and VRAM wrap");
         }
     }
     check(bus.gsImageTransferPixelsRemaining() == 0U &&
               bus.gifUnit().path2Format() == GifUnit::Path2Format::Idle,
-          "nine-pixel PSMCT16 transfer completes and ignores trailing QW padding");
+          "twelve-pixel PSMCT16 transfer completes and ignores trailing QW padding");
 }
 
 void testGifImageUploadPath2Psmct24ContinuousBitstream() {
@@ -1019,33 +1019,30 @@ void testGifImageUploadPath2Psmct24ContinuousBitstream() {
     cop0.reset();
     EeMemoryBus bus(memory, cop0);
 
-    configureGsHostToLocalTransfer(bus, 0x3FFFU, 2U, 63U, 31U, 1U, 1U);
+    configureGsHostToLocalTransfer(bus, 0x3FFFU, 2U, 63U, 31U, 2U, 1U);
     constexpr std::uint64_t seedTag =
         1ULL | (1ULL << 15U) | (2ULL << 58U);
     check(bus.write128(0xB0006000U, seedTag, 0U).succeeded() &&
               bus.write128(0xB0006000U, 0xAA123456U, 0U).succeeded(),
           "seed the PSMCT24 target with a nonzero upper byte");
 
-    // Nine RGB24 pixels occupy 27 bytes and span two 128-bit GIF QWs.
+    // Twenty-four RGB24 pixels occupy 72 bytes and span five 128-bit GIF QWs.
     configureGsHostToLocalTransfer(
-        bus, 0x3FFFU, 2U, 63U, 31U, 3U, 3U,
+        bus, 0x3FFFU, 2U, 63U, 31U, 8U, 3U,
         hardware_data::gs::kPsmct24);
     constexpr std::uint64_t imageTag =
-        2ULL | (1ULL << 15U) | (2ULL << 58U);
-    const std::uint32_t expected[9] = {
-        0x030201U, 0x060504U, 0x090807U,
-        0x0C0B0AU, 0x0F0E0DU, 0x121110U,
-        0x151413U, 0x181716U, 0x1B1A19U
-    };
-    std::uint8_t packed[32]{};
-    for (std::uint32_t index = 0U; index < 9U; ++index) {
+        5ULL | (1ULL << 15U) | (2ULL << 58U);
+    std::uint32_t expected[24]{};
+    std::uint8_t packed[80]{};
+    for (std::uint32_t index = 0U; index < 24U; ++index) {
+        expected[index] = 0x030201U + index * 0x030303U;
         packed[index * 3U] = static_cast<std::uint8_t>(expected[index]);
         packed[index * 3U + 1U] =
             static_cast<std::uint8_t>(expected[index] >> 8U);
         packed[index * 3U + 2U] =
             static_cast<std::uint8_t>(expected[index] >> 16U);
     }
-    for (std::uint32_t index = 27U; index < 32U; ++index) {
+    for (std::uint32_t index = 72U; index < 80U; ++index) {
         packed[index] = 0xEEU;
     }
     const auto makeQword = [&packed](std::uint32_t byteOffset,
@@ -1060,22 +1057,29 @@ void testGifImageUploadPath2Psmct24ContinuousBitstream() {
                     (index * 8U);
         }
     };
-    std::uint64_t low0 = 0U, high0 = 0U, low1 = 0U, high1 = 0U;
-    makeQword(0U, low0, high0);
-    makeQword(16U, low1, high1);
+    std::uint64_t qwordLow[5]{};
+    std::uint64_t qwordHigh[5]{};
+    for (std::uint32_t qword = 0U; qword < 5U; ++qword) {
+        makeQword(qword * 16U, qwordLow[qword], qwordHigh[qword]);
+    }
 
     check(bus.write128(0xB0006000U, imageTag, 0U).succeeded(),
-          "Path-2 accepts a two-QW PSMCT24 IMAGE tag");
-    check(bus.write128(0xB0006000U, low0, high0).succeeded() &&
-              bus.write128(0xB0006000U, low1, high1).succeeded(),
-          "PSMCT24 payload continues its partial pixel across the GIF QW boundary");
+          "Path-2 accepts a five-QW PSMCT24 IMAGE tag");
+    bool payloadAccepted = true;
+    for (std::uint32_t qword = 0U; qword < 5U; ++qword) {
+        payloadAccepted = bus.write128(
+            0xB0006000U, qwordLow[qword], qwordHigh[qword]).succeeded() &&
+            payloadAccepted;
+    }
+    check(payloadAccepted,
+          "PSMCT24 payload keeps its partial pixel aligned across all GIF QWs");
 
     for (std::uint32_t row = 0U; row < 3U; ++row) {
-        for (std::uint32_t column = 0U; column < 3U; ++column) {
+        for (std::uint32_t column = 0U; column < 8U; ++column) {
             std::uint32_t pixel = 0U;
             check(bus.readGsLocalMemoryPsmct24(
                       0x3FFFU, 2U, 63U + column, 31U + row, pixel) &&
-                      pixel == expected[row * 3U + column],
+                      pixel == expected[row * 8U + column],
                   "PSMCT24 upload reconstructs packed RGB bytes in pixel order");
         }
     }
@@ -1087,7 +1091,163 @@ void testGifImageUploadPath2Psmct24ContinuousBitstream() {
           "PSMCT24 writes RGB24 and preserves the destination's upper byte");
     check(bus.gsImageTransferPixelsRemaining() == 0U &&
               bus.gifUnit().path2Format() == GifUnit::Path2Format::Idle,
-          "PSMCT24 completes nine pixels and ignores trailing GIF padding bytes");
+          "PSMCT24 completes twenty-four pixels and ignores trailing GIF padding bytes");
+}
+
+void testGifImageUploadPath2Psmt8PageAndVramWrap() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    // PSMT8 DBW counts 64-pixel units, so DBW=4 yields two 128-pixel pages
+    // per row. This rectangle crosses both page axes and wraps 4 MiB of VRAM.
+    configureGsHostToLocalTransfer(
+        bus, 0x3FFFU, 4U, 126U, 63U, 8U, 4U,
+        hardware_data::gs::kPsmt8);
+
+    constexpr std::uint64_t imageTag =
+        2ULL | (1ULL << 15U) | (2ULL << 58U);
+    std::uint8_t expected[32]{};
+    std::uint64_t payloadLow[2]{};
+    std::uint64_t payloadHigh[2]{};
+    for (std::uint32_t index = 0U; index < 32U; ++index) {
+        expected[index] = static_cast<std::uint8_t>(0x40U + index);
+        const std::uint32_t qword = index / 16U;
+        const std::uint32_t byteInQword = index % 16U;
+        if (byteInQword < 8U) {
+            payloadLow[qword] |=
+                static_cast<std::uint64_t>(expected[index]) <<
+                (byteInQword * 8U);
+        } else {
+            payloadHigh[qword] |=
+                static_cast<std::uint64_t>(expected[index]) <<
+                ((byteInQword - 8U) * 8U);
+        }
+    }
+
+    check(bus.write128(0xB0006000U, imageTag, 0U).succeeded(),
+          "Path-2 accepts a two-QW PSMT8 IMAGE tag");
+    check(bus.write128(
+              0xB0006000U, payloadLow[0], payloadHigh[0]).succeeded() &&
+              bus.write128(
+                  0xB0006000U, payloadLow[1], payloadHigh[1]).succeeded(),
+          "Path-2 unpacks sixteen 8-bit texture indices from each GIF QW");
+
+    for (std::uint32_t row = 0U; row < 4U; ++row) {
+        for (std::uint32_t column = 0U; column < 8U; ++column) {
+            std::uint8_t actual = 0U;
+            check(bus.readGsLocalMemoryPsmt8(
+                      0x3FFFU, 4U, 126U + column, 63U + row, actual) &&
+                      actual == expected[row * 8U + column],
+                  "PSMT8 upload preserves index order across pages and VRAM wrap");
+        }
+    }
+    check(bus.gsImageTransferPixelsRemaining() == 0U &&
+              bus.gifUnit().path2Format() == GifUnit::Path2Format::Idle,
+          "PSMT8 transfer completes all thirty-two indices");
+}
+
+void testPsmt8RejectsInvalidTransferAlignment() {
+    using namespace droidsx2::core::ps2;
+    constexpr std::uint64_t imageTag =
+        1ULL | (1ULL << 15U) | (2ULL << 58U);
+
+    {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        EeMemoryBus bus(memory, cop0);
+        configureGsHostToLocalTransfer(
+            bus, 4U, 4U, 3U, 0U, 8U, 1U, hardware_data::gs::kPsmt8);
+        check(bus.write128(0xB0006000U, imageTag, 0U).succeeded(),
+              "GIF can consume a PSMT8 tag with unaligned destination geometry");
+        check(bus.write128(0xB0006000U, 0x1111111111111111ULL,
+                           0x2222222222222222ULL).succeeded(),
+              "GIF consumes the invalid PSMT8 payload without crashing");
+        std::uint8_t index = 0xFFU;
+        check(bus.readGsLocalMemoryPsmt8(4U, 4U, 3U, 0U, index) && index == 0U &&
+                  bus.gsImageTransferPixelsRemaining() == 0U,
+              "odd PSMT8 destination X does not start a local-memory upload");
+    }
+
+    {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        EeMemoryBus bus(memory, cop0);
+        configureGsHostToLocalTransfer(
+            bus, 4U, 4U, 2U, 0U, 7U, 1U, hardware_data::gs::kPsmt8);
+        check(bus.write128(0xB0006000U, imageTag, 0U).succeeded() &&
+                  bus.write128(0xB0006000U, 0x3333333333333333ULL,
+                               0x4444444444444444ULL).succeeded(),
+              "GIF consumes a PSMT8 payload with invalid transfer width");
+        check(bus.gsImageTransferPixelsRemaining() == 0U,
+              "PSMT8 width not divisible by eight is rejected");
+    }
+
+    {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        EeMemoryBus bus(memory, cop0);
+        configureGsHostToLocalTransfer(
+            bus, 4U, 3U, 2U, 0U, 8U, 1U, hardware_data::gs::kPsmt8);
+        check(bus.write128(0xB0006000U, imageTag, 0U).succeeded() &&
+                  bus.write128(0xB0006000U, 0x5555555555555555ULL,
+                               0x6666666666666666ULL).succeeded(),
+              "GIF consumes a PSMT8 payload with odd DBW");
+        check(bus.gsImageTransferPixelsRemaining() == 0U,
+              "odd PSMT8 DBW is rejected before a transfer starts");
+    }
+}
+
+void testPsmt8SwizzleRoundTripsOneCompleteBlock() {
+    using namespace droidsx2::core::ps2;
+    GsLocalMemory localMemory;
+
+    for (std::uint32_t y = 0U; y < 16U; ++y) {
+        for (std::uint32_t x = 0U; x < 16U; ++x) {
+            const auto value = static_cast<std::uint8_t>(y * 16U + x);
+            check(localMemory.writePsmt8Pixel(0U, 2U, x, y, value),
+                  "PSMT8 writes every coordinate in a complete 16x16 block");
+        }
+    }
+
+    for (std::uint32_t y = 0U; y < 16U; ++y) {
+        for (std::uint32_t x = 0U; x < 16U; ++x) {
+            std::uint8_t actual = 0U;
+            const auto expected = static_cast<std::uint8_t>(y * 16U + x);
+            check(localMemory.readPsmt8Pixel(0U, 2U, x, y, actual) &&
+                      actual == expected,
+                  "PSMT8 swizzle has unique, stable storage for all 256 indices in a block");
+        }
+    }
+}
+
+void testPsmt8ByteLanesAliasGsWordStorage() {
+    using namespace droidsx2::core::ps2;
+    GsLocalMemory localMemory;
+    check(localMemory.writePsmt8Pixel(0U, 2U, 0U, 0U, 0x11U) &&
+              localMemory.writePsmt8Pixel(0U, 2U, 1U, 0U, 0x22U) &&
+              localMemory.writePsmt8Pixel(0U, 2U, 0U, 1U, 0x33U) &&
+              localMemory.writePsmt8Pixel(0U, 2U, 2U, 0U, 0x44U),
+          "PSMT8 writes individual byte lanes inside GS local-memory words");
+
+    std::uint32_t word = 0U;
+    check(localMemory.readPsmct32Pixel(0U, 1U, 0U, 0U, word) &&
+              word == 0x00000011U,
+          "PSMT8 coordinate (0,0) aliases the first byte of CT32 word zero");
+    check(localMemory.readPsmct32Pixel(0U, 1U, 1U, 0U, word) &&
+              word == 0x00000022U,
+          "PSMT8 coordinate (1,0) aliases the first byte of CT32 word one");
+    check(localMemory.readPsmct32Pixel(0U, 1U, 0U, 1U, word) &&
+              word == 0x00000033U,
+          "PSMT8 coordinate (0,1) aliases the first byte of CT32 word two");
+    check(localMemory.readPsmct32Pixel(0U, 1U, 2U, 0U, word) &&
+              word == 0x00000044U,
+          "PSMT8 coordinate (2,0) aliases the first byte of CT32 word four");
 }
 
 void testGifDmaChainScratchpadSourceWrap() {
@@ -1386,6 +1546,10 @@ int main() {
     testGifImageUploadPath3DmaPsmct32();
     testGifImageUploadPath2Psmct16PageAndVramWrap();
     testGifImageUploadPath2Psmct24ContinuousBitstream();
+    testGifImageUploadPath2Psmt8PageAndVramWrap();
+    testPsmt8RejectsInvalidTransferAlignment();
+    testPsmt8SwizzleRoundTripsOneCompleteBlock();
+    testPsmt8ByteLanesAliasGsWordStorage();
     testGifDmaPhysicalAddressAliasMask();
     testGifDmaInvalidSourceRaisesBusError();
     testGifDmaPathArbitrationAndFifoBackpressure();

@@ -125,6 +125,11 @@ public:
                                   std::uint32_t x,
                                   std::uint32_t y,
                                   std::uint32_t& pixel) const noexcept;
+    bool readGsLocalMemoryPsmt8(std::uint32_t basePointer,
+                                std::uint32_t bufferWidthUnits64,
+                                std::uint32_t x,
+                                std::uint32_t y,
+                                std::uint8_t& index) const noexcept;
     std::uint64_t gsImageTransferPixelsRemaining() const noexcept;
 
     /** Converts a failed bus access into the corresponding R5900 exception. */
@@ -199,7 +204,7 @@ private:
     std::array<std::uint8_t, 0x1000U> gsPrivilegedPage1_{};
     GsLocalMemory gsLocalMemory_{};
     std::uint32_t gsTransferBaseBlock_ = 0U;
-    std::uint32_t gsTransferBufferWidthPages_ = 0U;
+    std::uint32_t gsTransferBufferWidth_ = 0U;
     std::uint32_t gsTransferPixelStorageMode_ = 0U;
     std::uint32_t gsTransferDestinationX_ = 0U;
     std::uint32_t gsTransferDestinationY_ = 0U;

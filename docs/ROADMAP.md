@@ -135,7 +135,8 @@ Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte 
 - [x] Encaminhar payloads IMAGE/IMAGE2 Path 2/Path 3 para transferências host→local PSMCT32, incluindo BITBLTBUF, TRXPOS, TRXREG, TRXDIR, empacotamento de QWs e mapeamento local swizzled por página/bloco/coluna.
 - [x] Implementar transferências host→local PSMCT16, com páginas 64×64, blocos 16×8, armazenamento de dois pixels por palavra de 32 bits e regressão de limites de página/VRAM.
 - [x] Implementar transferências host→local PSMCT24: fluxo RGB de 24 bits contínuo entre QWs, endereçamento swizzled compartilhado com PSMCT32 e preservação do byte superior da VRAM.
-- [ ] Implementar formatos indexados, outras direções TRXPOS, transferências local→host/local→local, HWREG e temporização real.
+- [x] Armazenar índices PSMT8 em transferências GIF IMAGE/IMAGE2, com páginas de 128×64, blocos de 16×16, bytes swizzled e wrap de VRAM. A leitura CLUT/TEXCLUT para produzir cores ainda não está conectada ao renderizador.
+- [ ] Implementar PSMT4/PSMT8H e formatos indexados restantes, CLUT/TEXCLUT, outras direções TRXPOS, transferências local→host/local→local, HWREG e temporização real.
 
 ## DMAC — estado de implementação
 - [x] Implementar DMAC canal 2 (GIF) nos modos normal e encadeado EE→GIF, com Path 3, avanço MADR/QWC, tags REFE/CNT/NEXT/REF/REFS/CALL/RET/END, pilha ASR0/ASR1, CHCR.TAG, TIE+IRQ, bloqueio master, arbitragem/FIFO e gate inicial STADR para REFS.

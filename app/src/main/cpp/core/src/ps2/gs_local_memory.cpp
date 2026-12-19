@@ -42,6 +42,28 @@ constexpr std::array<std::uint8_t, 32> kPsmct16ColumnHalf{{
     0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
     1U, 1U, 1U, 1U, 1U, 1U, 1U, 1U
 }};
+
+constexpr std::array<std::uint8_t, 32> kPsmt8BlockLayout{{
+    0U, 1U, 4U, 5U, 16U, 17U, 20U, 21U,
+    2U, 3U, 6U, 7U, 18U, 19U, 22U, 23U,
+    8U, 9U, 12U, 13U, 24U, 25U, 28U, 29U,
+    10U, 11U, 14U, 15U, 26U, 27U, 30U, 31U
+}};
+
+constexpr std::uint8_t psmt8ByteOffset(
+    std::uint32_t x, std::uint32_t y) noexcept {
+    // The eight coordinate bits are permuted/XORed into the byte lane used
+    // by the GS's 16x16 PSMT8 block layout.
+    return static_cast<std::uint8_t>(
+        ((x & 0x01U) != 0U ? 0x04U : 0U) ^
+        ((x & 0x02U) != 0U ? 0x10U : 0U) ^
+        ((x & 0x04U) != 0U ? 0x20U : 0U) ^
+        ((x & 0x08U) != 0U ? 0x02U : 0U) ^
+        ((y & 0x01U) != 0U ? 0x08U : 0U) ^
+        ((y & 0x02U) != 0U ? 0x21U : 0U) ^
+        ((y & 0x04U) != 0U ? 0x60U : 0U) ^
+        ((y & 0x08U) != 0U ? 0x80U : 0U));
+}
 } // namespace
 
 GsLocalMemory::GsLocalMemory()
@@ -226,6 +248,86 @@ bool GsLocalMemory::readPsmct16Pixel(
 
     const std::uint32_t shift = static_cast<std::uint32_t>(halfWord) * 16U;
     pixel = static_cast<std::uint16_t>((words_[address] >> shift) & 0xFFFFU);
+    return true;
+}
+
+bool GsLocalMemory::pixelByteAddress(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthUnits64,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::size_t& byteAddress) noexcept {
+    // DBW is expressed in 64-pixel units. PSMT8 pages are 128 pixels wide,
+    // so a valid row pitch uses an even DBW and contains DBW / 2 pages.
+    if (basePointer > 0x3FFFU || bufferWidthUnits64 < 2U ||
+        bufferWidthUnits64 > 0x3FU || (bufferWidthUnits64 & 1U) != 0U ||
+        x > 0x7FFU || y > 0x7FFU) {
+        return false;
+    }
+
+    const std::uint32_t pagesPerRow = bufferWidthUnits64 / 2U;
+    const std::uint32_t pageX = x / 128U;
+    const std::uint32_t pageY = y / 64U;
+    const std::uint32_t page = pageX + pageY * pagesPerRow;
+    const std::uint32_t pageXPixel = x % 128U;
+    const std::uint32_t pageYPixel = y % 64U;
+
+    const std::uint32_t blockX = pageXPixel / 16U;
+    const std::uint32_t blockY = pageYPixel / 16U;
+    const std::uint32_t block =
+        kPsmt8BlockLayout[blockX + blockY * 8U];
+    const std::uint32_t blockXPixel = pageXPixel % 16U;
+    const std::uint32_t blockYPixel = pageYPixel % 16U;
+    const std::uint32_t pixelOffset =
+        psmt8ByteOffset(blockXPixel, blockYPixel);
+
+    const std::uint64_t address =
+        static_cast<std::uint64_t>(basePointer) * 256U +
+        static_cast<std::uint64_t>(page) * 8192U +
+        static_cast<std::uint64_t>(block) * 256U +
+        pixelOffset;
+    byteAddress = static_cast<std::size_t>(
+        address & (static_cast<std::uint64_t>(kSizeBytes) - 1U));
+    return true;
+}
+
+bool GsLocalMemory::writePsmt8Pixel(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthUnits64,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::uint8_t pixel) noexcept {
+    std::size_t address = 0U;
+    if (!pixelByteAddress(
+            basePointer, bufferWidthUnits64, x, y, address)) {
+        return false;
+    }
+
+    const std::size_t word = address >> 2U;
+    const std::uint32_t shift =
+        static_cast<std::uint32_t>(address & 0x03U) * 8U;
+    const std::uint32_t mask = 0xFFU << shift;
+    words_[word] = (words_[word] & ~mask) |
+                   (static_cast<std::uint32_t>(pixel) << shift);
+    return true;
+}
+
+bool GsLocalMemory::readPsmt8Pixel(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthUnits64,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::uint8_t& pixel) const noexcept {
+    std::size_t address = 0U;
+    if (!pixelByteAddress(
+            basePointer, bufferWidthUnits64, x, y, address)) {
+        return false;
+    }
+
+    const std::uint32_t shift =
+        static_cast<std::uint32_t>(address & 0x03U) * 8U;
+    pixel = static_cast<std::uint8_t>(
+        (words_[address >> 2U] >> shift) & 0xFFU);
     return true;
 }
 
