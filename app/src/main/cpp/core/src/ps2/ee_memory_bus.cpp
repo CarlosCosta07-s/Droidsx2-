@@ -366,11 +366,26 @@ bool EeMemoryBus::readDmaQword(
     std::uint32_t physicalAddress,
     std::uint64_t& low,
     std::uint64_t& high) noexcept {
-    if (context == nullptr || (physicalAddress & 0x0FU) != 0U ||
-        physicalAddress > EeMemory::kMainRamSize - 16U) {
+    constexpr std::uint32_t kScratchpadFlag =
+        hardware_data::ee::kDmaTagFields[5].mask;
+    constexpr std::uint32_t kScratchpadOffsetMask =
+        static_cast<std::uint32_t>(EeMemory::kScratchpadSize) - 16U;
+
+    if (context == nullptr || (physicalAddress & 0x0FU) != 0U) {
         return false;
     }
     auto& bus = *static_cast<EeMemoryBus*>(context);
+
+    if ((physicalAddress & kScratchpadFlag) != 0U) {
+        const std::uint32_t scratchpadAddress =
+            EeMemory::kScratchpadBase + (physicalAddress & kScratchpadOffsetMask);
+        return bus.memory_.read64(scratchpadAddress, low) &&
+               bus.memory_.read64(scratchpadAddress + 8U, high);
+    }
+
+    if (physicalAddress > EeMemory::kMainRamSize - 16U) {
+        return false;
+    }
     return bus.memory_.read64(physicalAddress, low) &&
            bus.memory_.read64(physicalAddress + 8U, high);
 }

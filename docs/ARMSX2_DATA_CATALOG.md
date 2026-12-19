@@ -53,4 +53,4 @@ O catálogo não implementa por si só o DMAC, VIF, IPU, GS, IOP ou SIF. Também
 
 ## Implementação própria atualizada
 
-O controlador `EeDmac` do Droidsx2 implementa o canal GIF (D2) no modo normal EE→GIF, incluindo avanço de MADR/QWC, STR, DMAC_STAT, bloqueio global, erro de barramento e pausa por arbitragem/FIFO. A lógica de transferência é original e não foi copiada do arquivo Dmac.cpp. Modos encadeado, interleave, MFIFO e demais canais ainda não estão implementados.
+O controlador `EeDmac` do Droidsx2 implementa o canal GIF (D2) nos modos normal e encadeado EE→GIF. O encadeamento cobre REFE/CNT/NEXT/REF/REFS/CALL/RET/END, TADR/MADR/QWC, pilha ASR0/ASR1, CHCR.TAG, TIE+IRQ, pausa por STADR/FIFO e origem SPR com wrap circular da scratchpad de 16 KiB. O código de emulação é original. Permanecem pendentes TTE no caminho VIF1, interleave, MFIFO, outros canais e temporização real.

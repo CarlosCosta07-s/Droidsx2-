@@ -718,6 +718,213 @@ void testGifDmaPathArbitrationAndFifoBackpressure() {
           "GIF FIFO drain resumes and completes the remaining two DMA QWs");
 }
 
+
+void writeDmaTestQword(
+    droidsx2::core::ps2::EeMemory& memory,
+    std::uint32_t address,
+    std::uint64_t low,
+    std::uint64_t high,
+    const char* description) {
+    check(memory.write64(address, low) &&
+              memory.write64(address + 8U, high),
+          description);
+}
+
+void writeDmaTestTag(
+    droidsx2::core::ps2::EeMemory& memory,
+    std::uint32_t address,
+    std::uint16_t qwc,
+    std::uint8_t id,
+    std::uint32_t dataAddress,
+    bool irq = false) {
+    const std::uint32_t header =
+        static_cast<std::uint32_t>(qwc) |
+        (static_cast<std::uint32_t>(id) << 28U) |
+        (irq ? 0x80000000U : 0U);
+    const std::uint64_t low =
+        static_cast<std::uint64_t>(dataAddress) << 32U | header;
+    writeDmaTestQword(
+        memory, address, low, 0U, "write a DMA chain tag into EE RAM");
+}
+
+void writeGifTestPacket(
+    droidsx2::core::ps2::EeMemory& memory,
+    std::uint32_t address,
+    std::uint64_t payload,
+    const char* description) {
+    constexpr std::uint64_t gifTag =
+        1ULL | (1ULL << 15U) | (1ULL << 60U);
+    writeDmaTestQword(memory, address, gifTag, 0xEU,
+                      "seed a Path-3 EOP A+D GIFtag");
+    writeDmaTestQword(memory, address + 16U, payload, 0x60U, description);
+}
+
+void testGifDmaChainScratchpadSourceWrap() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t tagAddress = 0x00010000U;
+    constexpr std::uint32_t scratchpadSource = 0x80003FF0U;
+    constexpr std::uint64_t gifTag =
+        1ULL | (1ULL << 15U) | (1ULL << 60U);
+    constexpr std::uint64_t gsPayload = 0xC0DEC0DE11223344ULL;
+
+    writeDmaTestTag(
+        memory, tagAddress, 2U, 0U, scratchpadSource);
+    check(memory.write64(EeMemory::kScratchpadBase + 0x3FF0U, gifTag) &&
+              memory.write64(EeMemory::kScratchpadBase + 0x3FF8U, 0xEU) &&
+              memory.write64(EeMemory::kScratchpadBase, gsPayload) &&
+              memory.write64(EeMemory::kScratchpadBase + 8U, 0x60U),
+          "seed a two-QW GIF packet across the scratchpad wrap boundary");
+
+    check(bus.write32(0xB000E000U, 1U).succeeded() &&
+              bus.write32(0xB000A030U, tagAddress).succeeded() &&
+              bus.write32(0xB000A000U, 0x105U).succeeded(),
+          "start a GIF REFE chain whose data source is the SPR scratchpad");
+
+    std::uint32_t value = 0U;
+    check(!bus.dmacUnit().gifTransferActive(),
+          "scratchpad-backed REFE packet completes without a bus error");
+    check(bus.gifUnit().adWriteCount() == 1U &&
+              bus.gifUnit().lastAdRegister() == 0x60U &&
+              bus.gifUnit().lastAdValue() == gsPayload,
+          "scratchpad wrap feeds the next source QW into GIF Path 3");
+    check(bus.dmacUnit().gifMadr() == 0x80000010U &&
+              bus.dmacUnit().gifQwc() == 0U,
+          "SPR MADR wraps at 16 KiB while preserving the SPR address flag");
+    check(bus.read32(0xB000A000U, value).succeeded() &&
+              (value & EeDmac::kChcrStartMask) == 0U,
+          "scratchpad-backed chain clears CHCR.STR at REFE completion");
+}
+
+void testGifDmaChainTagsCallReturnAndRefsStall() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    // CNT -> NEXT -> REF -> CALL -> RET -> REFS -> END.
+    writeDmaTestTag(memory, 0x00008000U, 2U, 1U, 0U);
+    writeGifTestPacket(memory, 0x00008010U, 0x1111111111111111ULL,
+                       "seed inline CNT packet");
+    writeDmaTestTag(memory, 0x00008030U, 2U, 2U, 0x00009000U);
+    writeGifTestPacket(memory, 0x00008040U, 0x2222222222222222ULL,
+                       "seed inline NEXT packet");
+    writeDmaTestTag(memory, 0x00009000U, 2U, 3U, 0x0000A000U);
+    writeDmaTestTag(memory, 0x00009010U, 2U, 5U, 0x0000B000U);
+    writeGifTestPacket(memory, 0x00009020U, 0x3333333333333333ULL,
+                       "seed inline CALL packet");
+    writeDmaTestTag(memory, 0x0000B000U, 2U, 6U, 0U);
+    writeGifTestPacket(memory, 0x0000B010U, 0x4444444444444444ULL,
+                       "seed inline RET packet");
+    writeDmaTestTag(memory, 0x00009040U, 2U, 4U, 0x0000C000U);
+    writeGifTestPacket(memory, 0x0000A000U, 0x5555555555555555ULL,
+                       "seed external REF packet");
+    writeGifTestPacket(memory, 0x0000C000U, 0x6666666666666666ULL,
+                       "seed external REFS packet");
+    writeDmaTestTag(memory, 0x00009050U, 2U, 7U, 0U);
+    writeGifTestPacket(memory, 0x00009060U, 0x7777777777777777ULL,
+                       "seed inline END packet");
+
+    constexpr std::uint32_t dmacCtrl = 0xB000E000U;
+    constexpr std::uint32_t dmacStadr = 0xB000E060U;
+    constexpr std::uint32_t gifChcr = 0xB000A000U;
+    constexpr std::uint32_t gifTadr = 0xB000A030U;
+    constexpr std::uint32_t gifAsr0 = 0xB000A040U;
+    constexpr std::uint32_t gifAsr1 = 0xB000A050U;
+
+    check(bus.write32(dmacCtrl, 0x81U).succeeded(),
+          "enable DMAC and select GIF as the stall-control destination");
+    check(bus.write32(dmacStadr, 0x0000C010U).succeeded(),
+          "set STADR below the end of the REFS packet");
+    check(bus.write32(gifTadr, 0x00008000U).succeeded(),
+          "initialize the GIF chain tag address");
+    check(bus.write32(gifChcr, 0x105U).succeeded(),
+          "start channel 2 in chained EE-to-GIF mode");
+
+    std::uint32_t value = 0U;
+    check(bus.read32(gifTadr, value).succeeded() && value == 0x00009040U,
+          "CNT, NEXT, REF, CALL and RET update TADR before the REFS stall");
+    check(bus.dmacUnit().gifTransferActive() &&
+              bus.gifUnit().adWriteCount() == 5U,
+          "REFS stalls the chain without dropping the five preceding GIF packets");
+    check(bus.read32(gifChcr, value).succeeded() &&
+              ((value >> 4U) & 0x3U) == 0U,
+          "RET restores the call stack pointer after returning to the caller");
+    check(bus.read32(gifAsr0, value).succeeded() && value == 0U &&
+              bus.read32(gifAsr1, value).succeeded() && value == 0U,
+          "CALL/RET leave both address-stack registers empty");
+
+    check(bus.write32(dmacStadr, 0x0000C020U).succeeded(),
+          "advance STADR to release the REFS packet");
+    check(!bus.dmacUnit().gifTransferActive() &&
+              bus.gifUnit().adWriteCount() == 7U,
+          "REFS resumes and END terminates the completed GIF chain");
+    check(bus.read32(gifTadr, value).succeeded() && value == 0x00009050U,
+          "END retains its tag address in TADR after completion");
+    check(bus.read32(gifChcr, value).succeeded() &&
+              (value & EeDmac::kChcrStartMask) == 0U,
+          "completed chained GIF DMA clears CHCR.STR");
+    check(bus.read32(0xB000E010U, value).succeeded() &&
+              (value & EeDmac::kGifChannelInterruptMask) != 0U,
+          "completed chain latches the GIF channel completion flag");
+}
+
+void testGifDmaChainRefeAndTagInterrupt() {
+    using namespace droidsx2::core::ps2;
+    {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        EeMemoryBus bus(memory, cop0);
+        writeDmaTestTag(memory, 0x0000D000U, 2U, 0U, 0x0000E000U);
+        writeGifTestPacket(memory, 0x0000E000U, 0xABCDEF0011223344ULL,
+                           "seed external REFE packet");
+        check(bus.write32(0xB000E000U, 1U).succeeded() &&
+                  bus.write32(0xB000A030U, 0x0000D000U).succeeded() &&
+                  bus.write32(0xB000A000U, 0x105U).succeeded(),
+              "start a standalone REFE chain");
+        std::uint32_t value = 0U;
+        check(!bus.dmacUnit().gifTransferActive() &&
+                  bus.read32(0xB000A010U, value).succeeded() &&
+                  value == 0x0000E020U,
+              "REFE transfers from ADDR and terminates the chain");
+        check(bus.read32(0xB000A030U, value).succeeded() &&
+                  value == 0x0000D010U,
+              "REFE advances TADR past its tag before completion");
+    }
+
+    {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        EeMemoryBus bus(memory, cop0);
+        writeDmaTestTag(memory, 0x0000F000U, 2U, 1U, 0U, true);
+        writeGifTestPacket(memory, 0x0000F010U, 0x1234567890ABCDEFULL,
+                           "seed a packet with an IRQ-marked CNT tag");
+        writeDmaTestTag(memory, 0x0000F030U, 2U, 0U, 0x03000000U);
+        check(bus.write32(0xB000E000U, 1U).succeeded() &&
+                  bus.write32(0xB000A030U, 0x0000F000U).succeeded() &&
+                  bus.write32(0xB000A000U, 0x185U).succeeded(),
+              "start a TIE-enabled chain containing an IRQ-marked CNT tag");
+        std::uint32_t value = 0U;
+        check(!bus.dmacUnit().gifTransferActive() &&
+                  bus.read32(0xB000A030U, value).succeeded() &&
+                  value == 0x0000F030U,
+              "TIE plus tag IRQ stops the chain before reading the following tag");
+        check(bus.read32(0xB000A000U, value).succeeded() &&
+                  (value & EeDmac::kChcrStartMask) == 0U,
+              "tag interrupt completion clears CHCR.STR");
+        check(bus.gifUnit().adWriteCount() == 1U &&
+                  bus.gifUnit().lastAdValue() == 0x1234567890ABCDEFULL,
+              "the IRQ-marked tag payload reaches Path 3 exactly once");
+    }
+}
+
 void testBootstrapMmioAndEeRootCounters() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -777,6 +984,9 @@ int main() {
     testGifDmaChannel2NormalTransfer();
     testGifDmaInvalidSourceRaisesBusError();
     testGifDmaPathArbitrationAndFifoBackpressure();
+    testGifDmaChainScratchpadSourceWrap();
+    testGifDmaChainTagsCallReturnAndRefsStall();
+    testGifDmaChainRefeAndTagInterrupt();
     testScratchpadTlbMapping();
 
     if (failures != 0) {
