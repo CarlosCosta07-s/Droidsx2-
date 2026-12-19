@@ -554,7 +554,7 @@ void EeMemoryBus::applyGsRegisterValue(
         gsTransferHeight_ =
             static_cast<std::uint32_t>((value >> 32U) & 0x0FFFU);
         break;
-    case hardware_data::gs::kRegisterTrxdir:
+    case hardware_data::gs::kRegisterTrxdir: {
         gsTransferDirection_ = static_cast<std::uint32_t>(value & 0x03U);
         gsTransferPixelsWritten_ = 0U;
         gsTransferPixelsTotal_ =
@@ -568,6 +568,7 @@ void EeMemoryBus::applyGsRegisterValue(
             gsTransferWidth_ != 0U && gsTransferHeight_ != 0U &&
             gsTransferPixelOrder_ == 0U;
         break;
+    }
     default:
         break;
     }
