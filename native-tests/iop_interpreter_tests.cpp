@@ -1,0 +1,240 @@
+#include "droidsx2/core/ps2/iop_interpreter.hpp"
+
+#include <cstdint>
+#include <iostream>
+#include <vector>
+
+namespace {
+using namespace droidsx2::core::ps2;
+int failures = 0;
+
+void check(bool condition, const char* message) {
+    if (!condition) {
+        ++failures;
+        std::cerr << "[FAIL] " << message << '\n';
+    }
+}
+
+std::uint32_t encodeI(std::uint32_t opcode, std::uint32_t rs,
+                      std::uint32_t rt, std::uint16_t immediate) {
+    return (opcode << 26U) | (rs << 21U) | (rt << 16U) | immediate;
+}
+std::uint32_t encodeR(std::uint32_t rs, std::uint32_t rt,
+                      std::uint32_t rd, std::uint32_t shift,
+                      std::uint32_t function) {
+    return (rs << 21U) | (rt << 16U) | (rd << 11U) |
+           (shift << 6U) | function;
+}
+std::uint32_t encodeCop0(std::uint32_t operation, std::uint32_t rt,
+                         std::uint32_t rd, std::uint32_t function = 0U) {
+    return (0x10U << 26U) | (operation << 21U) |
+           (rt << 16U) | (rd << 11U) | function;
+}
+
+struct Fixture final {
+    EeMemory eeMemory{};
+    IopMemory iopMemory{eeMemory};
+    IopInterpreter cpu{iopMemory};
+
+    Fixture() {
+        std::vector<std::uint8_t> bios(EeMemory::kBiosSize, 0U);
+        check(eeMemory.loadBiosBytes(bios.data(), bios.size()),
+              "load a BIOS fixture for read-only ROM checks");
+        cpu.reset();
+    }
+
+    void program(const std::vector<std::uint32_t>& words) {
+        iopMemory.reset();
+        for (std::size_t index = 0U; index < words.size(); ++index) {
+            check(iopMemory.write32(static_cast<std::uint32_t>(index * 4U),
+                                    words[index]),
+                  "write synthetic IOP program word");
+        }
+        cpu.reset();
+        cpu.stateForTesting().pc = 0x80000000U;
+    }
+
+    void run(std::uint32_t steps) {
+        for (std::uint32_t index = 0U; index < steps; ++index) {
+            if (cpu.step().status != IopStepStatus::Executed) break;
+        }
+    }
+};
+
+void testResetVectorAndIntegerArithmetic() {
+    Fixture fixture;
+    check(fixture.cpu.state().pc == 0xBFC00000U,
+          "IOP interpreter reset PC starts at the boot ROM vector");
+    check((fixture.cpu.state().cop0[12] & (1U << 22U)) != 0U,
+          "IOP reset selects boot exception vectors");
+
+    fixture.program({
+        encodeI(0x09U, 0U, 1U, 0xFFF9U),
+        encodeI(0x09U, 0U, 2U, 3U),
+        encodeR(1U, 2U, 3U, 0U, 0x21U),
+        encodeR(1U, 2U, 4U, 0U, 0x2AU),
+        encodeR(1U, 2U, 5U, 0U, 0x26U),
+        encodeR(0U, 3U, 6U, 4U, 0x00U),
+        0U
+    });
+    fixture.run(6U);
+
+    check(fixture.cpu.state().gpr[3] == 0xFFFFFFFCU,
+          "ADDIU and ADDU preserve 32-bit wraparound");
+    check(fixture.cpu.state().gpr[4] == 1U,
+          "SLT performs signed 32-bit comparison");
+    check(fixture.cpu.state().gpr[5] == (0xFFFFFFF9U ^ 3U),
+          "XOR operates on 32-bit registers");
+    check(fixture.cpu.state().gpr[6] == 0xFFFFFFC0U,
+          "SLL shifts a 32-bit register");
+    check(fixture.cpu.state().gpr[0] == 0U,
+          "register zero remains hardwired to zero");
+}
+
+void testBranchDelayAndLink() {
+    Fixture fixture;
+    fixture.program({
+        encodeI(0x09U, 0U, 1U, 0U),
+        encodeI(0x04U, 0U, 0U, 2U),
+        encodeI(0x09U, 1U, 1U, 1U),
+        encodeI(0x09U, 1U, 1U, 20U),
+        encodeI(0x09U, 1U, 1U, 2U)
+    });
+    fixture.run(4U);
+    check(fixture.cpu.state().gpr[1] == 3U,
+          "branch delay instruction retires before the target");
+    check(fixture.cpu.state().pc == 0x80000014U,
+          "taken branch redirects after exactly one delay slot");
+
+    fixture.program({
+        (0x03U << 26U) | 0x00000004U,
+        0U, 0U, 0U, 0U
+    });
+    fixture.run(1U);
+    check(fixture.cpu.state().gpr[31] == 0x80000008U,
+          "JAL stores the PC plus eight return address");
+    check(fixture.cpu.state().branchPending,
+          "JAL schedules a delay slot");
+}
+
+void testLoadDelayAndWordMergeInstructions() {
+    Fixture fixture;
+    fixture.program({
+        encodeI(0x23U, 0U, 2U, 0x0100U),
+        encodeR(2U, 0U, 3U, 0U, 0x21U),
+        encodeR(2U, 0U, 4U, 0U, 0x21U),
+        0U
+    });
+    check(fixture.iopMemory.write32(0x100U, 0xDEADBEEFU),
+          "write load-delay test data");
+    fixture.run(3U);
+    check(fixture.cpu.state().gpr[3] == 0U,
+          "instruction immediately after LW sees the old register value");
+    check(fixture.cpu.state().gpr[4] == 0xDEADBEEFU,
+          "loaded value becomes visible after one intervening instruction");
+
+    fixture.program({
+        encodeI(0x22U, 10U, 1U, 3U),
+        encodeI(0x26U, 10U, 1U, 0U),
+        0U,
+        0U
+    });
+    fixture.cpu.stateForTesting().gpr[10] = 0x101U;
+    check(fixture.iopMemory.write32(0x100U, 0xDDCCBBAAU),
+          "write first unaligned-load word");
+    check(fixture.iopMemory.write32(0x104U, 0x44332211U),
+          "write second unaligned-load word");
+    fixture.run(4U);
+    check(fixture.cpu.state().gpr[1] == 0x11DDCCBBU,
+          "adjacent LWL/LWR merge reconstructs little-endian unaligned word");
+}
+
+void testMemoryAccessAndAddressExceptions() {
+    Fixture fixture;
+    fixture.program({encodeI(0x23U, 0U, 1U, 1U)});
+    const IopStepResult loadResult = fixture.cpu.step();
+    check(loadResult.status == IopStepStatus::Exception &&
+              loadResult.exceptionCode == IopExceptionCode::AddressLoad,
+          "unaligned LW raises AdEL");
+    check(fixture.cpu.state().cop0[8] == 1U,
+          "AdEL records the failing address in BadVAddr");
+    check(fixture.cpu.state().cop0[14] == 0x80000000U,
+          "AdEL stores the faulting instruction PC in EPC");
+    check(fixture.cpu.state().pc == 0xBFC00180U,
+          "BEV selects the boot exception vector");
+
+    fixture.program({encodeI(0x2BU, 1U, 2U, 0U)});
+    fixture.cpu.stateForTesting().gpr[1] = 0xBFC00000U;
+    fixture.cpu.stateForTesting().gpr[2] = 0x12345678U;
+    const IopStepResult storeResult = fixture.cpu.step();
+    check(storeResult.status == IopStepStatus::Exception &&
+              storeResult.exceptionCode == IopExceptionCode::DataBusError,
+          "store to read-only BIOS raises DBE");
+}
+
+void testOverflowAndBranchDelayExceptionState() {
+    Fixture fixture;
+    fixture.program({encodeI(0x08U, 1U, 2U, 1U)});
+    fixture.cpu.stateForTesting().gpr[1] = 0x7FFFFFFFU;
+    const IopStepResult overflow = fixture.cpu.step();
+    check(overflow.status == IopStepStatus::Exception &&
+              overflow.exceptionCode == IopExceptionCode::Overflow,
+          "ADDI detects signed 32-bit overflow");
+    check(fixture.cpu.state().gpr[2] == 0U,
+          "faulting ADDI does not commit its destination");
+    check(((fixture.cpu.state().cop0[13] >> 2U) & 0x1FU) == 12U,
+          "Cause.ExcCode records the overflow code");
+
+    fixture.program({
+        encodeI(0x04U, 0U, 0U, 1U),
+        0x0000000CU,
+        0U
+    });
+    check(fixture.cpu.step().status == IopStepStatus::Executed,
+          "branch instruction executes before delay-slot exception");
+    const IopStepResult syscall = fixture.cpu.step();
+    check(syscall.status == IopStepStatus::Exception &&
+              syscall.exceptionCode == IopExceptionCode::Syscall,
+          "SYSCALL in branch delay slot raises its exception");
+    check((fixture.cpu.state().cop0[13] & (1U << 31U)) != 0U,
+          "Cause.BD records a branch delay exception");
+    check(fixture.cpu.state().cop0[14] == 0x80000000U,
+          "EPC points to the branch when its delay slot faults");
+}
+
+void testCop0MovesAndRfe() {
+    Fixture fixture;
+    fixture.program({
+        encodeCop0(0U, 1U, 12U),
+        0U,
+        encodeCop0(4U, 2U, 12U),
+        encodeCop0(0x10U, 0U, 0U, 0x10U),
+        0U
+    });
+    fixture.cpu.stateForTesting().gpr[2] = 0x0000003CU;
+    fixture.run(2U);
+    check(fixture.cpu.state().gpr[1] == (1U << 22U),
+          "MFC0 reads CP0 Status after its load-delay slot");
+    fixture.cpu.step();
+    fixture.cpu.step();
+    check((fixture.cpu.state().cop0[12] & 0x0FU) == 0x0FU,
+          "RFE restores the previous kernel/interrupt mode stack");
+}
+
+} // namespace
+
+int main() {
+    testResetVectorAndIntegerArithmetic();
+    testBranchDelayAndLink();
+    testLoadDelayAndWordMergeInstructions();
+    testMemoryAccessAndAddressExceptions();
+    testOverflowAndBranchDelayExceptionState();
+    testCop0MovesAndRfe();
+
+    if (failures != 0) {
+        std::cerr << failures << " IOP interpreter test(s) failed.\n";
+        return 1;
+    }
+    std::cout << "All Droidsx2 IOP interpreter tests passed.\n";
+    return 0;
+}

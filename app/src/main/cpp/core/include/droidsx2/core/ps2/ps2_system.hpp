@@ -1,6 +1,7 @@
 #pragma once
 
 #include "droidsx2/core/ps2/ee_interpreter.hpp"
+#include "droidsx2/core/ps2/iop_interpreter.hpp"
 #include "droidsx2/core/ps2/ee_block_profiler.hpp"
 #include "droidsx2/core/ps2/ee_decoded_block_cache.hpp"
 #include "droidsx2/core/ps2/ee_arm64_block_compiler.hpp"
@@ -81,6 +82,8 @@ public:
     const EeCop0* cop0() const noexcept { return cop0_.get(); }
     EeMemoryBus* memoryBus() noexcept { return memoryBus_.get(); }
     const EeMemoryBus* memoryBus() const noexcept { return memoryBus_.get(); }
+    IopInterpreter* iopInterpreter() noexcept { return iopInterpreter_.get(); }
+    const IopInterpreter* iopInterpreter() const noexcept { return iopInterpreter_.get(); }
     EeInterpreter* interpreter() noexcept { return interpreter_.get(); }
     const EeInterpreter* interpreter() const noexcept { return interpreter_.get(); }
     const EeBlockProfiler& blockProfiler() const noexcept { return blockProfiler_; }
@@ -91,6 +94,7 @@ private:
     std::unique_ptr<EeMemory> memory_;
     std::unique_ptr<EeCop0> cop0_;
     std::unique_ptr<EeMemoryBus> memoryBus_;
+    std::unique_ptr<IopInterpreter> iopInterpreter_;
     std::unique_ptr<EeInterpreter> interpreter_;
     EeBlockProfiler blockProfiler_{};
     EeDecodedBlockCache decodedBlockCache_{};

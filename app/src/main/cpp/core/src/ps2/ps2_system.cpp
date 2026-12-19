@@ -18,12 +18,17 @@ bool Ps2System::initialize(const std::string& biosPath, std::string* error) {
         candidateCop0->reset();
 
         auto candidateBus = std::make_unique<EeMemoryBus>(*candidateMemory, *candidateCop0);
+        auto candidateIopInterpreter =
+            std::make_unique<IopInterpreter>(candidateBus->iopMemory());
+        candidateIopInterpreter->reset();
+
         auto candidateInterpreter = std::make_unique<EeInterpreter>(*candidateBus, *candidateCop0);
         candidateInterpreter->reset();
 
         memory_ = std::move(candidateMemory);
         cop0_ = std::move(candidateCop0);
         memoryBus_ = std::move(candidateBus);
+        iopInterpreter_ = std::move(candidateIopInterpreter);
         interpreter_ = std::move(candidateInterpreter);
         state_ = SystemState::BiosLoaded;
         return true;
@@ -45,6 +50,7 @@ void Ps2System::shutdown() noexcept {
     arm64CodeCache_.reset();
     arm64ExecutableCache_.reset();
     interpreter_.reset();
+    iopInterpreter_.reset();
     memoryBus_.reset();
     cop0_.reset();
     memory_.reset();
@@ -59,6 +65,7 @@ bool Ps2System::isInitialized() const noexcept {
            hasBios() &&
            cop0_ != nullptr &&
            memoryBus_ != nullptr &&
+           iopInterpreter_ != nullptr &&
            interpreter_ != nullptr;
 }
 

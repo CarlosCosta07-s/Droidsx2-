@@ -162,8 +162,11 @@ void testSystemLifecycle() {
     check(system.state() == droidsx2::core::ps2::SystemState::BiosLoaded,
           "system reports BIOS-loaded state");
     check(system.memory() != nullptr && system.cop0() != nullptr &&
-              system.memoryBus() != nullptr && system.interpreter() != nullptr,
-          "system owns memory, COP0, the memory bus and the EE interpreter");
+              system.memoryBus() != nullptr && system.iopInterpreter() != nullptr &&
+              system.interpreter() != nullptr,
+          "system owns memory, COP0, EE bus, IOP interpreter and EE interpreter");
+    check(system.iopInterpreter()->state().pc == 0xBFC00000U,
+          "system creates the IOP interpreter at its boot ROM vector");
     check(system.interpreter()->state().pc == 0xBFC00000U,
           "system initializes the EE program counter at the reset vector");
     check(system.cop0()->readRegister(droidsx2::core::ps2::EeCop0::Random) == 47U,
@@ -236,8 +239,9 @@ void testSystemLifecycle() {
     check(!system.isInitialized(), "system leaves the initialized state on shutdown");
     check(!system.hasBios(), "shutdown releases the loaded BIOS image");
     check(system.memory() == nullptr && system.cop0() == nullptr &&
-              system.memoryBus() == nullptr && system.interpreter() == nullptr,
-          "shutdown releases interpreter, bus, COP0 and memory in safe ownership order");
+              system.memoryBus() == nullptr && system.iopInterpreter() == nullptr &&
+              system.interpreter() == nullptr,
+          "shutdown releases both CPU interpreters before their shared memory resources");
     std::remove(path.c_str());
 }
 
