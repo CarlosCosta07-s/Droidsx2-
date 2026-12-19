@@ -295,6 +295,17 @@ void testTex0AndTex2RegisterIntegration() {
     uploadPaletteRow(bus, 0x20U, first);
     uploadPaletteRow(bus, 0x21U, second);
 
+    std::uint32_t uploadedFirst = 0U;
+    std::uint32_t uploadedLast = 0U;
+    check(bus.readGsLocalMemoryPsmct32(
+              0x20U, 1U, 16U, 7U, uploadedFirst) &&
+              uploadedFirst == first[0],
+          "GIF upload places the first source color at BP 0x20");
+    check(bus.readGsLocalMemoryPsmct32(
+              0x20U, 1U, 31U, 7U, uploadedLast) &&
+              uploadedLast == first[15],
+          "GIF upload places the last source color at BP 0x20");
+
     const std::uint64_t texclut =
         1ULL | (1ULL << 6U) | (7ULL << 12U);
     check(bus.write64(0xB20001C0U, texclut).succeeded(),
@@ -306,11 +317,21 @@ void testTex0AndTex2RegisterIntegration() {
     check(bus.write64(0xB2000060U, tex0).succeeded(),
           "TEX0_1 write triggers a CSM2 PSMT4 palette load");
 
-    GsClutEntry entry{};
-    check(bus.readGsClutEntry(32U, entry) &&
-              entry.rawValue == first[0] &&
-              bus.readGsClutEntry(47U, entry) &&
-              entry.rawValue == first[15],
+    GsClutEntry entry32{};
+    GsClutEntry entry47{};
+    const bool bank32Valid = bus.readGsClutEntry(32U, entry32);
+    const bool bank47Valid = bus.readGsClutEntry(47U, entry47);
+    if (!bank32Valid || !bank47Valid ||
+        entry32.rawValue != first[0] || entry47.rawValue != first[15]) {
+        std::cerr << "CLUT integration debug: valid32=" << bank32Valid
+                  << " value32=0x" << std::hex << entry32.rawValue
+                  << " expected32=0x" << first[0]
+                  << " valid47=" << bank47Valid
+                  << " value47=0x" << entry47.rawValue
+                  << " expected47=0x" << first[15] << std::dec << '\\n';
+    }
+    check(bank32Valid && entry32.rawValue == first[0] &&
+              bank47Valid && entry47.rawValue == first[15],
           "TEX0_1 fills only the selected CSA bank");
     const std::uint64_t tex2 =
         (static_cast<std::uint64_t>(hardware_data::gs::kPsmt4) << 20U) |
