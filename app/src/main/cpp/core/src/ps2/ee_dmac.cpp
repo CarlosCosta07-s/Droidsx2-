@@ -639,8 +639,12 @@ void EeDmac::serviceSif1(
         if (stallDestination != kDmacSif1StallDestination) {
             return false;
         }
+        constexpr std::uint32_t currentTagIdMask =
+            hardware_data::ee::kDmaTagFields[2].mask;
+        constexpr std::uint32_t currentTagIdShift =
+            hardware_data::ee::kDmaTagFields[2].shift;
         const std::uint32_t currentTagId =
-            (sif1Chcr_ & tagIdMask) >> tagIdShift;
+            (sif1Chcr_ & currentTagIdMask) >> currentTagIdShift;
         if (sif1ChainModeActive_ && currentTagId != 4U) {
             return false;
         }
