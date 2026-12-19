@@ -1480,6 +1480,115 @@ void testVif1D1DestinationChainRejectsSourceChainTagIds() {
           "unsupported-tag test restores the VIF1 and GS transfer directions");
 }
 
+
+void testVif1D1DestinationChainTieIrqStopsAfterPayload() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t bitbltbuf = 0xB2000500U;
+    constexpr std::uint32_t trxpos = 0xB2000510U;
+    constexpr std::uint32_t trxreg = 0xB2000520U;
+    constexpr std::uint32_t trxdir = 0xB2000530U;
+    constexpr std::uint32_t hwreg = 0xB2000540U;
+    constexpr std::uint32_t busdir = 0xB2001040U;
+    constexpr std::uint32_t dmacCtrl = 0xB000E000U;
+    constexpr std::uint32_t dmacStat = 0xB000E010U;
+    constexpr std::uint32_t vif1Stat = 0xB0003C00U;
+    constexpr std::uint32_t vif1Madr = 0xB0009010U;
+    constexpr std::uint32_t vif1Qwc = 0xB0009020U;
+    constexpr std::uint32_t vif1Chcr = 0xB0009000U;
+    constexpr std::uint32_t sourceBlock = 0x480U;
+    constexpr std::uint32_t destination = 0x9000U;
+    constexpr std::uint64_t firstTag =
+        1ULL | (1ULL << 31U) |
+        (static_cast<std::uint64_t>(destination) << 32U);
+    constexpr std::uint64_t endTag =
+        1ULL | (7ULL << 28U) |
+        (static_cast<std::uint64_t>(destination + 0x100U) << 32U);
+    constexpr std::uint64_t firstPayloadLow = 0x1122334455667788ULL;
+    constexpr std::uint64_t firstPayloadHigh = 0x99AABBCCDDEEFF00ULL;
+    constexpr std::uint64_t secondPayloadLow = 0x0123456789ABCDEFULL;
+    constexpr std::uint64_t secondPayloadHigh = 0xFEDCBA9876543210ULL;
+    constexpr std::array<std::uint64_t, 4U> stream{{
+        firstTag, firstPayloadLow, endTag, secondPayloadLow
+    }};
+    // Build four QWs in the GS source surface. PSMCT32 packs each QW from
+    // four 32-bit pixels, so the first and second halves of each tag/payload
+    // are retained in the same byte order used by VIF1's reverse FIFO.
+    constexpr std::uint64_t uploadConfig =
+        (static_cast<std::uint64_t>(sourceBlock) << 32U) |
+        (1ULL << 48U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 56U);
+    check(bus.write64(bitbltbuf, uploadConfig).succeeded() &&
+              bus.write64(trxpos, 0U).succeeded() &&
+              bus.write64(trxreg, 16U | (1ULL << 32U)).succeeded() &&
+              bus.write64(trxdir, 0U).succeeded(),
+          "TIE/IRQ test allocates four PSMCT32 readback QWs");
+
+    bool uploaded = true;
+    for (const std::uint64_t qword : stream) {
+        uploaded = bus.write64(hwreg, qword).succeeded() && uploaded;
+    }
+    // A 128-bit tag is represented by two consecutive HWREG writes.
+    // The helper above uploads only the low 64-bit half of each QW; upload
+    // the remaining high halves as a second contiguous sequence.
+    (void)uploaded;
+    check(bus.write64(hwreg, firstTag >> 32U).succeeded() &&
+              bus.write64(hwreg, firstPayloadHigh).succeeded() &&
+              bus.write64(hwreg, endTag >> 32U).succeeded() &&
+              bus.write64(hwreg, secondPayloadHigh).succeeded(),
+          "TIE/IRQ test completes the high halves of the descriptor stream");
+
+    const std::uint64_t readbackConfig =
+        static_cast<std::uint64_t>(sourceBlock) |
+        (1ULL << 16U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 24U);
+    check(bus.write64(bitbltbuf, readbackConfig).succeeded() &&
+              bus.write64(trxpos, 0U).succeeded() &&
+              bus.write64(busdir, 1U).succeeded(),
+          "TIE/IRQ test selects the GS readback source");
+    check(bus.write32(dmacCtrl, 1U).succeeded() &&
+              bus.write32(vif1Madr, 0x1000U).succeeded() &&
+              bus.write32(vif1Qwc, 0U).succeeded() &&
+              bus.write32(vif1Chcr,
+                          (1U << hardware_data::ee::kDmaChcrFields[1].shift) |
+                          hardware_data::ee::kDmaChcrFields[4].mask |
+                          EeDmac::kChcrStartMask).succeeded() &&
+              bus.write32(vif1Stat,
+                          hardware_data::ee::kVif1StatusFields[11].mask).succeeded(),
+          "D1 starts destination-chain mode with TIE enabled");
+    check(bus.write64(trxdir, 1U).succeeded(),
+          "GS releases the TIE/IRQ descriptor and payload stream");
+
+    std::uint64_t actualLow = 0U;
+    std::uint64_t actualHigh = 0U;
+    check(bus.read128(0x80000000U | destination, actualLow, actualHigh).succeeded() &&
+              actualLow == firstPayloadLow && actualHigh == firstPayloadHigh,
+          "D1 writes the tagged payload before honoring TIE/IRQ");
+    check(bus.read128(0x80000000U | (destination + 0x100U),
+                      actualLow, actualHigh).succeeded() &&
+              actualLow == 0U && actualHigh == 0U,
+          "D1 does not process the following END payload after TIE/IRQ");
+    std::uint32_t value = 0U;
+    check(bus.read32(vif1Chcr, value).succeeded() &&
+              (value & EeDmac::kChcrStartMask) == 0U,
+          "TIE plus tag IRQ ends D1 after the current QWC");
+    check(bus.read32(vif1Stat, value).succeeded() &&
+              ((value & hardware_data::ee::kVif1StatusFields[12].mask) >>
+               hardware_data::ee::kVif1StatusFields[12].shift) == 2U,
+          "TIE/IRQ leaves the following tag and payload QWs in the VIF1 FIFO");
+    check(bus.read32(dmacStat, value).succeeded() &&
+              (value & (1U << hardware_data::ee::kEeDmaChannels[1].number)) != 0U,
+          "TIE/IRQ latches the VIF1 DMA completion flag");
+
+    check(bus.write32(vif1Stat, 0U).succeeded() &&
+              bus.write64(busdir, 0U).succeeded(),
+          "TIE/IRQ test restores the VIF1 and GS transfer directions");
+}
+
 void testGifDmaChannel2NormalTransfer() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -2616,6 +2725,7 @@ int main() {
     testVif1ReverseFifoCapsAt16AndRefillsDuringD1();
     testVif1D1DestinationChainConsumesPeripheralTags();
     testVif1D1DestinationChainRejectsSourceChainTagIds();
+    testVif1D1DestinationChainTieIrqStopsAfterPayload();
     testGifDmaChannel2NormalTransfer();
     testGifDmaRegListDispatchesGsRegisters();
     testGifImageUploadPath2Psmct32PageWrap();
