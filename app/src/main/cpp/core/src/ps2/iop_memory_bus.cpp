@@ -13,6 +13,7 @@ void IopMemoryBus::reset() noexcept {
     hardwarePage3_.fill(0U);
     interruptController_.reset();
     timers_.reset();
+    sif_.reset();
 }
 
 std::uint32_t IopMemoryBus::normalizeAddress(std::uint32_t address) noexcept {
@@ -77,6 +78,7 @@ bool IopMemoryBus::read(
     std::uint32_t address, std::uint8_t width,
     std::uint64_t& value) const noexcept {
     const std::uint32_t physicalAddress = normalizeAddress(address);
+    if (sif_.readIopRegister(physicalAddress, width, value)) return true;
     if (timers_.readRegister(physicalAddress, width, value)) return true;
     if (interruptController_.readRegister(physicalAddress, width, value)) return true;
     switch (width) {
@@ -108,6 +110,7 @@ bool IopMemoryBus::write(
     std::uint32_t address, std::uint8_t width,
     std::uint64_t value) noexcept {
     const std::uint32_t physicalAddress = normalizeAddress(address);
+    if (sif_.writeIopRegister(physicalAddress, width, value)) return true;
     if (timers_.writeRegister(physicalAddress, width, value)) return true;
     if (interruptController_.writeRegister(physicalAddress, width, value)) return true;
     switch (width) {

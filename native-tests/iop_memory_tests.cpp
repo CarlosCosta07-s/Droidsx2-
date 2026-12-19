@@ -421,6 +421,72 @@ void testIopTimer3IgnoresTimer45PrescalerBits() {
 }
 
 
+void testSifMailboxesAndFlagsAreSharedBetweenEeAndIop() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus eeBus(memory, cop0);
+    IopMemoryBus& iopBus = eeBus.iopBus();
+
+    constexpr std::uint32_t iopBase = IopSif::kIopRegisterBase;
+    constexpr std::uint32_t eeAlias = 0xB000F200U;
+    constexpr std::uint32_t mscomValue = 0x00123450U;
+    constexpr std::uint32_t smcomValue = 0x00045670U;
+
+    std::uint32_t value = 0U;
+    check(eeBus.write32(eeAlias, mscomValue).succeeded() &&
+              iopBus.read32(iopBase + IopSif::kMscomOffset, value) &&
+              value == mscomValue,
+          "EE-owned MSCOM mailbox is visible at the IOP SIF address");
+    check(!iopBus.write32(iopBase + IopSif::kMscomOffset, 0xFFFFFFFFU),
+          "IOP cannot overwrite the EE-owned MSCOM mailbox");
+
+    check(iopBus.write32(iopBase + IopSif::kSmcomOffset, smcomValue) &&
+              eeBus.read32(eeAlias + IopSif::kSmcomOffset, value).succeeded() &&
+              value == smcomValue,
+          "IOP-owned SMCOM mailbox is visible at the EE SIF address");
+    check(!eeBus.write32(eeAlias + IopSif::kSmcomOffset, 0xFFFFFFFFU).succeeded(),
+          "EE cannot overwrite the IOP-owned SMCOM mailbox");
+
+    constexpr std::uint32_t eeFlags = 0x00070000U;
+    check(eeBus.write32(eeAlias + IopSif::kMsflagOffset, eeFlags).succeeded() &&
+              iopBus.read32(iopBase + IopSif::kMsflagOffset, value) &&
+              value == eeFlags,
+          "EE raises MSFLAG semaphore bits for the IOP to observe");
+    check(iopBus.write32(iopBase + IopSif::kMsflagOffset, 0x00030000U) &&
+              eeBus.read32(eeAlias + IopSif::kMsflagOffset, value).succeeded() &&
+              value == 0x00040000U,
+          "IOP acknowledges selected MSFLAG bits without clearing other flags");
+
+    constexpr std::uint32_t iopFlags = 0x00050000U;
+    check(iopBus.write32(iopBase + IopSif::kSmflagOffset, iopFlags) &&
+              eeBus.read32(eeAlias + IopSif::kSmflagOffset, value).succeeded() &&
+              value == iopFlags,
+          "IOP raises SMFLAG semaphore bits for the EE to observe");
+    check(eeBus.write32(eeAlias + IopSif::kSmflagOffset, 0x00010000U).succeeded() &&
+              iopBus.read32(iopBase + IopSif::kSmflagOffset, value) &&
+              value == 0x00040000U,
+          "EE acknowledges selected SMFLAG bits without clearing other flags");
+
+    check(!eeBus.write8(eeAlias + IopSif::kMscomOffset, 0xAAU).succeeded() &&
+              !iopBus.write16(iopBase + IopSif::kSmcomOffset, 0x1234U),
+          "SIF mailbox registers reject partial-width accesses");
+    check(!eeBus.read32(eeAlias + IopSif::kControlOffset, value).succeeded() &&
+              !iopBus.read32(iopBase + IopSif::kControlOffset, value),
+          "undocumented SIF control register remains explicitly unmapped");
+
+    iopBus.reset();
+    check(eeBus.read32(eeAlias + IopSif::kMscomOffset, value).succeeded() &&
+              value == 0U &&
+              eeBus.read32(eeAlias + IopSif::kMsflagOffset, value).succeeded() &&
+              value == 0U &&
+              iopBus.read32(iopBase + IopSif::kSmcomOffset, value) &&
+              value == 0U &&
+              iopBus.read32(iopBase + IopSif::kSmflagOffset, value) &&
+              value == 0U,
+          "SIF mailboxes and semaphore flags return to zero on IOP bus reset");
+}
+
 void testIopClockDividerPreservesFractionalCycles() {
     IopClockDivider divider;
     check(divider.advanceEeCycles(7U) == 0U &&
@@ -464,6 +530,7 @@ int main() {
     testIopTimerWidthsPrescalersAndExternalClock();
     testIopTimerToggleInterruptMode();
     testIopTimer3IgnoresTimer45PrescalerBits();
+    testSifMailboxesAndFlagsAreSharedBetweenEeAndIop();
     testIopClockDividerPreservesFractionalCycles();
     if(failures) {
         std::cerr<<failures<<" IOP memory test(s) failed.\n";

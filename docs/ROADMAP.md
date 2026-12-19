@@ -105,7 +105,8 @@ Critério de saída: interpretador EE validado por testes determinísticos, com 
 - [ ] Substituir o custo provisório de 1 ciclo EE por instrução e 1 passo R3000A por ciclo IOP por custos reais de instruções/stalls; integrar pulsos reais do GS (gate, pixel clock e HBlank) e conectar DMA/CDVD/SIO/SPU/SIF ao INTC.
 - [ ] Implementar VU0/VU1, microprogramas e estado vetorial.
 - [ ] Implementar VIF0/VIF1 e GIF.
-- [ ] Implementar SIF, DMA e interrupções compartilhadas.
+- [x] Implementar a primeira camada compartilhada do SIF: mailboxes MSCOM/SMCOM e flags MSFLAG/SMFLAG, com permissões por processador, acknowledge por máscara e reset integrado.
+- [ ] Implementar SIF_CTRL após validação de seus campos, e completar SIF0/SIF1/SIF2 DMA, FIFOs, arbitragem e interrupções compartilhadas.
 - [ ] Validar sincronização entre EE, IOP, VUs e dispositivos.
 
 ## M4 — Vídeo, áudio e mídia

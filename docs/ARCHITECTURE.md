@@ -28,6 +28,7 @@ Estrutura atual:
 - `core/ps2/ee_tlb`: banco TLB do EE e tradução virtual→física isolada.
 - `core/ps2/ee_cop0`: banco de registradores COP0, manutenção de TLB e transições iniciais de exceção/ERET.
 - `core/ps2/ee_memory_bus`: tradução de endereços virtuais, operações de memória de 8/16/32/64/128 bits, MMIO inicial e encaminhamento de falhas para COP0.
+- `core/ps2/iop_sif`: mailboxes MSCOM/SMCOM e semáforos MSFLAG/SMFLAG compartilhados entre EE/IOP; SIF_CTRL e SIF DMA permanecem pendentes.
 - `core/ps2/ee_timers`: registradores RCNT0–3, contagem por divisores e fonte HBlank provisória para testes do bootstrap.
 - `core/ps2/ee_interpreter`: primeiro decodificador/interpretador parcial do R5900 para instruções inteiras, desvios com delay slot, loads/stores escalares e operações COP0.
 - `core/ps2/ps2_system`: ciclo de vida inicial dos recursos de sistema.

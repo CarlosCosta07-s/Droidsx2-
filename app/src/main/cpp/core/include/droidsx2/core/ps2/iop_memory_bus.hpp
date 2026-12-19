@@ -3,6 +3,7 @@
 #include "droidsx2/core/ps2/iop_memory.hpp"
 #include "droidsx2/core/ps2/iop_intc.hpp"
 #include "droidsx2/core/ps2/iop_timers.hpp"
+#include "droidsx2/core/ps2/iop_sif.hpp"
 
 #include <array>
 #include <cstdint>
@@ -27,6 +28,15 @@ public:
         : memory_(memory), timers_(interruptController_) {}
 
     void reset() noexcept;
+    bool readEeSifRegister(std::uint32_t physicalAddress, std::uint8_t width,
+                           std::uint64_t& value) const noexcept {
+        return sif_.readEeRegister(physicalAddress, width, value);
+    }
+    bool writeEeSifRegister(std::uint32_t physicalAddress, std::uint8_t width,
+                            std::uint64_t value) noexcept {
+        return sif_.writeEeRegister(physicalAddress, width, value);
+    }
+    const IopSif& sif() const noexcept { return sif_; }
     bool read(std::uint32_t address, std::uint8_t width,
               std::uint64_t& value) const noexcept;
     bool write(std::uint32_t address, std::uint8_t width,
@@ -67,6 +77,7 @@ private:
     IopMemory& memory_;
     IopInterruptController interruptController_{};
     IopTimers timers_;
+    IopSif sif_{};
     std::array<std::uint8_t, kHardwarePage3Bytes> hardwarePage3_{};
 };
 

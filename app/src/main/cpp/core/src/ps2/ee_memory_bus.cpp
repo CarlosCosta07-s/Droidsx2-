@@ -1626,6 +1626,11 @@ bool EeMemoryBus::readDevice(
     std::uint32_t physicalAddress,
     std::uint8_t width,
     std::uint64_t& value) const noexcept {
+    if (physicalAddress >= IopSif::kEeRegisterBase &&
+        physicalAddress < IopSif::kEeRegisterBase +
+                              IopSif::kRegisterWindowEndOffset) {
+        return iopBus_.readEeSifRegister(physicalAddress, width, value);
+    }
     if (isIopMemoryAlias(physicalAddress)) {
         return readIopMemoryAlias(physicalAddress, width, value);
     }
@@ -1678,6 +1683,11 @@ bool EeMemoryBus::writeDevice(
     std::uint32_t physicalAddress,
     std::uint8_t width,
     std::uint64_t value) noexcept {
+    if (physicalAddress >= IopSif::kEeRegisterBase &&
+        physicalAddress < IopSif::kEeRegisterBase +
+                              IopSif::kRegisterWindowEndOffset) {
+        return iopBus_.writeEeSifRegister(physicalAddress, width, value);
+    }
     if (isIopMemoryAlias(physicalAddress)) {
         return writeIopMemoryAlias(physicalAddress, width, value);
     }

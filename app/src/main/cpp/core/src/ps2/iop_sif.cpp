@@ -1,0 +1,97 @@
+#include "droidsx2/core/ps2/iop_sif.hpp"
+
+namespace droidsx2::core::ps2 {
+
+void IopSif::reset() noexcept {
+    mscom_ = 0U;
+    smcom_ = 0U;
+    msflag_ = 0U;
+    smflag_ = 0U;
+}
+
+bool IopSif::decode(std::uint32_t address, std::uint32_t base,
+                    std::uint8_t width, Register& reg) noexcept {
+    if (width != 4U || address < base) return false;
+    const std::uint32_t offset = address - base;
+    switch (offset) {
+    case kMscomOffset: reg = Register::Mscom; return true;
+    case kSmcomOffset: reg = Register::Smcom; return true;
+    case kMsflagOffset: reg = Register::Msflag; return true;
+    case kSmflagOffset: reg = Register::Smflag; return true;
+    default: return false;
+    }
+}
+
+std::uint32_t IopSif::read(Register reg) const noexcept {
+    switch (reg) {
+    case Register::Mscom: return mscom_;
+    case Register::Smcom: return smcom_;
+    case Register::Msflag: return msflag_;
+    case Register::Smflag: return smflag_;
+    }
+    return 0U;
+}
+
+bool IopSif::readEeRegister(std::uint32_t physicalAddress,
+                            std::uint8_t width,
+                            std::uint64_t& value) const noexcept {
+    Register reg{};
+    if (!decode(physicalAddress, kEeRegisterBase, width, reg)) return false;
+    value = read(reg);
+    return true;
+}
+
+bool IopSif::writeEeRegister(std::uint32_t physicalAddress,
+                             std::uint8_t width,
+                             std::uint64_t value) noexcept {
+    Register reg{};
+    if (!decode(physicalAddress, kEeRegisterBase, width, reg)) return false;
+    const std::uint32_t word = static_cast<std::uint32_t>(value);
+    switch (reg) {
+    case Register::Mscom:
+        mscom_ = word;
+        return true;
+    case Register::Smcom:
+        return false; // SMCOM is the IOP-owned communication mailbox.
+    case Register::Msflag:
+        msflag_ |= word; // EE raises bits; IOP acknowledges them.
+        return true;
+    case Register::Smflag:
+        smflag_ &= ~word; // EE acknowledges bits raised by the IOP.
+        return true;
+    }
+    return false;
+}
+
+bool IopSif::readIopRegister(std::uint32_t physicalAddress,
+                             std::uint8_t width,
+                             std::uint64_t& value) const noexcept {
+    Register reg{};
+    if (!decode(physicalAddress, kIopRegisterBase, width, reg)) return false;
+    value = read(reg);
+    return true;
+}
+
+bool IopSif::writeIopRegister(std::uint32_t physicalAddress,
+                              std::uint8_t width,
+                              std::uint64_t value) noexcept {
+    Register reg{};
+    if (!decode(physicalAddress, kIopRegisterBase, width, reg)) return false;
+    const std::uint32_t word = static_cast<std::uint32_t>(value);
+    switch (reg) {
+    case Register::Mscom:
+        return false; // MSCOM is the EE-owned communication mailbox.
+    case Register::Smcom:
+        smcom_ = word;
+        return true;
+    case Register::Msflag:
+        msflag_ &= ~word; // IOP acknowledges bits raised by the EE.
+        return true;
+    case Register::Smflag:
+        smflag_ |= word; // IOP raises bits for the EE.
+        return true;
+    }
+    return false;
+}
+
+} // namespace droidsx2::core::ps2
