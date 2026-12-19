@@ -3491,6 +3491,7 @@ void testIopDma9Sif0EeD5EndToEndUnderflowResume() {
               bus.iopBus().write32(IopSifDma::kDma9Chcr,
                                    IopSifDma::kStartMask),
           "start IOP DMA9 with a payload larger than the SIF0 FIFO");
+    bus.iopBus().advanceIopCycles(32U);
     check(bus.iopBus().sifDmaUnit().channel9Active() &&
               bus.iopBus().sif().sif0WordsAvailable() ==
                   IopSif::kFifoWordCapacity,
@@ -3506,7 +3507,7 @@ void testIopDma9Sif0EeD5EndToEndUnderflowResume() {
     check(bus.iopBus().sifDmaUnit().channel9Active(),
           "DMA9 remains pending while D5 drains the first FIFO window");
 
-    bus.iopBus().advanceIopCycles(1U);
+    bus.iopBus().advanceIopCycles(2U);
     check(!bus.iopBus().sifDmaUnit().channel9Active() &&
               !bus.iopBus().sifDmaUnit().channel9BusError() &&
               bus.iopBus().sif().sif0WordsAvailable() == 8U,
@@ -3574,6 +3575,7 @@ void testIopDma9Sif0EeD5EndToEndTransfer() {
               bus.iopBus().write32(IopSifDma::kDma9Chcr,
                                    IopSifDma::kStartMask),
           "start IOP DMA9 to send the SIF0 tag and payload");
+    bus.iopBus().advanceIopCycles(3U);
     check(!bus.iopBus().sifDmaUnit().channel9Active() &&
               !bus.iopBus().sifDmaUnit().channel9BusError() &&
               bus.iopBus().sifDmaUnit().channel9Madr() == iopPayload + 32U &&
@@ -4040,7 +4042,7 @@ void testSif1EeDmaSourceChainFeedsIopDma10AcrossFifoBackpressure() {
                   IopSif::kFifoWordCapacity,
           "D6 fills the 128-word SIF1 FIFO and stalls with two QWs pending");
 
-    bus.iopBus().advanceIopCycles(1U);
+    bus.iopBus().advanceIopCycles(32U);
     check(bus.iopBus().sifDmaUnit().channel10Active() &&
               !bus.iopBus().sifDmaUnit().channel10BusError() &&
               bus.iopBus().sifDmaUnit().channel10Madr() ==
@@ -4057,7 +4059,7 @@ void testSif1EeDmaSourceChainFeedsIopDma10AcrossFifoBackpressure() {
               bus.iopBus().sif().sif1WordsAvailable() == 8U,
           "D6 resumes and publishes the final two payload QWs");
 
-    bus.iopBus().advanceIopCycles(1U);
+    bus.iopBus().advanceIopCycles(2U);
     check(!bus.iopBus().sifDmaUnit().channel10Active() &&
               !bus.iopBus().sifDmaUnit().channel10BusError() &&
               bus.iopBus().sif().sif1WordsAvailable() == 0U,
