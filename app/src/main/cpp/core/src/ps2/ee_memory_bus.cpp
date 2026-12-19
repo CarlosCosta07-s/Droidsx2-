@@ -605,6 +605,7 @@ void EeMemoryBus::applyGsRegisterValue(
             validTransferGeometry = (gsTransferWidth_ & 3U) == 0U;
             break;
         case hardware_data::gs::kPsmt8:
+        case hardware_data::gs::kPsmt8h:
             validTransferGeometry =
                 gsTransferBufferWidth_ >= 2U &&
                 (gsTransferBufferWidth_ & 1U) == 0U &&
@@ -612,6 +613,8 @@ void EeMemoryBus::applyGsRegisterValue(
                 (gsTransferWidth_ & 7U) == 0U;
             break;
         case hardware_data::gs::kPsmt4:
+        case hardware_data::gs::kPsmt4hl:
+        case hardware_data::gs::kPsmt4hh:
             validTransferGeometry =
                 gsTransferBufferWidth_ >= 2U &&
                 (gsTransferBufferWidth_ & 1U) == 0U &&
@@ -640,7 +643,8 @@ void EeMemoryBus::applyGifImageWrite(
         return;
     }
 
-    if (gsTransferPixelStorageMode_ == hardware_data::gs::kPsmt8) {
+    if (gsTransferPixelStorageMode_ == hardware_data::gs::kPsmt8 ||
+        gsTransferPixelStorageMode_ == hardware_data::gs::kPsmt8h) {
         const std::uint8_t indices[16] = {
             static_cast<std::uint8_t>(low),
             static_cast<std::uint8_t>(low >> 8U),
@@ -668,7 +672,9 @@ void EeMemoryBus::applyGifImageWrite(
         return;
     }
 
-    if (gsTransferPixelStorageMode_ == hardware_data::gs::kPsmt4) {
+    if (gsTransferPixelStorageMode_ == hardware_data::gs::kPsmt4 ||
+        gsTransferPixelStorageMode_ == hardware_data::gs::kPsmt4hl ||
+        gsTransferPixelStorageMode_ == hardware_data::gs::kPsmt4hh) {
         const std::uint8_t packedIndices[16] = {
             static_cast<std::uint8_t>(low),
             static_cast<std::uint8_t>(low >> 8U),
@@ -788,6 +794,21 @@ void EeMemoryBus::applyGsTransferPixel(std::uint32_t pixel) noexcept {
     switch (gsTransferPixelStorageMode_) {
     case hardware_data::gs::kPsmt8:
         stored = gsLocalMemory_.writePsmt8Pixel(
+            gsTransferBaseBlock_, gsTransferBufferWidth_, x, y,
+            static_cast<std::uint8_t>(pixel));
+        break;
+    case hardware_data::gs::kPsmt8h:
+        stored = gsLocalMemory_.writePsmt8hPixel(
+            gsTransferBaseBlock_, gsTransferBufferWidth_, x, y,
+            static_cast<std::uint8_t>(pixel));
+        break;
+    case hardware_data::gs::kPsmt4hl:
+        stored = gsLocalMemory_.writePsmt4hlPixel(
+            gsTransferBaseBlock_, gsTransferBufferWidth_, x, y,
+            static_cast<std::uint8_t>(pixel));
+        break;
+    case hardware_data::gs::kPsmt4hh:
+        stored = gsLocalMemory_.writePsmt4hhPixel(
             gsTransferBaseBlock_, gsTransferBufferWidth_, x, y,
             static_cast<std::uint8_t>(pixel));
         break;

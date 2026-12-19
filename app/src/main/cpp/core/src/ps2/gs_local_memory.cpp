@@ -240,6 +240,22 @@ bool GsLocalMemory::readPsmct32Pixel(
     return true;
 }
 
+bool GsLocalMemory::writePsmt8hPixel(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthPages,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::uint8_t pixel) noexcept {
+    std::size_t address = 0U;
+    if (!pixelWordAddress(
+            basePointer, bufferWidthPages, x, y, address)) {
+        return false;
+    }
+    words_[address] = (words_[address] & 0x00FFFFFFU) |
+                      (static_cast<std::uint32_t>(pixel) << 24U);
+    return true;
+}
+
 bool GsLocalMemory::readPsmt8hPixel(
     std::uint32_t basePointer,
     std::uint32_t bufferWidthPages,
@@ -255,6 +271,22 @@ bool GsLocalMemory::readPsmt8hPixel(
     return true;
 }
 
+bool GsLocalMemory::writePsmt4hlPixel(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthPages,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::uint8_t pixel) noexcept {
+    std::size_t address = 0U;
+    if (!pixelWordAddress(
+            basePointer, bufferWidthPages, x, y, address)) {
+        return false;
+    }
+    words_[address] = (words_[address] & 0xF0FFFFFFU) |
+                      ((static_cast<std::uint32_t>(pixel) & 0x0FU) << 24U);
+    return true;
+}
+
 bool GsLocalMemory::readPsmt4hlPixel(
     std::uint32_t basePointer,
     std::uint32_t bufferWidthPages,
@@ -267,6 +299,22 @@ bool GsLocalMemory::readPsmt4hlPixel(
         return false;
     }
     pixel = static_cast<std::uint8_t>((words_[address] >> 24U) & 0x0FU);
+    return true;
+}
+
+bool GsLocalMemory::writePsmt4hhPixel(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthPages,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::uint8_t pixel) noexcept {
+    std::size_t address = 0U;
+    if (!pixelWordAddress(
+            basePointer, bufferWidthPages, x, y, address)) {
+        return false;
+    }
+    words_[address] = (words_[address] & 0x0FFFFFFFU) |
+                      ((static_cast<std::uint32_t>(pixel) & 0x0FU) << 28U);
     return true;
 }
 

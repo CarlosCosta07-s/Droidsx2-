@@ -919,6 +919,101 @@ void testTexaExpandsCpsm16AndCpsm24AndPreservesCpsm32() {
           "invalid CLUT entries cannot be expanded");
 }
 
+void testGifImageWritesPsmt8hAndPsmt4HighLanesWithoutClobbering() {
+    // Direct bit-lane preservation checks first.
+    GsLocalMemory local;
+    constexpr std::uint32_t base = 0x180U;
+    constexpr std::uint32_t dbw = 2U;
+    check(local.writePsmct32Pixel(base, dbw, 0U, 0U, 0xA5C0ABCDU),
+          "seed one PSMCT32 word before a high-byte write");
+    check(local.writePsmt8hPixel(base, dbw, 0U, 0U, 0x12U),
+          "write PSMT8H high byte");
+    std::uint32_t word = 0U;
+    check(local.readPsmct32Pixel(base, dbw, 0U, 0U, word) &&
+              word == 0x12C0ABCDU,
+          "PSMT8H changes only bits 24..31");
+    check(local.writePsmt4hlPixel(base, dbw, 0U, 0U, 0x03U) &&
+              local.readPsmct32Pixel(base, dbw, 0U, 0U, word) &&
+              word == 0x13C0ABCDU,
+          "PSMT4HL changes bits 24..27 but preserves the adjacent high nibble");
+    check(local.writePsmt4hhPixel(base, dbw, 0U, 0U, 0x07U) &&
+              local.readPsmct32Pixel(base, dbw, 0U, 0U, word) &&
+              word == 0x73C0ABCDU,
+          "PSMT4HH changes bits 28..31 but preserves the lower high nibble");
+
+    // Exercise GIF IMAGE -> VRAM -> indexed texel -> CSM2 CLUT for all
+    // three high-lane formats. Palette index values are deliberately distinct.
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    std::array<std::uint16_t, 16U> palette{};
+    for (std::uint32_t i = 0U; i < palette.size(); ++i) {
+        palette[i] = static_cast<std::uint16_t>(0xA100U + i);
+    }
+    uploadPaletteRow(bus, 0x24U, palette);
+
+    constexpr std::uint64_t imageTag =
+        1ULL | (1ULL << 15U) | (2ULL << 58U);
+    const auto uploadHighFormat = [&](std::uint32_t format,
+                                      std::uint32_t textureBase,
+                                      std::uint64_t payload) {
+        const std::uint64_t bitbltbuf =
+            (static_cast<std::uint64_t>(textureBase) << 32U) |
+            (2ULL << 48U) |
+            (static_cast<std::uint64_t>(format) << 56U);
+        const std::uint64_t trxreg = 8ULL | (1ULL << 32U);
+        check(bus.write64(0xB2000500U, bitbltbuf).succeeded() &&
+                  bus.write64(0xB2000510U, 0U).succeeded() &&
+                  bus.write64(0xB2000520U, trxreg).succeeded() &&
+                  bus.write64(0xB2000530U, 0U).succeeded(),
+              "configure a high-lane indexed IMAGE transfer");
+        check(bus.write128(0xB0006000U, imageTag, 0U).succeeded() &&
+                  bus.write128(0xB0006000U, payload, 0U).succeeded(),
+              "send one packed GIF IMAGE QW of high-lane indices");
+    };
+
+    constexpr std::uint8_t indices8[8] = {0U, 1U, 2U, 3U, 4U, 5U, 6U, 7U};
+    constexpr std::uint64_t packed8 = 0x0706050403020100ULL;
+    uploadHighFormat(hardware_data::gs::kPsmt8h, 0x200U, packed8);
+    const std::uint64_t tex08h = makeTex0(
+        hardware_data::gs::kPsmt8h, 0x24U,
+        hardware_data::gs::kClutPsmct16, 1U, 0U, 1U);
+    check(bus.write64(0xB20001C0U, makeTexclut(1U, 1U, 7U)).succeeded() &&
+              bus.write64(0xB2000060U, tex08h).succeeded(),
+          "load a CSM2 palette for the GIF-written PSMT8H texture");
+    for (std::uint32_t x = 0U; x < 8U; ++x) {
+        GsClutEntry resolved{};
+        check(bus.readGsIndexedTexel(
+                  tex08h, 0x200U, 2U, x, 0U, resolved) &&
+                  resolved.rawValue == palette[indices8[x]],
+              "GIF IMAGE writes PSMT8H upper-byte indices without corrupting lookup");
+    }
+
+    constexpr std::uint64_t packed4 = 0x0000000076543210ULL;
+    const std::uint8_t expected4[8] = {0U,1U,2U,3U,4U,5U,6U,7U};
+    for (std::uint32_t variant = 0U; variant < 2U; ++variant) {
+        const std::uint32_t format = variant == 0U
+            ? hardware_data::gs::kPsmt4hl
+            : hardware_data::gs::kPsmt4hh;
+        const std::uint32_t textureBase = variant == 0U ? 0x220U : 0x240U;
+        uploadHighFormat(format, textureBase, packed4);
+        const std::uint64_t tex0 = makeTex0(
+            format, 0x24U, hardware_data::gs::kClutPsmct16,
+            1U, 31U, 1U);
+        check(bus.write64(0xB20001C0U, makeTexclut(1U, 1U, 7U)).succeeded() &&
+                  bus.write64(0xB2000060U, tex0).succeeded(),
+              "load a CSM2 palette for the GIF-written PSMT4HL/HH texture");
+        for (std::uint32_t x = 0U; x < 8U; ++x) {
+            GsClutEntry resolved{};
+            check(bus.readGsIndexedTexel(
+                      tex0, textureBase, 2U, x, 0U, resolved) &&
+                      resolved.rawValue == palette[expected4[x]],
+                  "GIF IMAGE writes the selected high nibble and resolves it through the CLUT");
+        }
+    }
+}
+
 void testEeMemoryBusResolvesIndexedTexelsFromTheLoadedClut() {
     EeMemory memory;
     EeCop0 cop0;
@@ -1043,6 +1138,7 @@ int main() {
     testPsmt8hAndPsmt4hExtractIndicesFromPsmct32HighLanes();
     testPsmct16sSwizzleAndCsm2PaletteLookup();
     testTexaExpandsCpsm16AndCpsm24AndPreservesCpsm32();
+    testGifImageWritesPsmt8hAndPsmt4HighLanesWithoutClobbering();
     testCldReloadAndBasePointerCacheRules();
     testUnsupportedCsm2InputsFailWithoutCacheMutation();
     testEeMemoryBusResolvesIndexedTexelsFromTheLoadedClut();
