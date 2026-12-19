@@ -3632,7 +3632,7 @@ void testSif1EeDmaSourceChainFeedsIopDma10() {
     constexpr std::uint32_t source = 0x0001C000U;
     constexpr std::uint32_t destination = 0x00005000U;
     constexpr std::uint32_t dma10Chcr = hardware_data::iop::kIopDmaChannels[10].chcr;
-    constexpr std::uint32_t endHeader = 3U | (7U << 28U);
+    constexpr std::uint32_t endHeader = 2U | (7U << 28U);
     writeDmaTestQword(memory, source, endHeader, 0U,
                       "seed D6 END tag for IOP DMA10 integration");
     writeDmaTestQword(
