@@ -586,8 +586,9 @@ void testVif1D1DmaReadsGsLocalToHostIntoEeRam() {
     constexpr std::uint32_t vif1Chcr = 0xB0009000U;
     constexpr std::uint32_t sourceBlock = 0x1D0U;
     constexpr std::uint32_t destinationRam = 0x2000U;
-    constexpr std::array<std::uint32_t, 4U> pixels{{
-        0x10293847U, 0x213A4958U, 0x324B5A69U, 0x435C6B7AU
+    constexpr std::array<std::uint32_t, 8U> pixels{{
+        0x10293847U, 0x213A4958U, 0x324B5A69U, 0x435C6B7AU,
+        0x546D7C8BU, 0x657E8D9CU, 0x768F9EADU, 0x8790AFBEU
     }};
 
     const std::uint64_t uploadConfig =
@@ -598,17 +599,22 @@ void testVif1D1DmaReadsGsLocalToHostIntoEeRam() {
           "D1 readback setup selects a PSMCT32 source allocation");
     check(bus.write64(trxpos, 0U).succeeded(),
           "D1 readback setup selects the source upload origin");
-    check(bus.write64(trxreg, 4U | (1ULL << 32U)).succeeded(),
-          "D1 readback setup selects four PSMCT32 pixels");
+    check(bus.write64(trxreg, 8U | (1ULL << 32U)).succeeded(),
+          "D1 readback setup selects eight PSMCT32 pixels");
     check(bus.write64(trxdir, 0U).succeeded(),
           "D1 readback setup enters host-to-local mode");
-    const std::uint64_t packed0 =
-        pixels[0U] | (static_cast<std::uint64_t>(pixels[1U]) << 32U);
-    const std::uint64_t packed1 =
-        pixels[2U] | (static_cast<std::uint64_t>(pixels[3U]) << 32U);
-    check(bus.write64(hwreg, packed0).succeeded() &&
-              bus.write64(hwreg, packed1).succeeded(),
-          "D1 readback setup seeds four pixels in GS local memory");
+    const std::array<std::uint64_t, 4U> packed{{
+        pixels[0U] | (static_cast<std::uint64_t>(pixels[1U]) << 32U),
+        pixels[2U] | (static_cast<std::uint64_t>(pixels[3U]) << 32U),
+        pixels[4U] | (static_cast<std::uint64_t>(pixels[5U]) << 32U),
+        pixels[6U] | (static_cast<std::uint64_t>(pixels[7U]) << 32U)
+    }};
+    bool sourceUploaded = true;
+    for (const std::uint64_t word : packed) {
+        sourceUploaded = bus.write64(hwreg, word).succeeded() && sourceUploaded;
+    }
+    check(sourceUploaded,
+          "D1 readback setup seeds eight pixels in GS local memory");
 
     const std::uint64_t readbackConfig =
         static_cast<std::uint64_t>(sourceBlock) |
@@ -618,8 +624,8 @@ void testVif1D1DmaReadsGsLocalToHostIntoEeRam() {
           "BITBLTBUF selects the local-to-host source buffer");
     check(bus.write64(trxpos, 0U).succeeded(),
           "TRXPOS selects the upper-left readback origin");
-    check(bus.write64(trxreg, 4U | (1ULL << 32U)).succeeded(),
-          "TRXREG selects the four-pixel readback rectangle");
+    check(bus.write64(trxreg, 8U | (1ULL << 32U)).succeeded(),
+          "TRXREG selects the eight-pixel readback rectangle");
     check(bus.write64(trxdir, 1U).succeeded(),
           "TRXDIR prepares GS local-to-host data for VIF1 FDR");
 
@@ -647,11 +653,22 @@ void testVif1D1DmaReadsGsLocalToHostIntoEeRam() {
     std::uint64_t actualLow = 0U;
     std::uint64_t actualHigh = 0U;
     check(bus.read128(0x80002000U, actualLow, actualHigh).succeeded() &&
-              actualLow == packed0 && actualHigh == packed1,
-          "D1 writes the GS readback quadword into EE RAM");
+              actualLow == packed[0U] && actualHigh == packed[1U],
+          "D1 writes the first GS readback quadword into EE RAM");
     check(bus.read32(vif1Chcr, chcr).succeeded() &&
               (chcr & EeDmac::kChcrStartMask) == 0U,
-          "D1 clears CHCR.STR after completing its single-quadword transfer");
+          "D1 clears CHCR.STR after completing its first quadword");
+    check(bus.read32(vif1Stat, stat).succeeded() &&
+              (stat & hardware_data::ee::kVif1StatusFields[11].mask) != 0U,
+          "VIF1 FDR remains asserted while readback data remains");
+
+    check(bus.write32(vif1Madr, destinationRam + 16U).succeeded() &&
+              bus.write32(vif1Qwc, 1U).succeeded() &&
+              bus.write32(vif1Chcr, EeDmac::kChcrStartMask).succeeded(),
+          "D1 restarts for the remaining readback quadword");
+    check(bus.read128(0x80002010U, actualLow, actualHigh).succeeded() &&
+              actualLow == packed[2U] && actualHigh == packed[3U],
+          "D1 writes the second GS readback quadword into the next EE RAM slot");
     check(bus.read32(dmacStat, stat).succeeded() && (stat & (1U << 1U)) != 0U,
           "D1 completion sets the channel-1 DMAC interrupt flag");
     check(bus.readGsLocalToHostQword(actualLow, actualHigh) == false,
