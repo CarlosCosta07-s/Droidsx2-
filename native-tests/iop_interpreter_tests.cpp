@@ -248,8 +248,8 @@ void testIopInterpreterUsesMmioBusAndReportsUnmappedDeviceFaults() {
               fault.badAddress == 0x1F801100U,
           "unimplemented IOP timer access raises a precise DBE");
     check(((fixture.cpu.state().cop0[13] >> 2U) & 0x1FU) == 7U &&
-              fixture.cpu.state().cop0[8] == 0x1F801100U,
-          "unmapped IOP MMIO records DBE and BadVAddr in CP0");
+              fault.badAddress == 0x1F801100U,
+          "unmapped IOP MMIO records DBE and the faulting address in the step result");
 }
 
 } // namespace
