@@ -3314,6 +3314,131 @@ void testGifDmaChainRefeAndTagInterrupt() {
     }
 }
 
+
+void testSif1EeDmaNormalTransferFeedsIopFifo() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t source = 0x00012000U;
+    constexpr std::uint32_t chcr = EeDmac::kSif1Chcr;
+    constexpr std::uint32_t madr = EeDmac::kSif1Madr;
+    constexpr std::uint32_t qwc = EeDmac::kSif1Qwc;
+    constexpr std::uint32_t dmacStatus = EeDmac::kStatus;
+
+    const std::array<std::array<std::uint64_t, 2U>, 2U> payload{{
+        {{0x1122334455667788ULL, 0x99AABBCCDDEEFF00ULL}},
+        {{0x0123456789ABCDEFULL, 0xFEDCBA9876543210ULL}}
+    }};
+    for (std::size_t i = 0U; i < payload.size(); ++i) {
+        writeDmaTestQword(memory, source + static_cast<std::uint32_t>(i * 16U),
+                          payload[i][0], payload[i][1],
+                          "seed SIF1 source quadword in EE RAM");
+    }
+
+    check(bus.write32(EeDmac::kControl, 1U).succeeded(),
+          "enable the EE DMAC before starting SIF1");
+    check(bus.write32(madr, source).succeeded() &&
+              bus.write32(qwc, 2U).succeeded(),
+          "program SIF1 MADR and a two-quadword QWC");
+    check(bus.write32(chcr, EeDmac::kChcrStartMask).succeeded(),
+          "start the fixed-direction EE-to-IOP SIF1 normal transfer");
+
+    check(!bus.dmacUnit().sif1TransferActive() &&
+              bus.dmacUnit().sif1Madr() == source + 32U &&
+              bus.dmacUnit().sif1Qwc() == 0U,
+          "SIF1 advances MADR by 16 bytes per accepted quadword and reaches QWC zero");
+
+    std::uint32_t registerValue = 0U;
+    check(bus.read32(chcr, registerValue).succeeded() &&
+              (registerValue & EeDmac::kChcrStartMask) == 0U,
+          "SIF1 completion clears CHCR.STR");
+    check(bus.read32(dmacStatus, registerValue).succeeded() &&
+              (registerValue & (1U << 6U)) != 0U &&
+              (registerValue & EeDmac::kBusErrorInterruptMask) == 0U,
+          "SIF1 completion latches channel 6 status without a bus error");
+
+    check(bus.iopBus().sif().sif1WordsAvailable() == 8U,
+          "two SIF1 quadwords become eight readable IOP FIFO words");
+    std::array<std::uint32_t, 8U> received{};
+    check(bus.iopBus().sif().popSif1ForIop(received.data(), received.size()) ==
+              received.size(),
+          "IOP consumes all words transferred by SIF1");
+    const std::array<std::uint32_t, 8U> expected{
+        0x55667788U, 0x11223344U, 0xDDEEFF00U, 0x99AABBCCU,
+        0x89ABCDEFU, 0x01234567U, 0x76543210U, 0xFEDCBA98U
+    };
+    check(received == expected,
+          "SIF1 serializes each EE quadword to the IOP FIFO in little-endian word order");
+}
+
+void testSif1DmaStallsAndResumesWhenIopFifoFreesSpace() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t source = 0x00014000U;
+    writeDmaTestQword(memory, source, 0xCAFEBABE01234567ULL,
+                      0x89ABCDEF76543210ULL,
+                      "seed SIF1 QW before testing FIFO backpressure");
+    std::array<std::uint32_t, IopSif::kFifoWordCapacity> filler{};
+    for (std::size_t i = 0U; i < filler.size(); ++i) {
+        filler[i] = 0xA0000000U + static_cast<std::uint32_t>(i);
+    }
+    check(bus.iopBus().sif().pushSif1FromEe(filler.data(), filler.size()) ==
+              filler.size(),
+          "fill the SIF1 FIFO to its bounded capacity");
+
+    check(bus.write32(EeDmac::kControl, 1U).succeeded() &&
+              bus.write32(EeDmac::kSif1Madr, source).succeeded() &&
+              bus.write32(EeDmac::kSif1Qwc, 1U).succeeded() &&
+              bus.write32(EeDmac::kSif1Chcr, EeDmac::kChcrStartMask).succeeded(),
+          "start SIF1 while the IOP input FIFO is full");
+    check(bus.dmacUnit().sif1TransferActive() &&
+              bus.dmacUnit().sif1Madr() == source &&
+              bus.dmacUnit().sif1Qwc() == 1U,
+          "full FIFO stalls SIF1 without consuming source address or QWC");
+
+    std::array<std::uint32_t, 4U> drained{};
+    check(bus.iopBus().sif().popSif1ForIop(drained.data(), drained.size()) ==
+              drained.size(),
+          "IOP frees one quadword of SIF1 FIFO capacity");
+    bus.advanceCycles(1U);
+    check(!bus.dmacUnit().sif1TransferActive() &&
+              bus.dmacUnit().sif1Madr() == source + 16U &&
+              bus.dmacUnit().sif1Qwc() == 0U &&
+              bus.iopBus().sif().sif1WordsAvailable() ==
+                  IopSif::kFifoWordCapacity,
+          "SIF1 resumes on the next service boundary and fills the released slots");
+}
+
+void testSif1DmaInvalidSourceRaisesBusError() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t invalidSource =
+        static_cast<std::uint32_t>(EeMemory::kMainRamSize);
+    check(bus.write32(EeDmac::kControl, 1U).succeeded() &&
+              bus.write32(EeDmac::kSif1Madr, invalidSource).succeeded() &&
+              bus.write32(EeDmac::kSif1Qwc, 1U).succeeded() &&
+              bus.write32(EeDmac::kSif1Chcr, EeDmac::kChcrStartMask).succeeded(),
+          "start SIF1 with an out-of-range EE source address");
+    std::uint32_t status = 0U;
+    check(bus.read32(EeDmac::kSif1Chcr, status).succeeded() &&
+              (status & EeDmac::kChcrStartMask) == 0U &&
+              bus.read32(EeDmac::kStatus, status).succeeded() &&
+              (status & EeDmac::kBusErrorInterruptMask) != 0U &&
+              bus.iopBus().sif().sif1WordsAvailable() == 0U,
+          "invalid SIF1 source terminates with BEIS without writing the IOP FIFO");
+}
+
 void testBootstrapMmioAndEeRootCounters() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -3370,6 +3495,9 @@ int main() {
     testPcsx2GsRegisterPage0SMode1Write();
     testGifRegistersAndPath2Fifo();
     testBootstrapMmioAndEeRootCounters();
+    testSif1EeDmaNormalTransferFeedsIopFifo();
+    testSif1DmaStallsAndResumesWhenIopFifoFreesSpace();
+    testSif1DmaInvalidSourceRaisesBusError();
     testVif1D1DmaReadsGsLocalToHostIntoEeRam();
     testVif1D1ReadbacksPsmct16AndPsmct16sToRamAndScratchpad();
     testVif1D1ReadbacksAllIndexedFormats();

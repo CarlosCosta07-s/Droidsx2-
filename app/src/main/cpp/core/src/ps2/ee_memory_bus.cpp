@@ -621,6 +621,24 @@ bool EeMemoryBus::writeDmaQword(
            bus.memory_.write64(address + 8U, high);
 }
 
+
+bool EeMemoryBus::writeSif1FifoQword(
+    void* context,
+    std::uint64_t low,
+    std::uint64_t high) noexcept {
+    if (context == nullptr) {
+        return false;
+    }
+    auto& bus = *static_cast<EeMemoryBus*>(context);
+    const std::uint32_t words[4] = {
+        static_cast<std::uint32_t>(low),
+        static_cast<std::uint32_t>(low >> 32U),
+        static_cast<std::uint32_t>(high),
+        static_cast<std::uint32_t>(high >> 32U)
+    };
+    return bus.iopBus_.sif().pushSif1FromEe(words, 4U) == 4U;
+}
+
 bool EeMemoryBus::writeGifPath3Qword(
     void* context,
     std::uint64_t low,
@@ -645,6 +663,10 @@ void EeMemoryBus::serviceDmac() noexcept {
         &EeMemoryBus::hasVif1FifoQword,
         &EeMemoryBus::readVif1FifoQword,
         &EeMemoryBus::writeDmaQword);
+    dmac_.serviceSif1(
+        this,
+        &EeMemoryBus::readDmaQword,
+        &EeMemoryBus::writeSif1FifoQword);
 }
 
 void EeMemoryBus::applyGifAdWrite(
