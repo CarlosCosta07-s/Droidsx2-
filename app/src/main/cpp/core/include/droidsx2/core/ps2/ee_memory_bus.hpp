@@ -204,6 +204,7 @@ private:
     void applyGifAdWrite(std::uint8_t gsRegister, std::uint64_t value) noexcept;
     void applyGsRegisterValue(std::uint8_t gsRegister, std::uint64_t value) noexcept;
     void applyGifImageWrite(std::uint64_t low, std::uint64_t high) noexcept;
+    void applyGsTransferWord64(std::uint64_t value) noexcept;
     void applyGsTransferPixel(std::uint32_t pixel) noexcept;
     static bool readDmaQword(void* context,
                              std::uint32_t physicalAddress,

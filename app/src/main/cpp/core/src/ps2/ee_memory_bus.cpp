@@ -244,7 +244,7 @@ bool EeMemoryBus::writeGsRegister128(
     if (page0) {
         const std::uint32_t offset = physicalAddress - kGsRegisterPage0Start;
         const std::uint32_t registerIndex = offset >> 4U;
-        if (registerIndex <= hardware_data::gs::kRegisterTrxdir) {
+        if (registerIndex <= hardware_data::gs::kRegisterHwreg) {
             applyGsRegisterValue(static_cast<std::uint8_t>(registerIndex), low);
         }
     }
@@ -497,7 +497,7 @@ void EeMemoryBus::serviceDmac() noexcept {
 void EeMemoryBus::applyGifAdWrite(
     std::uint8_t gsRegister,
     std::uint64_t value) noexcept {
-    if (gsRegister <= 0x54U) {
+    if (gsRegister <= hardware_data::gs::kRegisterHwreg) {
         applyGsRegisterValue(gsRegister, value);
         return;
     }
@@ -527,7 +527,7 @@ void EeMemoryBus::applyGifAdWrite(
 void EeMemoryBus::applyGsRegisterValue(
     std::uint8_t gsRegister,
     std::uint64_t value) noexcept {
-    if (gsRegister > 0x54U) {
+    if (gsRegister > hardware_data::gs::kRegisterHwreg) {
         return;
     }
 
@@ -632,6 +632,10 @@ void EeMemoryBus::applyGsRegisterValue(
             gsTransferPixelOrder_ == 0U;
         break;
     }
+    case hardware_data::gs::kRegisterHwreg:
+        // HWREG is a 64-bit host-to-local data port, not a normal state register.
+        applyGsTransferWord64(value);
+        break;
     default:
         break;
     }
@@ -640,61 +644,31 @@ void EeMemoryBus::applyGsRegisterValue(
 void EeMemoryBus::applyGifImageWrite(
     std::uint64_t low,
     std::uint64_t high) noexcept {
-    if (!gsHostToLocalTransferActive_) {
+    applyGsTransferWord64(low);
+    applyGsTransferWord64(high);
+}
+
+void EeMemoryBus::applyGsTransferWord64(std::uint64_t value) noexcept {
+    if (!gsHostToLocalTransferActive_ || gsTransferDirection_ != 0U) {
         return;
     }
 
-    if (gsTransferPixelStorageMode_ == hardware_data::gs::kPsmt8 ||
-        gsTransferPixelStorageMode_ == hardware_data::gs::kPsmt8h) {
-        const std::uint8_t indices[16] = {
-            static_cast<std::uint8_t>(low),
-            static_cast<std::uint8_t>(low >> 8U),
-            static_cast<std::uint8_t>(low >> 16U),
-            static_cast<std::uint8_t>(low >> 24U),
-            static_cast<std::uint8_t>(low >> 32U),
-            static_cast<std::uint8_t>(low >> 40U),
-            static_cast<std::uint8_t>(low >> 48U),
-            static_cast<std::uint8_t>(low >> 56U),
-            static_cast<std::uint8_t>(high),
-            static_cast<std::uint8_t>(high >> 8U),
-            static_cast<std::uint8_t>(high >> 16U),
-            static_cast<std::uint8_t>(high >> 24U),
-            static_cast<std::uint8_t>(high >> 32U),
-            static_cast<std::uint8_t>(high >> 40U),
-            static_cast<std::uint8_t>(high >> 48U),
-            static_cast<std::uint8_t>(high >> 56U)
-        };
-        for (const std::uint8_t index : indices) {
-            applyGsTransferPixel(index);
+    switch (gsTransferPixelStorageMode_) {
+    case hardware_data::gs::kPsmt8:
+    case hardware_data::gs::kPsmt8h:
+        for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
+            applyGsTransferPixel(static_cast<std::uint8_t>(value >> (lane * 8U)));
             if (!gsHostToLocalTransferActive_) {
                 break;
             }
         }
         return;
-    }
 
-    if (gsTransferPixelStorageMode_ == hardware_data::gs::kPsmt4 ||
-        gsTransferPixelStorageMode_ == hardware_data::gs::kPsmt4hl ||
-        gsTransferPixelStorageMode_ == hardware_data::gs::kPsmt4hh) {
-        const std::uint8_t packedIndices[16] = {
-            static_cast<std::uint8_t>(low),
-            static_cast<std::uint8_t>(low >> 8U),
-            static_cast<std::uint8_t>(low >> 16U),
-            static_cast<std::uint8_t>(low >> 24U),
-            static_cast<std::uint8_t>(low >> 32U),
-            static_cast<std::uint8_t>(low >> 40U),
-            static_cast<std::uint8_t>(low >> 48U),
-            static_cast<std::uint8_t>(low >> 56U),
-            static_cast<std::uint8_t>(high),
-            static_cast<std::uint8_t>(high >> 8U),
-            static_cast<std::uint8_t>(high >> 16U),
-            static_cast<std::uint8_t>(high >> 24U),
-            static_cast<std::uint8_t>(high >> 32U),
-            static_cast<std::uint8_t>(high >> 40U),
-            static_cast<std::uint8_t>(high >> 48U),
-            static_cast<std::uint8_t>(high >> 56U)
-        };
-        for (const std::uint8_t packed : packedIndices) {
+    case hardware_data::gs::kPsmt4:
+    case hardware_data::gs::kPsmt4hl:
+    case hardware_data::gs::kPsmt4hh:
+        for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
+            const auto packed = static_cast<std::uint8_t>(value >> (lane * 8U));
             applyGsTransferPixel(packed & 0x0FU);
             if (!gsHostToLocalTransferActive_) {
                 break;
@@ -705,52 +679,23 @@ void EeMemoryBus::applyGifImageWrite(
             }
         }
         return;
-    }
 
-    if (gsTransferPixelStorageMode_ == hardware_data::gs::kPsmct16 ||
-        gsTransferPixelStorageMode_ == hardware_data::gs::kPsmct16s) {
-        const std::uint16_t pixels[8] = {
-            static_cast<std::uint16_t>(low),
-            static_cast<std::uint16_t>(low >> 16U),
-            static_cast<std::uint16_t>(low >> 32U),
-            static_cast<std::uint16_t>(low >> 48U),
-            static_cast<std::uint16_t>(high),
-            static_cast<std::uint16_t>(high >> 16U),
-            static_cast<std::uint16_t>(high >> 32U),
-            static_cast<std::uint16_t>(high >> 48U)
-        };
-        for (const std::uint16_t pixel : pixels) {
-            applyGsTransferPixel(pixel);
+    case hardware_data::gs::kPsmct16:
+    case hardware_data::gs::kPsmct16s:
+        for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+            applyGsTransferPixel(static_cast<std::uint16_t>(value >> (lane * 16U)));
             if (!gsHostToLocalTransferActive_) {
                 break;
             }
         }
         return;
-    }
 
-    if (gsTransferPixelStorageMode_ == hardware_data::gs::kPsmct24) {
-        const std::uint8_t bytes[16] = {
-            static_cast<std::uint8_t>(low),
-            static_cast<std::uint8_t>(low >> 8U),
-            static_cast<std::uint8_t>(low >> 16U),
-            static_cast<std::uint8_t>(low >> 24U),
-            static_cast<std::uint8_t>(low >> 32U),
-            static_cast<std::uint8_t>(low >> 40U),
-            static_cast<std::uint8_t>(low >> 48U),
-            static_cast<std::uint8_t>(low >> 56U),
-            static_cast<std::uint8_t>(high),
-            static_cast<std::uint8_t>(high >> 8U),
-            static_cast<std::uint8_t>(high >> 16U),
-            static_cast<std::uint8_t>(high >> 24U),
-            static_cast<std::uint8_t>(high >> 32U),
-            static_cast<std::uint8_t>(high >> 40U),
-            static_cast<std::uint8_t>(high >> 48U),
-            static_cast<std::uint8_t>(high >> 56U)
-        };
-        for (const std::uint8_t byte : bytes) {
+    case hardware_data::gs::kPsmct24:
+        for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
             if (!gsHostToLocalTransferActive_) {
                 break;
             }
+            const auto byte = static_cast<std::uint8_t>(value >> (lane * 8U));
             gsTransferPartial24Pixel_ |=
                 static_cast<std::uint32_t>(byte) <<
                 (static_cast<std::uint32_t>(gsTransferPartial24Bytes_) * 8U);
@@ -762,19 +707,16 @@ void EeMemoryBus::applyGifImageWrite(
             }
         }
         return;
-    }
 
-    const std::uint32_t pixels[4] = {
-        static_cast<std::uint32_t>(low),
-        static_cast<std::uint32_t>(low >> 32U),
-        static_cast<std::uint32_t>(high),
-        static_cast<std::uint32_t>(high >> 32U)
-    };
-    for (const std::uint32_t pixel : pixels) {
-        applyGsTransferPixel(pixel);
-        if (!gsHostToLocalTransferActive_) {
-            break;
+    default:
+        for (std::uint32_t lane = 0U; lane < 2U; ++lane) {
+            applyGsTransferPixel(
+                static_cast<std::uint32_t>(value >> (lane * 32U)));
+            if (!gsHostToLocalTransferActive_) {
+                break;
+            }
         }
+        return;
     }
 }
 

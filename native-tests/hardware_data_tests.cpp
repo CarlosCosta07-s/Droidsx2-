@@ -161,6 +161,8 @@ void testGifAndGsTables() {
     check(gs::kA_DRegisters[0].value == 0x00U &&
               gs::kA_DRegisters[54].value == 0x62U,
           "GS A+D table spans primitive and LABEL register identifiers");
+    check(gs::kRegisterHwreg == 0x54U,
+          "GS HWREG A+D identifier is represented");
     check(gs::kPsmct32 == 0U && gs::kPsmct24 == 1U &&
               gs::kPsmct16 == 2U && gs::kPsmct16s == 0x0AU &&
               gs::kPsmt8 == 19U &&
