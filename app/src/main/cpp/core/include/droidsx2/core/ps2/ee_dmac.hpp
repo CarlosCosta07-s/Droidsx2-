@@ -10,8 +10,9 @@ namespace droidsx2::core::ps2 {
 /**
  * First-stage EE DMAC controller.
  *
- * This implementation executes channel 2 (GIF) in normal and chained modes.
- * Other channels, interleave mode and MFIFO remain outside this first stage.
+ * Channel 2 (GIF) supports normal and chained EE-to-GS transfers. Channel 1
+ * (VIF1) currently supports normal GS-to-EE readback only. Other channel
+ * directions, other channel modes, and MFIFO remain outside this stage.
  */
 class EeDmac final {
 public:

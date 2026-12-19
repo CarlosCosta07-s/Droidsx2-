@@ -511,16 +511,6 @@ bool EeMemoryBus::writeDmaQword(
         return false;
     }
     auto& bus = *static_cast<EeMemoryBus*>(context);
-    constexpr std::uint32_t kScratchpadFlag =
-        hardware_data::ee::kDmaTagFields[5].mask;
-    constexpr std::uint32_t kScratchpadOffsetMask =
-        static_cast<std::uint32_t>(EeMemory::kScratchpadSize) - 16U;
-    if ((physicalAddress & kScratchpadFlag) != 0U) {
-        const std::uint32_t address =
-            EeMemory::kScratchpadBase + (physicalAddress & kScratchpadOffsetMask);
-        return bus.memory_.write64(address, low) &&
-               bus.memory_.write64(address + 8U, high);
-    }
     const std::uint32_t address =
         physicalAddress & hardware_data::ee::kDmaPhysicalAddressMask;
     if (address > EeMemory::kMainRamSize - 16U) {
