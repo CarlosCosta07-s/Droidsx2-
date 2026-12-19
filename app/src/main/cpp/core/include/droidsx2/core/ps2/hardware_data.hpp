@@ -745,6 +745,9 @@ inline constexpr std::uint8_t kPsmct24 = 0x01U;
 inline constexpr std::uint8_t kPsmct16 = 0x02U;
 inline constexpr std::uint8_t kPsmt8 = 0x13U;
 inline constexpr std::uint8_t kPsmt4 = 0x14U;
+inline constexpr std::uint8_t kPsmt8h = 0x1BU;
+inline constexpr std::uint8_t kPsmt4hl = 0x24U;
+inline constexpr std::uint8_t kPsmt4hh = 0x2CU;
 
 inline constexpr RegisterOffset kRegisterOffsets[] = {
     {"PMODE", 0x0000U}, {"SMODE1", 0x0010U},

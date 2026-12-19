@@ -460,6 +460,110 @@ void uploadPaletteRow(EeMemoryBus& bus,
     }
 }
 
+void testPsmt8hAndPsmt4hExtractIndicesFromPsmct32HighLanes() {
+    GsLocalMemory memory;
+    constexpr std::uint32_t paletteBase = 0x30U;
+    constexpr std::uint32_t paletteDbw = 5U;
+    constexpr std::uint32_t paletteX = 16U;
+    constexpr std::uint32_t paletteY = 7U;
+    for (std::uint32_t index = 0U; index < 256U; ++index) {
+        check(memory.writePsmct16Pixel(
+                  paletteBase, paletteDbw, paletteX + index, paletteY,
+                  static_cast<std::uint16_t>(0x8000U + index)),
+              "seed common CSM2 PSMCT16 palette for high-index formats");
+    }
+
+    constexpr std::uint32_t textureBase = 0x160U;
+    constexpr std::uint32_t textureDbw = 2U;
+    constexpr std::uint8_t indices8[4] = {0U, 1U, 15U, 255U};
+    for (std::uint32_t x = 0U; x < 4U; ++x) {
+        const std::uint32_t word =
+            (static_cast<std::uint32_t>(indices8[x]) << 24U) |
+            (0x0055AAU + x);
+        check(memory.writePsmct32Pixel(
+                  textureBase, textureDbw, x, 0U, word),
+              "seed PSMT8H index in the high byte of PSMCT32");
+    }
+
+    const std::uint64_t texclut = makeTexclut(paletteDbw, 1U, paletteY);
+    GsClut clut8h;
+    const std::uint64_t tex08h = makeTex0(
+        hardware_data::gs::kPsmt8h, paletteBase,
+        hardware_data::gs::kClutPsmct16, 1U, 0U, 1U);
+    check(clut8h.loadCsm2(memory, tex08h, texclut),
+          "CSM2 accepts PSMT8H and loads 256 palette entries");
+    for (std::uint32_t x = 0U; x < 4U; ++x) {
+        GsClutEntry resolved{};
+        check(clut8h.resolveIndexedTexel(
+                  memory, tex08h, textureBase, textureDbw, x, 0U, resolved) &&
+                  resolved.rawValue == 0x8000U + indices8[x],
+              "PSMT8H reads the upper byte and resolves a PSMCT16 CLUT entry");
+    }
+
+    constexpr std::uint8_t indices4[4] = {0U, 1U, 7U, 15U};
+    for (std::uint32_t x = 0U; x < 4U; ++x) {
+        const std::uint32_t wordHl =
+            (static_cast<std::uint32_t>(indices4[x]) << 24U) |
+            (0xA0000000U) | (0x000055AAU + x);
+        const std::uint32_t wordHh =
+            (static_cast<std::uint32_t>(indices4[x]) << 28U) |
+            (0x05000000U) | (0x0000AA55U + x);
+        check(memory.writePsmct32Pixel(
+                  textureBase, textureDbw, x, 1U, wordHl),
+              "seed PSMT4HL index in bits 24..27 of PSMCT32");
+        check(memory.writePsmct32Pixel(
+                  textureBase, textureDbw, x, 2U, wordHh),
+              "seed PSMT4HH index in bits 28..31 of PSMCT32");
+    }
+
+    for (std::uint32_t variant = 0U; variant < 2U; ++variant) {
+        const std::uint32_t format = variant == 0U
+            ? hardware_data::gs::kPsmt4hl
+            : hardware_data::gs::kPsmt4hh;
+        GsClut clut4h;
+        const std::uint64_t tex0 = makeTex0(
+            format, paletteBase, hardware_data::gs::kClutPsmct16,
+            1U, 31U, 1U);
+        check(clut4h.loadCsm2(memory, tex0, texclut),
+              "CSM2 accepts PSMT4HL/HH and loads sixteen palette entries");
+        const std::uint32_t y = variant == 0U ? 1U : 2U;
+        for (std::uint32_t x = 0U; x < 4U; ++x) {
+            GsClutEntry resolved{};
+            check(clut4h.resolveIndexedTexel(
+                      memory, tex0, textureBase, textureDbw, x, y, resolved) &&
+                      resolved.rawValue == 0x8000U + indices4[x],
+                  "PSMT4HL/HH extracts the selected upper nibble and honors CSA31");
+        }
+    }
+
+    // The CPSM32 path uses the GS 16-color block permutation even for
+    // PSMT4HL/HH; verify that high-lane formats are treated as 4-bit indices.
+    constexpr std::uint32_t paletteBase32 = 0x60U;
+    for (std::uint32_t index = 0U; index < 16U; ++index) {
+        check(memory.writePsmct32Pixel(
+                  paletteBase32, 1U, paletteX + index, paletteY,
+                  0xA5010000U + index),
+              "seed CPSM32 palette words for PSMT4HL swizzle validation");
+    }
+    GsClut clut4h32;
+    const std::uint64_t tex0_4hl_32 = makeTex0(
+        hardware_data::gs::kPsmt4hl, paletteBase32,
+        hardware_data::gs::kClutPsmct32, 1U, 3U, 1U);
+    check(clut4h32.loadCsm2(memory, tex0_4hl_32, makeTexclut(1U, 1U, paletteY)),
+          "CSM2 loads sixteen CPSM32 entries for PSMT4HL");
+    const auto swizzled4 = [](std::uint32_t index) {
+        return (index & 0x01U) | ((index & 0x08U) >> 2U) |
+               ((index & 0x02U) << 1U) | ((index & 0x04U) << 1U);
+    };
+    for (std::uint32_t x = 0U; x < 4U; ++x) {
+        GsClutEntry resolved{};
+        check(clut4h32.resolveIndexedTexel(
+                  memory, tex0_4hl_32, textureBase, textureDbw, x, 1U, resolved) &&
+                  resolved.rawValue == 0xA5010000U + swizzled4(indices4[x]),
+              "PSMT4HL uses the CPSM32 4-bit CLUT swizzle rather than the 8-bit path");
+    }
+}
+
 void testPsmct16sSwizzleAndCsm2PaletteLookup() {
     GsLocalMemory memory;
     constexpr std::uint32_t sourceBase = 0x70U;
@@ -699,6 +803,7 @@ int main() {
     testPsmt8Csm2CsaWrapsTheTemporaryClutAndResolvesIndices();
     testPsmt4Csm2HonorsCsaAndResolvesNibbleIndices();
     testCsm2SupportsPsmct32AndPsmct24Palettes();
+    testPsmt8hAndPsmt4hExtractIndicesFromPsmct32HighLanes();
     testPsmct16sSwizzleAndCsm2PaletteLookup();
     testTexaExpandsCpsm16AndCpsm24AndPreservesCpsm32();
     testCldReloadAndBasePointerCacheRules();

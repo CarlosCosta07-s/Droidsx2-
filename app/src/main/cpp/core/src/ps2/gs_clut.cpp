@@ -32,8 +32,13 @@ bool GsClut::loadCsm2(const GsLocalMemory& localMemory,
                       std::uint64_t texclut) noexcept {
     const std::uint32_t texturePsm =
         static_cast<std::uint32_t>((tex0 >> 20U) & 0x3FU);
-    const bool indexed8 = texturePsm == hardware_data::gs::kPsmt8;
-    const bool indexed4 = texturePsm == hardware_data::gs::kPsmt4;
+    const bool indexed8 =
+        texturePsm == hardware_data::gs::kPsmt8 ||
+        texturePsm == hardware_data::gs::kPsmt8h;
+    const bool indexed4 =
+        texturePsm == hardware_data::gs::kPsmt4 ||
+        texturePsm == hardware_data::gs::kPsmt4hl ||
+        texturePsm == hardware_data::gs::kPsmt4hh;
     const bool csm2 = ((tex0 >> 55U) & 1U) != 0U;
     if ((!indexed8 && !indexed4) || !csm2) {
         return false;
@@ -192,6 +197,17 @@ bool GsClut::resolveIndexedTexel(
         return false;
     }
 
+    const bool indexed8 =
+        texturePsm == hardware_data::gs::kPsmt8 ||
+        texturePsm == hardware_data::gs::kPsmt8h;
+    const bool indexed4 =
+        texturePsm == hardware_data::gs::kPsmt4 ||
+        texturePsm == hardware_data::gs::kPsmt4hl ||
+        texturePsm == hardware_data::gs::kPsmt4hh;
+    if (!indexed8 && !indexed4) {
+        return false;
+    }
+
     const bool cpsm16 =
         colorStorageMode == hardware_data::gs::kClutPsmct16 ||
         colorStorageMode == hardware_data::gs::kClutPsmct16s;
@@ -208,8 +224,26 @@ bool GsClut::resolveIndexedTexel(
                 x, y, paletteIndex)) {
             return false;
         }
+    } else if (texturePsm == hardware_data::gs::kPsmt8h) {
+        if (!localMemory.readPsmt8hPixel(
+                textureBasePointer, textureBufferWidthUnits64,
+                x, y, paletteIndex)) {
+            return false;
+        }
     } else if (texturePsm == hardware_data::gs::kPsmt4) {
         if (!localMemory.readPsmt4Pixel(
+                textureBasePointer, textureBufferWidthUnits64,
+                x, y, paletteIndex)) {
+            return false;
+        }
+    } else if (texturePsm == hardware_data::gs::kPsmt4hl) {
+        if (!localMemory.readPsmt4hlPixel(
+                textureBasePointer, textureBufferWidthUnits64,
+                x, y, paletteIndex)) {
+            return false;
+        }
+    } else if (texturePsm == hardware_data::gs::kPsmt4hh) {
+        if (!localMemory.readPsmt4hhPixel(
                 textureBasePointer, textureBufferWidthUnits64,
                 x, y, paletteIndex)) {
             return false;
@@ -229,7 +263,7 @@ bool GsClut::resolveIndexedTexel(
         const std::uint32_t csaOffset = (csa & 0x0FU) * 16U;
         const std::uint32_t swizzledIndex =
             swizzleT32I4(static_cast<std::uint32_t>(paletteIndex) & 0x0FU);
-        if (texturePsm == hardware_data::gs::kPsmt4) {
+        if (indexed4) {
             clutIndex = csaOffset + swizzledIndex;
         } else {
             // The eight-bit CSM2 path selects sixteen-entry blocks. At the

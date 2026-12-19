@@ -40,8 +40,9 @@ public:
                                   std::uint32_t& rgba8888) noexcept;
 
     /**
-     * Reads a PSMT8/PSMT4 index from GS VRAM and resolves CSM2 CPSM16/16S/32/24
-     * entries. Thirty-two/24-bit entries use the GS 16-color block swizzle.
+     * Reads a PSMT8/PSMT4/PSMT8H/PSMT4HL/PSMT4HH index from GS VRAM and
+     * resolves CSM2 CPSM16/16S/32/24 entries. High indexed modes read from
+     * the top byte/nibbles of PSMCT32 pixels.
      */
     bool resolveIndexedTexel(const GsLocalMemory& localMemory,
                              std::uint64_t tex0,

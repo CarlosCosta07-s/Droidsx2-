@@ -27,6 +27,24 @@ public:
                           std::uint32_t y,
                           std::uint32_t& pixel) const noexcept;
 
+    // High-index texture modes address the upper byte/nibbles of PSMCT32
+    // pixels, sharing its 64x32 page and 8x8 block address calculation.
+    bool readPsmt8hPixel(std::uint32_t basePointer,
+                         std::uint32_t bufferWidthPages,
+                         std::uint32_t x,
+                         std::uint32_t y,
+                         std::uint8_t& pixel) const noexcept;
+    bool readPsmt4hlPixel(std::uint32_t basePointer,
+                          std::uint32_t bufferWidthPages,
+                          std::uint32_t x,
+                          std::uint32_t y,
+                          std::uint8_t& pixel) const noexcept;
+    bool readPsmt4hhPixel(std::uint32_t basePointer,
+                          std::uint32_t bufferWidthPages,
+                          std::uint32_t x,
+                          std::uint32_t y,
+                          std::uint8_t& pixel) const noexcept;
+
     bool writePsmct24Pixel(std::uint32_t basePointer,
                            std::uint32_t bufferWidthPages,
                            std::uint32_t x,
