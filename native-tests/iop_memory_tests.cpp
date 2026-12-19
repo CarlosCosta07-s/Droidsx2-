@@ -366,6 +366,59 @@ void testIopTimerWidthsPrescalersAndExternalClock() {
           "invalid external timer index is rejected");
 }
 
+
+void testIopTimerToggleInterruptMode() {
+    EeMemory memory;
+    IopMemory iopMemory(memory);
+    IopMemoryBus bus(iopMemory);
+    constexpr std::uint32_t timer = IopTimers::kTimerBases[0];
+    constexpr std::uint32_t irqSource = 1U << 4U;
+    constexpr std::uint32_t mode =
+        (1U << 3U) | (1U << 4U) | (1U << 6U) | (1U << 7U);
+
+    check(bus.write32(timer + IopTimers::kTargetOffset, 1U),
+          "toggle timer target configured");
+    check(bus.write32(timer + IopTimers::kModeOffset, mode),
+          "toggle/repeat/zero-return timer mode configured");
+
+    bus.advanceIopCycles(1U);
+    check((bus.interruptController().status() & irqSource) != 0U,
+          "toggle timer raises an IRQ when interrupt-enable toggles 1 to 0");
+    std::uint32_t modeValue = 0U;
+    check(bus.read32(timer + IopTimers::kModeOffset, modeValue) &&
+              (modeValue & (1U << 10U)) == 0U &&
+              (modeValue & (1U << 11U)) != 0U,
+          "toggle timer exposes disabled INTF and compare flag after first event");
+
+    check(bus.write32(IopInterruptController::kStatusAddress, ~irqSource),
+          "test acknowledges first toggle timer IRQ");
+    bus.advanceIopCycles(1U);
+    check((bus.interruptController().status() & irqSource) == 0U,
+          "toggle timer does not raise an IRQ when INTF toggles 0 to 1");
+    check(bus.read32(timer + IopTimers::kModeOffset, modeValue) &&
+              (modeValue & (1U << 10U)) != 0U &&
+              (modeValue & (1U << 11U)) == 0U,
+          "toggle timer re-enables INTF without setting compare IRQ flag");
+
+    bus.advanceIopCycles(1U);
+    check((bus.interruptController().status() & irqSource) != 0U,
+          "toggle timer raises another IRQ on the next 1-to-0 transition");
+}
+
+void testIopTimer3IgnoresTimer45PrescalerBits() {
+    EeMemory memory;
+    IopMemory iopMemory(memory);
+    IopMemoryBus bus(iopMemory);
+    constexpr std::uint32_t timer3 = IopTimers::kTimerBases[3];
+
+    check(bus.write32(timer3 + IopTimers::kModeOffset, 3U << 13U),
+          "timer 3 ignores timer 4/5 prescaler fields");
+    bus.advanceIopCycles(1U);
+    std::uint32_t value = 0U;
+    check(bus.read32(timer3, value) && value == 1U,
+          "timer 3 remains on its unscaled system clock when reserved bits are written");
+}
+
 int main() {
     testRamAliasesAndWidths();
     testSharedBiosRom0();
@@ -376,6 +429,8 @@ int main() {
     testIopTimersCompareAndModeReadFlags();
     testIopTimersOneShotZeroReturnAndOverflow();
     testIopTimerWidthsPrescalersAndExternalClock();
+    testIopTimerToggleInterruptMode();
+    testIopTimer3IgnoresTimer45PrescalerBits();
     if(failures) {
         std::cerr<<failures<<" IOP memory test(s) failed.\n";
         return 1;

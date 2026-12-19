@@ -33,7 +33,7 @@ std::uint32_t IopTimers::counterMask(std::uint8_t timerIndex) noexcept {
 std::uint32_t IopTimers::writableModeMask(std::uint8_t timerIndex) noexcept {
     std::uint32_t mask = 0x01FFU;
     if (timerIndex == 2U) mask |= kModeTimer2Prescaler;
-    if (timerIndex >= 3U) mask |= kModeTimer345PrescalerMask;
+    if (timerIndex >= 4U) mask |= kModeTimer345PrescalerMask;
     return mask;
 }
 
@@ -48,7 +48,7 @@ std::uint32_t IopTimers::prescaler(
     if (timerIndex == 2U) {
         return (modeValue & kModeTimer2Prescaler) != 0U ? 8U : 1U;
     }
-    if (timerIndex >= 3U) {
+    if (timerIndex >= 4U) {
         switch ((modeValue & kModeTimer345PrescalerMask) >> 13U) {
         case 1U: return 8U;
         case 2U: return 16U;
@@ -149,29 +149,28 @@ void IopTimers::processInterrupt(
     TimerState& timer = timers_[timerIndex];
     const std::uint32_t eventMask =
         compareEvent ? kModeCompareIrq : kModeOverflowIrq;
-    if ((timer.mode & eventMask) == 0U || !timer.interruptEnabled) return;
-
-    if (compareEvent) timer.compareRaised = true;
-    else timer.overflowRaised = true;
+    if ((timer.mode & eventMask) == 0U) return;
 
     const bool repeat = (timer.mode & kModeRepeat) != 0U;
     const bool toggle = (timer.mode & kModeToggle) != 0U;
+    bool raiseInterrupt = false;
 
     if (!repeat) {
+        if (!timer.interruptEnabled) return;
         timer.interruptEnabled = false;
-        intc_.raise(static_cast<std::uint8_t>(interruptSource(timerIndex)));
-        return;
+        raiseInterrupt = true;
+    } else if (toggle) {
+        raiseInterrupt = timer.interruptEnabled;
+        timer.interruptEnabled = !timer.interruptEnabled;
+    } else {
+        if (!timer.interruptEnabled) return;
+        raiseInterrupt = true;
     }
 
-    if (!toggle) {
-        intc_.raise(static_cast<std::uint8_t>(interruptSource(timerIndex)));
-        return;
-    }
-
-    timer.interruptEnabled = !timer.interruptEnabled;
-    if (!timer.interruptEnabled) {
-        intc_.raise(static_cast<std::uint8_t>(interruptSource(timerIndex)));
-    }
+    if (!raiseInterrupt) return;
+    if (compareEvent) timer.compareRaised = true;
+    else timer.overflowRaised = true;
+    intc_.raise(static_cast<std::uint8_t>(interruptSource(timerIndex)));
 }
 
 void IopTimers::advanceTicks(
