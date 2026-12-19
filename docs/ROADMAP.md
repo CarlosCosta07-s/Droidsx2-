@@ -133,6 +133,7 @@ Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte 
 ## DMAC — estado de implementação
 - [x] Implementar DMAC canal 2 (GIF) nos modos normal e encadeado EE→GIF, com Path 3, avanço MADR/QWC, tags REFE/CNT/NEXT/REF/REFS/CALL/RET/END, pilha ASR0/ASR1, CHCR.TAG, TIE+IRQ, bloqueio master, arbitragem/FIFO e gate inicial STADR para REFS.
 - [x] Implementar DMAC encadeado do canal GIF (D2) com REFE/CNT/NEXT/REF/REFS/CALL/RET/END, atualização de TADR/MADR, pilha ASR0/ASR1, CHCR.TAG e interrupção TIE+IRQ.
+- [x] Validar CALL/RET aninhado em dois níveis, confirmando retorno por ASR1 e ASR0, restauração de ASP e conclusão sem BEIS.
 - [x] Implementar bloqueio inicial de REFS pelo destino GIF/STADR, com retomada quando STADR é atualizado e testes de regressão.
 - [x] Suportar origem SPR do canal GIF em tags encadeadas, incluindo leitura QW na scratchpad de 16 KiB e wrap circular de MADR.
 - [x] Normalizar endereços DMA EE pelo mask físico de 29 bits depois de tratar o seletor SPR; validar alias de endereço em teste.
