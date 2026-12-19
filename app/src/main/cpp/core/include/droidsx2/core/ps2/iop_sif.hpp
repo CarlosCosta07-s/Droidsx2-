@@ -9,10 +9,10 @@ namespace droidsx2::core::ps2 {
 /**
  * Shared EE/IOP Subsystem Interface mailboxes and flag semaphores.
  *
- * The four documented 32-bit communication registers and bounded SIF0/SIF1
- * word FIFOs are modeled here. SIF_CTRL and additional SBUS words remain
- * unmapped until their behavior is verified. DMA scheduling lives in the
- * EE/IOP DMAC controllers and consumes these FIFO endpoints.
+ * Mailboxes, flag semaphores, the conservative SIF_CTRL register view,
+ * and bounded SIF0/SIF1 word FIFOs are modeled here. Unknown SIF_CTRL bits
+ * are retained as register state but do not trigger unverified side effects.
+ * DMA scheduling lives in the EE/IOP DMAC controllers.
  */
 class IopSif final {
 public:
@@ -25,6 +25,15 @@ public:
     static constexpr std::uint32_t kMsflagOffset = 0x20U;
     static constexpr std::uint32_t kSmflagOffset = 0x30U;
     static constexpr std::uint32_t kControlOffset = 0x40U;
+
+    // SIF_CTRL facts exposed by the PS2SDK register definitions. Bit 8 has
+    // processor-dependent readback; bits 28-31 read as ones on both views.
+    static constexpr std::uint32_t kControlGpuInterruptMask = 1U << 0U;
+    static constexpr std::uint32_t kControlMsClockMask = 1U << 8U;
+    static constexpr std::uint32_t kControlMsInterruptMask = 1U << 18U;
+    static constexpr std::uint32_t kControlPs1ModeResetMask = 1U << 19U;
+    static constexpr std::uint32_t kControlReadbackOnesMask = 0xF0000000U;
+    static constexpr std::uint32_t kControlStoredMask = 0x0FFFFEFFU;
 
     static constexpr std::uint32_t kFlagSifInitialized = 1U << 16U;
     static constexpr std::uint32_t kFlagCommandInitialized = 1U << 17U;
@@ -66,9 +75,10 @@ public:
     std::uint32_t smcom() const noexcept { return smcom_; }
     std::uint32_t msflag() const noexcept { return msflag_; }
     std::uint32_t smflag() const noexcept { return smflag_; }
+    std::uint32_t controlState() const noexcept { return control_; }
 
 private:
-    enum class Register : std::uint8_t { Mscom, Smcom, Msflag, Smflag };
+    enum class Register : std::uint8_t { Mscom, Smcom, Msflag, Smflag, Control };
 
     static bool decode(std::uint32_t address, std::uint32_t base,
                        std::uint8_t width, Register& reg) noexcept;
@@ -104,6 +114,7 @@ private:
     std::uint32_t smcom_ = 0U;
     std::uint32_t msflag_ = 0U;
     std::uint32_t smflag_ = 0U;
+    std::uint32_t control_ = 0U;
 };
 
 } // namespace droidsx2::core::ps2
