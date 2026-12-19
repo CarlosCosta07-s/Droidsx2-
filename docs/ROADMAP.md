@@ -188,3 +188,6 @@ Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte 
 - [ ] Implementar TTE quando a integração VIF1 existir; manter interleave/MFIFO, timing real de stall e demais canais pendentes.
 - [x] Encaminhar IRQ do DMAC por seu sinal de CPU/COP0 próprio, sem misturá-lo às fontes INTC; reconhecer máscara CIS e BEIS, DMAE e master enable.
 - [ ] Completar TTE no caminho VIF1, temporização/arbitragem entre canais, interleave e MFIFO.
+
+- [x] Implementar a primeira fatia EE D5/SIF0 destination-chain: tags CNT/CNTS/END, transferência de QWs, conclusão END/TIE+IRQ e retomada após FIFO underflow.
+- [ ] Completar IDs de tag restantes, SIF1 source-chain/TTE, SIF2, SIF_CTRL, arbitragem e temporização real.

@@ -80,3 +80,7 @@ A cache de páginas executáveis tem quatro entradas, verifica novamente os stam
 
 ## IOP SIF DMA — primeira camada
 O módulo `iop_sif_dma` implementa os canais IOP DMA9/SIF0 e DMA10/SIF1 no caminho inicial de pacotes. DMA9 lê descritores da RAM IOP, encaminha o quadword de tag e payload para SIF0 e completa um quadword parcial com a cauda do último quadword completo. DMA10 lê um tag de quatro palavras da FIFO SIF1 e grava o payload na RAM IOP. Ambos preservam o progresso durante espera da FIFO, validam endereços antes de consumir payload, limpam o bit de start ao concluir e levantam a fonte de interrupção DMA do IOP. Variantes estendidas, SIF2 e temporização real ainda não estão implementadas.
+
+
+## EE D5 / SIF0 destination-chain
+A primeira fatia do modo destination-chain consome tags CNT/CNTS/END da FIFO SIF0, transfere quadwords para RAM/scratchpad, encerra por END ou TIE+IRQ e aguarda/retoma quando faltam dados. Os demais IDs de tag, transferências encadeadas completas e temporização ainda estão pendentes.

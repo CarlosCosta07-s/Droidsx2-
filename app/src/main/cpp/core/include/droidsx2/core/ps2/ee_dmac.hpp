@@ -216,6 +216,8 @@ private:
     std::uint32_t sif0Qwc_ = 0U;
     std::uint32_t sif0TransferRemaining_ = 0U;
     bool sif0TransferActive_ = false;
+    bool sif0DestinationTagLoaded_ = false;
+    bool sif0DestinationStopAfterPayload_ = false;
 
     std::uint32_t sif1Chcr_ = 0U;
     std::uint32_t sif1Madr_ = 0U;

@@ -3316,6 +3316,60 @@ void testGifDmaChainRefeAndTagInterrupt() {
 
 
 
+void testSif0DmaDestinationChainConsumesEndTagAndWritesPayload() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory; EeCop0 cop0; cop0.reset(); EeMemoryBus bus(memory,cop0);
+    constexpr std::uint32_t dst=0x0001A000U;
+    const std::array<std::uint32_t,12U> packet{
+        2U|(7U<<28U),dst,0x13572468U,0x24681357U,
+        0x11223344U,0x55667788U,0x99AABBCCU,0xDDEEFF00U,
+        0x01234567U,0x89ABCDEFU,0xFEDCBA98U,0x76543210U};
+    check(bus.iopBus().sif().pushSif0FromIop(packet.data(),packet.size())==packet.size(),
+          "IOP queues END descriptor and two SIF0 payload QWs");
+    constexpr std::uint32_t kKseg1=0xA0000000U;
+    check(bus.write32(kKseg1|EeDmac::kControl,1U).succeeded()&&
+          bus.write32(kKseg1|EeDmac::kSif0Qwc,0U).succeeded()&&
+          bus.write32(kKseg1|EeDmac::kSif0Chcr,EeDmac::kChcrStartMask|(1U<<2U)).succeeded(),
+          "start D5 destination chain with no initial payload");
+    check(!bus.dmacUnit().sif0TransferActive()&&
+          bus.dmacUnit().sif0Madr()==dst+32U&&bus.dmacUnit().sif0Qwc()==0U&&
+          bus.iopBus().sif().sif0WordsAvailable()==0U,
+          "D5 reads END tag, transfers two QWs and completes");
+    std::uint64_t low=0U,high=0U;
+    check(memory.read64(dst,low)&&memory.read64(dst+8U,high)&&
+          low==0x5566778811223344ULL&&high==0xDDEEFF0099AABBCCULL,
+          "D5 writes first chain QW in order");
+    check(memory.read64(dst+16U,low)&&memory.read64(dst+24U,high)&&
+          low==0x89ABCDEF01234567ULL&&high==0x76543210FEDCBA98ULL,
+          "D5 writes second chain QW in order");
+}
+void testSif0DmaDestinationChainStallsAndResumesAfterFifoUnderflow() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory; EeCop0 cop0; cop0.reset(); EeMemoryBus bus(memory,cop0);
+    constexpr std::uint32_t dst=0x0001C000U;
+    const std::array<std::uint32_t,8U> first{
+        2U|(7U<<28U),dst,0U,0U,0x11112222U,0x33334444U,0x55556666U,0x77778888U};
+    check(bus.iopBus().sif().pushSif0FromIop(first.data(),first.size())==first.size(),
+          "IOP queues SIF0 END tag and first payload QW");
+    constexpr std::uint32_t kKseg1=0xA0000000U;
+    check(bus.write32(kKseg1|EeDmac::kControl,1U).succeeded()&&
+          bus.write32(kKseg1|EeDmac::kSif0Chcr,EeDmac::kChcrStartMask|(1U<<2U)).succeeded(),
+          "start destination-chain transfer");
+    check(bus.dmacUnit().sif0TransferActive()&&bus.dmacUnit().sif0Madr()==dst+16U&&
+          bus.dmacUnit().sif0Qwc()==1U,"D5 stalls with one QW remaining");
+    const std::array<std::uint32_t,4U> rest{
+        0xAAAABBBBU,0xCCCCDDDDU,0xEEEEFFFFU,0x12345678U};
+    check(bus.iopBus().sif().pushSif0FromIop(rest.data(),rest.size())==rest.size(),
+          "IOP supplies final SIF0 QW");
+    bus.advanceCycles(1U);
+    check(!bus.dmacUnit().sif0TransferActive()&&bus.dmacUnit().sif0Madr()==dst+32U,
+          "D5 resumes and completes after FIFO refill");
+    std::uint64_t low=0U,high=0U;
+    check(memory.read64(dst+16U,low)&&memory.read64(dst+24U,high)&&
+          low==0xCCCCDDDDAAAABBBBU&&high==0x12345678EEEEFFFFULL,
+          "D5 writes resumed QW exactly once");
+}
+
 void testSif0EeDmaNormalTransferConsumesIopFifo() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -3616,6 +3670,8 @@ int main() {
     testPcsx2GsRegisterPage0SMode1Write();
     testGifRegistersAndPath2Fifo();
     testBootstrapMmioAndEeRootCounters();
+    testSif0DmaDestinationChainConsumesEndTagAndWritesPayload();
+    testSif0DmaDestinationChainStallsAndResumesAfterFifoUnderflow();
     testSif0EeDmaNormalTransferConsumesIopFifo();
     testSif0DmaStallsOnShortFifoAndResumesWithoutLosingData();
     testSif0DmaInvalidDestinationPreservesIopFifo();
