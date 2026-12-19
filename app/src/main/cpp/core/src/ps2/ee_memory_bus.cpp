@@ -1,4 +1,5 @@
 #include "droidsx2/core/ps2/ee_memory_bus.hpp"
+#include "droidsx2/core/ps2/ee_dmac.hpp"
 #include "droidsx2/core/ps2/hardware_data.hpp"
 
 #include <cstddef>
@@ -294,6 +295,7 @@ bool EeMemoryBus::writeGsRegister(
     // BUSDIR is a side-effecting 64-bit write in the PCSX2 GS page-1 handler.
     if (offset == kGsBusDirOffset && width == 8U) {
         gif_.setBusDirectionToEe((value & 1U) != 0U);
+        serviceDmac();
         for (std::uint8_t byte = 0U; byte < width; ++byte) {
             gsPrivilegedPage1_[offset + byte] = static_cast<std::uint8_t>(
                 (value >> (static_cast<std::uint32_t>(byte) * 8U)) & 0xFFU);
@@ -335,6 +337,44 @@ void EeMemoryBus::dispatchGifAdWrite(
     }
 }
 
+void EeMemoryBus::advanceCycles(std::uint32_t cycles) noexcept {
+    timers_.advanceCycles(cycles);
+    serviceDmac();
+}
+
+bool EeMemoryBus::readDmaQword(
+    void* context,
+    std::uint32_t physicalAddress,
+    std::uint64_t& low,
+    std::uint64_t& high) noexcept {
+    if (context == nullptr || (physicalAddress & 0x0FU) != 0U ||
+        physicalAddress > EeMemory::kMainRamSize - 16U) {
+        return false;
+    }
+    auto& bus = *static_cast<EeMemoryBus*>(context);
+    return bus.memory_.read64(physicalAddress, low) &&
+           bus.memory_.read64(physicalAddress + 8U, high);
+}
+
+bool EeMemoryBus::writeGifPath3Qword(
+    void* context,
+    std::uint64_t low,
+    std::uint64_t high) noexcept {
+    if (context == nullptr) {
+        return false;
+    }
+    auto& bus = *static_cast<EeMemoryBus*>(context);
+    return bus.gif_.writePath3Qword(
+        low, high, &bus, &EeMemoryBus::dispatchGifAdWrite);
+}
+
+void EeMemoryBus::serviceDmac() noexcept {
+    dmac_.service(
+        this,
+        &EeMemoryBus::readDmaQword,
+        &EeMemoryBus::writeGifPath3Qword);
+}
+
 void EeMemoryBus::applyGifAdWrite(
     std::uint8_t gsRegister,
     std::uint64_t value) noexcept {
@@ -371,6 +411,9 @@ bool EeMemoryBus::readDevice(
     std::uint32_t physicalAddress,
     std::uint8_t width,
     std::uint64_t& value) const noexcept {
+    if (dmac_.readRegister(physicalAddress, width, value)) {
+        return true;
+    }
     if (timers_.read(physicalAddress, width, value)) {
         return true;
     }
@@ -427,17 +470,25 @@ bool EeMemoryBus::writeDevice(
     std::uint32_t physicalAddress,
     std::uint8_t width,
     std::uint64_t value) noexcept {
+    if (dmac_.writeRegister(physicalAddress, width, value)) {
+        serviceDmac();
+        return true;
+    }
     if (timers_.write(physicalAddress, width, value)) {
         return true;
     }
 
     if (physicalAddress >= kGifRegistersStart && physicalAddress < kGifRegistersEnd) {
-        return gif_.writeRegister(
+        const bool written = gif_.writeRegister(
             physicalAddress - kGifRegistersStart,
             width,
             value,
             this,
             &EeMemoryBus::dispatchGifAdWrite);
+        if (written) {
+            serviceDmac();
+        }
+        return written;
     }
 
     if ((physicalAddress >= kGsRegisterPage0Start &&
@@ -785,6 +836,8 @@ EeMemoryAccessResult EeMemoryBus::write128(
             !gif_.writePath2Qword(
                 low, high, this, &EeMemoryBus::dispatchGifAdWrite)) {
             result.fault = EeMemoryFault::BusError;
+        } else {
+            serviceDmac();
         }
         return result;
     }

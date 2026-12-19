@@ -3,6 +3,7 @@ add_library(droidsx2_engine STATIC
     src/ps2/ee_cop0.cpp
     src/ps2/ee_tlb.cpp
     src/ps2/ee_memory_bus.cpp
+    src/ps2/ee_dmac.cpp
     src/ps2/gif_unit.cpp
     src/ps2/ee_timers.cpp
     src/ps2/ee_interpreter.cpp

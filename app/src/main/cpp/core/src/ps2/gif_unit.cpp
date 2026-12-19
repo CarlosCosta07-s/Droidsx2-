@@ -5,11 +5,11 @@
 namespace droidsx2::core::ps2 {
 
 namespace {
-constexpr std::uint32_t kControlReset = 1U << 0U;
-constexpr std::uint32_t kControlPause = 1U << 3U;
-constexpr std::uint32_t kModeMaskPath3 = 1U << 0U;
-constexpr std::uint32_t kModeIntermittent = 1U << 2U;
-constexpr std::uint8_t kGifRegisterAd = 0x0EU;
+constexpr std::uint32_t kControlReset = hardware_data::gif::kCtrlResetMask;
+constexpr std::uint32_t kControlPause = hardware_data::gif::kCtrlPauseMask;
+constexpr std::uint32_t kModeMaskPath3 = hardware_data::gif::kModeMaskPath3Mask;
+constexpr std::uint32_t kModeIntermittent = hardware_data::gif::kModeIntermittentMask;
+constexpr std::uint8_t kGifRegisterAd = hardware_data::gs::kGifAdRegisterId;
 
 constexpr std::uint32_t widthMask(std::uint8_t width) noexcept {
     return width == 4U ? 0xFFFFFFFFU :
@@ -42,6 +42,9 @@ void GifUnit::reset() noexcept {
     registerIndex_ = 0U;
     tagEndOfPacket_ = false;
     path2Active_ = false;
+    path3Active_ = false;
+    activePath_ = PathOwner::None;
+    fifoPath_ = PathOwner::None;
 
     busDirectionToEe_ = false;
     operationHeld_ = false;
@@ -60,8 +63,10 @@ std::uint32_t GifUnit::statusRegister() const noexcept {
     if (paused()) value |= fields[3].mask;
     if (fifoCount_ != 0U) value |= fields[6].mask;
     if (operationHeld_) value |= fields[8].mask;
-    if (path2Active_ || fifoCount_ != 0U) {
-        value |= 2U << fields[9].shift; // APATH = 2 means Path 2.
+    const PathOwner selectedPath =
+        activePath_ != PathOwner::None ? activePath_ : fifoPath_;
+    if (selectedPath != PathOwner::None) {
+        value |= static_cast<std::uint32_t>(selectedPath) << fields[9].shift;
     }
     if (busDirectionToEe_) value |= fields[10].mask;
     value |= (static_cast<std::uint32_t>(fifoCount_) << fields[11].shift) &
@@ -176,10 +181,32 @@ bool GifUnit::writePath2Qword(
     std::uint64_t high,
     void* callbackContext,
     AdWriteCallback callback) noexcept {
-    if (busDirectionToEe_ || fifoCount_ >= kFifoCapacityQwords) {
+    return writePathQword(PathOwner::Path2, low, high, callbackContext, callback);
+}
+
+bool GifUnit::writePath3Qword(
+    std::uint64_t low,
+    std::uint64_t high,
+    void* callbackContext,
+    AdWriteCallback callback) noexcept {
+    return writePathQword(PathOwner::Path3, low, high, callbackContext, callback);
+}
+
+bool GifUnit::writePathQword(
+    PathOwner path,
+    std::uint64_t low,
+    std::uint64_t high,
+    void* callbackContext,
+    AdWriteCallback callback) noexcept {
+    if (busDirectionToEe_ || fifoCount_ >= kFifoCapacityQwords ||
+        (activePath_ != PathOwner::None && activePath_ != path) ||
+        (fifoPath_ != PathOwner::None && fifoPath_ != path)) {
         return false;
     }
 
+    if (fifoPath_ == PathOwner::None) {
+        fifoPath_ = path;
+    }
     fifo_[fifoWrite_] = Qword{low, high};
     fifoWrite_ = (fifoWrite_ + 1U) % kFifoCapacityQwords;
     ++fifoCount_;
@@ -200,11 +227,17 @@ void GifUnit::drainFifo(
     }
 
     while (fifoCount_ != 0U) {
+        if (activePath_ == PathOwner::None) {
+            activePath_ = fifoPath_;
+        }
         const Qword qword = fifo_[fifoRead_];
         fifo_[fifoRead_] = {};
         fifoRead_ = (fifoRead_ + 1U) % kFifoCapacityQwords;
         --fifoCount_;
         consumeQword(qword, callbackContext, callback);
+    }
+    if (fifoCount_ == 0U && activePath_ == PathOwner::None) {
+        fifoPath_ = PathOwner::None;
     }
 }
 
@@ -214,10 +247,16 @@ void GifUnit::beginTag(const Qword& qword) noexcept {
     tag2_ = static_cast<std::uint32_t>(qword.high);
     tag3_ = static_cast<std::uint32_t>(qword.high >> 32U);
 
-    const std::uint32_t nloop = static_cast<std::uint32_t>(qword.low & 0x7FFFU);
-    tagEndOfPacket_ = ((qword.low >> 15U) & 1U) != 0U;
-    const std::uint32_t format = static_cast<std::uint32_t>((qword.low >> 58U) & 0x03U);
-    const std::uint32_t nregField = static_cast<std::uint32_t>((qword.low >> 60U) & 0x0FU);
+    const std::uint32_t nloop = static_cast<std::uint32_t>(
+        (qword.low >> hardware_data::gif::kTagNloopShift) &
+        hardware_data::gif::kTagNloopMask);
+    tagEndOfPacket_ = ((qword.low >> hardware_data::gif::kTagEopShift) & 1U) != 0U;
+    const std::uint32_t format = static_cast<std::uint32_t>(
+        (qword.low >> hardware_data::gif::kTagFormatShift) &
+        hardware_data::gif::kTagFormatMask);
+    const std::uint32_t nregField = static_cast<std::uint32_t>(
+        (qword.low >> hardware_data::gif::kTagNregShift) &
+        hardware_data::gif::kTagNregMask);
 
     registerCount_ = static_cast<std::uint8_t>(nregField == 0U ? 16U : nregField);
     registerDescriptors_ = qword.high;
@@ -246,7 +285,8 @@ void GifUnit::beginTag(const Qword& qword) noexcept {
         break;
     }
 
-    path2Active_ = true;
+    path2Active_ = activePath_ == PathOwner::Path2;
+    path3Active_ = activePath_ == PathOwner::Path3;
     if (qwordsRemaining_ == 0U) {
         finishTag();
     }
@@ -258,7 +298,14 @@ void GifUnit::finishTag() noexcept {
     qwordsRemaining_ = 0U;
     registerIndex_ = 0U;
     loopsRemaining_ = 0U;
-    path2Active_ = !tagEndOfPacket_;
+    if (tagEndOfPacket_) {
+        path2Active_ = false;
+        path3Active_ = false;
+        activePath_ = PathOwner::None;
+    } else {
+        path2Active_ = activePath_ == PathOwner::Path2;
+        path3Active_ = activePath_ == PathOwner::Path3;
+    }
 }
 
 void GifUnit::consumePackedQword(

@@ -118,6 +118,44 @@ void testRegListAndImagePacketLengths() {
           "IMAGE packet completes after its declared qword count");
 }
 
+void testPath3InputAndPathArbitration() {
+    GifUnit gif;
+    resetCallback();
+
+    // Leave Path 2 active across the end of a non-EOP tag.
+    constexpr std::uint64_t path2Tag = 1ULL | (1ULL << 60U);
+    check(gif.writePath2Qword(path2Tag, 0xEU, nullptr, captureAdWrite),
+          "Path 2 accepts a non-EOP packed GIFtag");
+    check(gif.path2Active() && gif.activePath() == 2U,
+          "Path 2 remains the active GIF input owner until EOP");
+    check(!gif.writePath3Qword(path2Tag, 0xEU, nullptr, captureAdWrite),
+          "Path 3 cannot interleave a packet while Path 2 owns the GIF");
+
+    check(gif.writePath2Qword(0x1111222233334444ULL, 0U,
+                              nullptr, captureAdWrite),
+          "Path 2 consumes the payload of its non-EOP tag");
+    const std::uint64_t emptyEopTag = (1ULL << 15U) | (1ULL << 60U);
+    check(gif.writePath2Qword(emptyEopTag, 0U, nullptr, captureAdWrite),
+          "Path 2 accepts a zero-loop EOP tag to release arbitration");
+    check(!gif.path2Active() && gif.activePath() == 0U,
+          "Path 2 releases the GIF after the EOP tag");
+
+    constexpr std::uint64_t path3Tag =
+        1ULL | (1ULL << 15U) | (1ULL << 60U);
+    constexpr std::uint64_t signalValue = 0x123456789ABCDEF0ULL;
+    check(gif.writePath3Qword(path3Tag, 0xEU, nullptr, captureAdWrite),
+          "Path 3 accepts a packed A+D GIFtag");
+    check(gif.path3Active() && gif.activePath() == 3U,
+          "Path 3 becomes the active GIF input owner");
+    check(gif.writePath3Qword(signalValue, 0x60U, nullptr, captureAdWrite),
+          "Path 3 accepts its A+D payload qword");
+    check(callbackCount == 1U && callbackRegister == 0x60U &&
+              callbackValue == signalValue,
+          "Path 3 A+D packet reports its GS register and value");
+    check(!gif.path3Active() && gif.activePath() == 0U,
+          "Path 3 EOP releases GIF arbitration");
+}
+
 void testFifoBackpressureAndBusDirection() {
     GifUnit gif;
     resetCallback();
@@ -159,6 +197,7 @@ int main() {
     testGifControlRegisters();
     testPackedAdTagAndCallback();
     testRegListAndImagePacketLengths();
+    testPath3InputAndPathArbitration();
     testFifoBackpressureAndBusDirection();
 
     if (failures != 0) {

@@ -76,6 +76,12 @@ void testDmaTables() {
     check(ee::kDmacGlobalRegisters[7].address == 0x1000E100U &&
               ee::kDmacGlobalRegisterStride == 0x10U,
           "DMAC compatibility status address and register stride are recorded");
+    check(ee::kDmacMasterDisableMask == 0x00010000U &&
+              ee::kDmacNormalZeroQwcTransferCount == 0x10000U,
+          "DMAC global gating and normal zero-QWC behavior are recorded");
+    check(ee::kDmaQwordBytes == 16U &&
+              ee::kDmaQwordAlignmentMask == 0x0FU,
+          "DMA transfer unit and alignment are defined centrally");
     check(iop::kIopDmaChannels[12].chcr == 0x1F801558U &&
               iop::kIopDmaChannels[12].tadr == 0x1F80155CU,
           "IOP DMA channel 12 register table is present");

@@ -20,7 +20,7 @@ Arquivos de referência:
 - [IPU.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/IPU/IPU.h) e [IPU_Fifo.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/IPU/IPU_Fifo.h) — campos, códigos de comando e capacidades das FIFOs do IPU.
 - [SPU2/regs.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/SPU2/regs.h), [SPU2/defs.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/SPU2/defs.h) e [SPU2/spu2.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/SPU2/spu2.h) — offsets SPU2, cores/vozes, memória, taxa e formatos ADPCM.
 - [CDVD/CDVD.cpp](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/CDVD/CDVD.cpp), [CDVD/CDVD_internal.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/CDVD/CDVD_internal.h) e [CDVD/CDVDcommon.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/CDVD/CDVDcommon.h) — registradores, comandos, estados, tipos de disco e modos de setor.
-- [Dmac.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Dmac.h) — canais, campos CHCR, DMA tags e modos.
+- [Dmac.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Dmac.h) e [Dmac.cpp](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Dmac.cpp) — canais, campos CHCR, DMA tags, modos, máscaras globais e comportamento observado de QWC normal igual a zero (somente como referência de dados/valores).
 - [Gif.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Gif.h) — registradores GIF, campos de status e capacidade FIFO.
 - [GS/GSRegs.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/GS/GSRegs.h) — identificadores A+D, primitivas e formatos de pixel.
 - [GS.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/GS.h) — campos CSR/IMR e valores de reset de compatibilidade.
@@ -49,3 +49,8 @@ Os dados ficam centralizados em `app/src/main/cpp/core/include/droidsx2/core/ps2
 ## Limites conhecidos
 
 O catálogo não implementa por si só o DMAC, VIF, IPU, GS, IOP ou SIF. Também não afirma que os registradores já cobertos possuam temporização ou efeitos colaterais completos. Esses comportamentos serão codificados e testados separadamente no Droidsx2.
+
+
+## Implementação própria atualizada
+
+O controlador `EeDmac` do Droidsx2 implementa o canal GIF (D2) no modo normal EE→GIF, incluindo avanço de MADR/QWC, STR, DMAC_STAT, bloqueio global, erro de barramento e pausa por arbitragem/FIFO. A lógica de transferência é original e não foi copiada do arquivo Dmac.cpp. Modos encadeado, interleave, MFIFO e demais canais ainda não estão implementados.

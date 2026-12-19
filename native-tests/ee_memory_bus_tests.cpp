@@ -558,6 +558,166 @@ void testGifRegistersAndPath2Fifo() {
           "GS BUSDIR restores EE-to-GS Path-2 direction");
 }
 
+void testGifDmaChannel2NormalTransfer() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t source = 0x00002000U;
+    constexpr std::uint64_t gifTag =
+        1ULL | (1ULL << 15U) | (1ULL << 60U);
+    constexpr std::uint64_t gsPayload = 0x1122334455667788ULL;
+    check(memory.write64(source, gifTag) &&
+              memory.write64(source + 8U, 0xEU) &&
+              memory.write64(source + 16U, gsPayload) &&
+              memory.write64(source + 24U, 0x60U),
+          "seed EE RAM with a two-QW GIF A+D packet");
+
+    constexpr std::uint32_t dmacCtrl = 0xB000E000U;
+    constexpr std::uint32_t dmacStat = 0xB000E010U;
+    constexpr std::uint32_t dmacEnableWrite = 0xB000F590U;
+    constexpr std::uint32_t gifChcr = 0xB000A000U;
+    constexpr std::uint32_t gifMadr = 0xB000A010U;
+    constexpr std::uint32_t gifQwc = 0xB000A020U;
+
+    check(bus.write32(dmacCtrl, 1U).succeeded(),
+          "enable the EE DMAC");
+    check(bus.write32(dmacEnableWrite, 1U << 16U).succeeded(),
+          "temporarily disable the DMAC master gate");
+    check(bus.write32(gifMadr, source).succeeded() &&
+              bus.write32(gifQwc, 2U).succeeded(),
+          "program GIF DMA source and QWC");
+    check(bus.write32(gifChcr, (1U << 0U) | (1U << 8U)).succeeded(),
+          "start channel 2 in normal EE-to-GIF mode");
+
+    std::uint32_t value = 0U;
+    check(bus.read32(gifChcr, value).succeeded() && (value & (1U << 8U)) != 0U,
+          "GIF DMA remains pending while the global master gate is disabled");
+    check(bus.dmacUnit().gifMadr() == source &&
+              bus.dmacUnit().gifQwc() == 2U,
+          "a gated GIF transfer does not consume source QWs");
+
+    check(bus.write32(dmacEnableWrite, 0U).succeeded(),
+          "re-enable the DMAC master gate and resume pending transfers");
+    check(!bus.dmacUnit().gifTransferActive() &&
+              bus.dmacUnit().gifMadr() == source + 32U &&
+              bus.dmacUnit().gifQwc() == 0U,
+          "normal GIF DMA advances MADR and drains QWC to zero");
+    check(bus.read32(gifChcr, value).succeeded() && (value & (1U << 8U)) == 0U,
+          "normal GIF DMA clears CHCR.STR on completion");
+    check(bus.gifUnit().adWriteCount() == 1U &&
+              bus.gifUnit().lastAdRegister() == 0x60U &&
+              bus.gifUnit().lastAdValue() == gsPayload,
+          "DMA Path 3 feeds the GIF A+D packet into the existing GS callback");
+    check(bus.read32(dmacStat, value).succeeded() && (value & (1U << 2U)) != 0U,
+          "GIF DMA completion latches channel 2 in DMAC_STAT");
+
+    check(bus.write32(dmacStat, 1U << 2U).succeeded() &&
+              bus.read32(dmacStat, value).succeeded() && (value & (1U << 2U)) == 0U,
+          "DMAC_STAT clears the channel completion flag with write-one-to-clear");
+}
+
+void testGifDmaInvalidSourceRaisesBusError() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    check(bus.write32(0xB000E000U, 1U).succeeded(),
+          "enable DMAC before testing an invalid source address");
+    check(bus.write32(0xB000A010U, 0x03000000U).succeeded() &&
+              bus.write32(0xB000A020U, 1U).succeeded() &&
+              bus.write32(0xB000A000U, 0x101U).succeeded(),
+          "start a GIF DMA from outside the mapped EE RAM");
+    std::uint32_t value = 0U;
+    check(bus.read32(0xB000E010U, value).succeeded() &&
+              (value & EeDmac::kBusErrorInterruptMask) != 0U,
+          "invalid physical DMA source latches DMAC bus-error status");
+    check(bus.read32(0xB000A000U, value).succeeded() &&
+              (value & EeDmac::kChcrStartMask) == 0U,
+          "invalid source aborts GIF DMA and clears CHCR.STR");
+}
+
+void testGifDmaPathArbitrationAndFifoBackpressure() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t source = 0x00004000U;
+    constexpr std::uint64_t path3Tag =
+        1ULL | (1ULL << 15U) | (1ULL << 60U);
+    constexpr std::uint64_t gsPayload = 0xAABBCCDDEEFF0011ULL;
+    check(memory.write64(source, path3Tag) &&
+              memory.write64(source + 8U, 0xEU) &&
+              memory.write64(source + 16U, gsPayload) &&
+              memory.write64(source + 24U, 0x60U),
+          "seed Path-3 source QWs while Path 2 owns the GIF");
+
+    constexpr std::uint32_t gifFifo = 0xB0006000U;
+    constexpr std::uint32_t gifControl = 0xB0003000U;
+    constexpr std::uint32_t gifChcr = 0xB000A000U;
+    constexpr std::uint32_t gifMadr = 0xB000A010U;
+    constexpr std::uint32_t gifQwc = 0xB000A020U;
+    constexpr std::uint32_t dmacCtrl = 0xB000E000U;
+
+    const std::uint64_t path2Tag = 1ULL | (1ULL << 60U);
+    check(bus.write128(gifFifo, path2Tag, 0xEU).succeeded() &&
+              bus.gifUnit().path2Active(),
+          "Path 2 takes ownership with a non-EOP GIFtag");
+    check(bus.write32(dmacCtrl, 1U).succeeded() &&
+              bus.write32(gifMadr, source).succeeded() &&
+              bus.write32(gifQwc, 2U).succeeded() &&
+              bus.write32(gifChcr, 0x101U).succeeded(),
+          "start Path-3 DMA while Path 2 is active");
+    check(bus.dmacUnit().gifTransferActive() &&
+              bus.dmacUnit().gifMadr() == source &&
+              bus.dmacUnit().gifQwc() == 2U,
+          "Path-3 DMA waits without consuming a QW while Path 2 owns the GIF");
+
+    check(bus.write128(gifFifo, 0x123456789ABCDEF0ULL, 0U).succeeded(),
+          "Path 2 finishes the payload of its first tag");
+    check(bus.write128(gifFifo, 1ULL << 15U | 1ULL << 60U, 0U).succeeded(),
+          "Path 2 EOP releases GIF ownership");
+    check(!bus.dmacUnit().gifTransferActive() &&
+              bus.dmacUnit().gifMadr() == source + 32U &&
+              bus.gifUnit().lastAdRegister() == 0x60U &&
+              bus.gifUnit().lastAdValue() == gsPayload,
+          "pending Path-3 DMA resumes after Path-2 EOP and completes");
+
+    // Pause the GIF to fill its shared 16-QW FIFO and force DMA backpressure.
+    constexpr std::uint32_t backpressureSource = 0x00005000U;
+    for (std::uint32_t qword = 0U; qword < 18U; ++qword) {
+        const std::uint64_t low = qword == 17U
+            ? ((1ULL << 15U) | (1ULL << 60U))
+            : 0U;
+        check(memory.write64(backpressureSource + qword * 16U, low) &&
+                  memory.write64(backpressureSource + qword * 16U + 8U, 0U),
+              "seed an 18-QW DMA test block with an EOP tag at its end");
+    }
+    check(bus.write32(gifControl, 1U << 3U).succeeded(),
+          "pause GIF consumption before testing Path-3 FIFO pressure");
+    check(bus.write32(gifMadr, backpressureSource).succeeded() &&
+              bus.write32(gifQwc, 18U).succeeded() &&
+              bus.write32(gifChcr, 0x101U).succeeded(),
+          "start an 18-QW GIF DMA into the paused FIFO");
+    check(bus.gifUnit().fifoQwordCount() == GifUnit::kFifoCapacityQwords &&
+              bus.dmacUnit().gifTransferActive() &&
+              bus.dmacUnit().gifQwc() == 2U,
+          "DMA stops at the 16-QW FIFO capacity without losing source progress");
+    check(bus.write32(gifControl, 0U).succeeded(),
+          "unpause GIF and drain queued Path-3 data");
+    check(!bus.dmacUnit().gifTransferActive() &&
+              bus.dmacUnit().gifQwc() == 0U &&
+              bus.dmacUnit().gifMadr() == backpressureSource + 18U * 16U &&
+              bus.gifUnit().fifoQwordCount() == 0U,
+          "GIF FIFO drain resumes and completes the remaining two DMA QWs");
+}
+
 void testBootstrapMmioAndEeRootCounters() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -614,6 +774,9 @@ int main() {
     testPcsx2GsRegisterPage0SMode1Write();
     testGifRegistersAndPath2Fifo();
     testBootstrapMmioAndEeRootCounters();
+    testGifDmaChannel2NormalTransfer();
+    testGifDmaInvalidSourceRaisesBusError();
+    testGifDmaPathArbitrationAndFifoBackpressure();
     testScratchpadTlbMapping();
 
     if (failures != 0) {

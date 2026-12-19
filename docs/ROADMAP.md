@@ -123,3 +123,9 @@ Critério de saída: interpretador EE validado por testes determinísticos, com 
 ## Fora do escopo
 
 Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte do projeto.
+
+
+## DMAC — estado de implementação
+- [x] Implementar DMAC canal 2 (GIF) no modo normal EE→GIF, com DMA Path 3, avanço MADR/QWC, conclusão STR/CIS, bloqueio do master enable e backpressure por propriedade do GIF/FIFO.
+- [ ] Implementar listas encadeadas REF/REFE/CNT/NEXT/CALL/RET/END.
+- [ ] Integrar interrupções DMAC ao INTC/COP0 e modelar temporização/arbitragem entre canais.

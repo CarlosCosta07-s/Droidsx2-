@@ -1,6 +1,7 @@
 #pragma once
 
 #include "droidsx2/core/ps2/ee_cop0.hpp"
+#include "droidsx2/core/ps2/ee_dmac.hpp"
 #include "droidsx2/core/ps2/gif_unit.hpp"
 #include "droidsx2/core/ps2/ee_memory.hpp"
 #include "droidsx2/core/ps2/ee_timers.hpp"
@@ -97,9 +98,10 @@ public:
         std::uint64_t low,
         std::uint64_t high) noexcept;
 
-    /** Advances the provisional EE clock and its root counters. */
-    void advanceCycles(std::uint32_t cycles) noexcept { timers_.advanceCycles(cycles); }
+    /** Advances the provisional EE clock and services pending device DMA. */
+    void advanceCycles(std::uint32_t cycles) noexcept;
     const EeTimers& timers() const noexcept { return timers_; }
+    const EeDmac& dmacUnit() const noexcept { return dmac_; }
     const GifUnit& gifUnit() const noexcept { return gif_; }
     bool gsBusDirectionToEe() const noexcept { return gif_.busDirectionToEe(); }
     bool gsOperationHeld() const noexcept { return gif_.operationHeld(); }
@@ -150,6 +152,14 @@ private:
                                    std::uint8_t gsRegister,
                                    std::uint64_t value) noexcept;
     void applyGifAdWrite(std::uint8_t gsRegister, std::uint64_t value) noexcept;
+    static bool readDmaQword(void* context,
+                             std::uint32_t physicalAddress,
+                             std::uint64_t& low,
+                             std::uint64_t& high) noexcept;
+    static bool writeGifPath3Qword(void* context,
+                                   std::uint64_t low,
+                                   std::uint64_t high) noexcept;
+    void serviceDmac() noexcept;
 
     EeMemory& memory_;
     EeCop0& cop0_;
@@ -161,6 +171,7 @@ private:
     std::uint64_t gsCsrStatus_ = 0x00000000551B4000ULL;
     std::uint32_t gsImr_ = 0x00007F00U;
     GifUnit gif_{};
+    EeDmac dmac_{};
 
 };
 

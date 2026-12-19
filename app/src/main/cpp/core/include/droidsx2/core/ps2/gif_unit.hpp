@@ -11,10 +11,10 @@ namespace droidsx2::core::ps2 {
 /**
  * First-stage PlayStation 2 GIF front end.
  *
- * This unit models the GIF control/status registers, the 16-QW path-2 FIFO,
- * and incremental GIFtag accounting. It recognizes packed A+D payloads and
- * reports them to the caller. It does not implement VIF paths, DMA path 3,
- * image uploads to GS local memory, or rasterization.
+ * This unit models the GIF control/status registers, the shared 16-QW input
+ * FIFO, Path-2 EE writes and Path-3 DMA writes, plus incremental GIFtag
+ * accounting. It recognizes packed A+D payloads and reports them to the
+ * caller. It does not implement VIF Path 1, GS image uploads, or rasterization.
  */
 class GifUnit final {
 public:
@@ -63,6 +63,11 @@ public:
         std::uint64_t high,
         void* callbackContext = nullptr,
         AdWriteCallback callback = nullptr) noexcept;
+    bool writePath3Qword(
+        std::uint64_t low,
+        std::uint64_t high,
+        void* callbackContext = nullptr,
+        AdWriteCallback callback = nullptr) noexcept;
 
     void setBusDirectionToEe(bool enabled) noexcept;
 
@@ -72,6 +77,10 @@ public:
         return static_cast<std::uint8_t>(fifoCount_);
     }
     bool path2Active() const noexcept { return path2Active_; }
+    bool path3Active() const noexcept { return path3Active_; }
+    std::uint8_t activePath() const noexcept {
+        return static_cast<std::uint8_t>(activePath_);
+    }
     Path2Format path2Format() const noexcept { return path2Format_; }
     std::uint64_t processedQwords() const noexcept { return processedQwords_; }
     std::uint64_t adWriteCount() const noexcept { return adWriteCount_; }
@@ -79,12 +88,23 @@ public:
     std::uint64_t lastAdValue() const noexcept { return lastAdValue_; }
 
 private:
+    enum class PathOwner : std::uint8_t {
+        None = 0U,
+        Path2 = 2U,
+        Path3 = 3U
+    };
+
     struct Qword final {
         std::uint64_t low = 0U;
         std::uint64_t high = 0U;
     };
 
     bool paused() const noexcept { return (control_ & (1U << 3U)) != 0U; }
+    bool writePathQword(PathOwner path,
+                        std::uint64_t low,
+                        std::uint64_t high,
+                        void* callbackContext,
+                        AdWriteCallback callback) noexcept;
     void drainFifo(void* callbackContext, AdWriteCallback callback) noexcept;
     void consumeQword(
         const Qword& qword,
@@ -127,6 +147,9 @@ private:
     std::uint8_t registerIndex_ = 0U;
     bool tagEndOfPacket_ = false;
     bool path2Active_ = false;
+    bool path3Active_ = false;
+    PathOwner activePath_ = PathOwner::None;
+    PathOwner fifoPath_ = PathOwner::None;
 
     bool busDirectionToEe_ = false;
     bool operationHeld_ = false;
