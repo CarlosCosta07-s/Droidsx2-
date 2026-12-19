@@ -1582,6 +1582,305 @@ void testVif1D1DestinationChainTieIrqStopsAfterPayload() {
           "TIE/IRQ test restores the VIF1 and GS transfer directions");
 }
 
+
+void testVif1D1DestinationChainTransfersInitialQwcBeforeFirstTag() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t bitbltbuf = 0xB2000500U;
+    constexpr std::uint32_t trxpos = 0xB2000510U;
+    constexpr std::uint32_t trxreg = 0xB2000520U;
+    constexpr std::uint32_t trxdir = 0xB2000530U;
+    constexpr std::uint32_t hwreg = 0xB2000540U;
+    constexpr std::uint32_t busdir = 0xB2001040U;
+    constexpr std::uint32_t dmacCtrl = 0xB000E000U;
+    constexpr std::uint32_t dmacStat = 0xB000E010U;
+    constexpr std::uint32_t vif1Stat = 0xB0003C00U;
+    constexpr std::uint32_t vif1Madr = 0xB0009010U;
+    constexpr std::uint32_t vif1Qwc = 0xB0009020U;
+    constexpr std::uint32_t vif1Tadr = 0xB0009030U;
+    constexpr std::uint32_t vif1Chcr = 0xB0009000U;
+    constexpr std::uint32_t sourceBlock = 0x4A0U;
+    constexpr std::uint32_t initialDestination = 0x3000U;
+    constexpr std::uint32_t cntDestination = 0x4000U;
+    constexpr std::uint32_t endDestination = 0x5000U;
+
+    constexpr std::uint64_t initialLow = 0x1111222233334444ULL;
+    constexpr std::uint64_t initialHigh = 0xAAAABBBBCCCCDDDDULL;
+    constexpr std::uint64_t cntLow = 0x0123456789ABCDEFULL;
+    constexpr std::uint64_t cntHigh = 0xFEDCBA9876543210ULL;
+    constexpr std::uint64_t endLow = 0x1020304050607080ULL;
+    constexpr std::uint64_t endHigh = 0x8877665544332211ULL;
+
+    const auto makeTag = [](std::uint32_t qwc, std::uint32_t id,
+                            std::uint32_t destination) noexcept {
+        return static_cast<std::uint64_t>(qwc) |
+            (static_cast<std::uint64_t>(id) << 28U) |
+            (static_cast<std::uint64_t>(destination) << 32U);
+    };
+    const std::array<std::uint64_t, 10U> stream{{
+        initialLow, initialHigh,
+        makeTag(1U, 0U, cntDestination), 0U,
+        cntLow, cntHigh,
+        makeTag(1U, 7U, endDestination), 0U,
+        endLow, endHigh
+    }};
+
+    const std::uint64_t uploadConfig =
+        (static_cast<std::uint64_t>(sourceBlock) << 32U) |
+        (1ULL << 48U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 56U);
+    check(bus.write64(bitbltbuf, uploadConfig).succeeded() &&
+              bus.write64(trxpos, 0U).succeeded() &&
+              bus.write64(trxreg, 20U | (1ULL << 32U)).succeeded() &&
+              bus.write64(trxdir, 0U).succeeded(),
+          "initial-QWC chain test configures five PSMCT32 QWs");
+    bool uploaded = true;
+    for (const std::uint64_t half : stream) {
+        uploaded = bus.write64(hwreg, half).succeeded() && uploaded;
+    }
+    check(uploaded,
+          "initial-QWC chain test uploads initial data, two tags and two payloads");
+
+    const std::uint64_t readbackConfig =
+        static_cast<std::uint64_t>(sourceBlock) |
+        (1ULL << 16U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 24U);
+    check(bus.write64(bitbltbuf, readbackConfig).succeeded() &&
+              bus.write64(trxpos, 0U).succeeded() &&
+              bus.write64(busdir, 1U).succeeded(),
+          "initial-QWC chain test selects local-to-host GS data");
+    check(bus.write32(dmacCtrl, 1U).succeeded() &&
+              bus.write32(vif1Madr, initialDestination).succeeded() &&
+              bus.write32(vif1Qwc, 1U).succeeded() &&
+              bus.write32(vif1Tadr, 0x8000U).succeeded() &&
+              bus.write32(vif1Chcr,
+                          (1U << hardware_data::ee::kDmaChcrFields[1].shift) |
+                          EeDmac::kChcrStartMask).succeeded() &&
+              bus.write32(vif1Stat,
+                          hardware_data::ee::kVif1StatusFields[11].mask).succeeded(),
+          "D1 starts destination-chain mode with one initial MADR/QWC block");
+    check(bus.write64(trxdir, 1U).succeeded(),
+          "GS begins the initial block followed by the peripheral tag stream");
+
+    std::uint64_t low = 0U;
+    std::uint64_t high = 0U;
+    const auto matches = [&memory](std::uint32_t address,
+                                   std::uint64_t expectedLow,
+                                   std::uint64_t expectedHigh) {
+        std::uint64_t actualLow = 0U;
+        std::uint64_t actualHigh = 0U;
+        return memory.read64(address, actualLow) &&
+            memory.read64(address + 8U, actualHigh) &&
+            actualLow == expectedLow && actualHigh == expectedHigh;
+    };
+    check(matches(initialDestination, initialLow, initialHigh),
+          "D1 transfers the programmed initial QWC before reading any tag");
+    check(matches(cntDestination, cntLow, cntHigh),
+          "D1 reads CNT only after the initial QWC block completes");
+    check(matches(endDestination, endLow, endHigh),
+          "D1 transfers the END payload after the initial QWC block");
+    std::uint32_t value = 0U;
+    check(bus.read32(vif1Madr, value).succeeded() &&
+              value == endDestination + 16U,
+          "D1 MADR reflects the END payload destination");
+    check(bus.read32(vif1Qwc, value).succeeded() && value == 0U,
+          "D1 QWC reaches zero after the final END payload");
+    check(bus.read32(vif1Tadr, value).succeeded() && value == 0x8000U,
+          "destination-chain processing does not fetch descriptors through TADR");
+    check(bus.read32(vif1Chcr, value).succeeded() &&
+              (value & EeDmac::kChcrStartMask) == 0U,
+          "D1 completes after the END payload");
+    check(bus.read32(dmacStat, value).succeeded() &&
+              (value & (1U << hardware_data::ee::kEeDmaChannels[1].number)) != 0U &&
+              (value & hardware_data::ee::kDmacStatusFields[3].mask) == 0U,
+          "initial-QWC destination chain completes without BEIS");
+    check(bus.read32(vif1Stat, value).succeeded() &&
+              (value & hardware_data::ee::kVif1StatusFields[12].mask) == 0U,
+          "initial-QWC destination chain drains all tag and payload QWs");
+
+    (void)low;
+    (void)high;
+    check(bus.write32(vif1Stat, 0U).succeeded() &&
+              bus.write64(busdir, 0U).succeeded(),
+          "initial-QWC chain test restores VIF1 and GS directions");
+}
+
+void testVif1D1DestinationChainRejectsInvalidDestinationWithoutConsumingPayload() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t bitbltbuf = 0xB2000500U;
+    constexpr std::uint32_t trxpos = 0xB2000510U;
+    constexpr std::uint32_t trxreg = 0xB2000520U;
+    constexpr std::uint32_t trxdir = 0xB2000530U;
+    constexpr std::uint32_t hwreg = 0xB2000540U;
+    constexpr std::uint32_t busdir = 0xB2001040U;
+    constexpr std::uint32_t dmacCtrl = 0xB000E000U;
+    constexpr std::uint32_t dmacStat = 0xB000E010U;
+    constexpr std::uint32_t vif1Stat = 0xB0003C00U;
+    constexpr std::uint32_t vif1Qwc = 0xB0009020U;
+    constexpr std::uint32_t vif1Chcr = 0xB0009000U;
+    constexpr std::uint32_t sourceBlock = 0x4C0U;
+    constexpr std::uint32_t invalidDestination =
+        static_cast<std::uint32_t>(hardware_data::memory::kEeRamBytes);
+    constexpr std::uint64_t tag =
+        1ULL | (7ULL << 28U) |
+        (static_cast<std::uint64_t>(invalidDestination) << 32U);
+    constexpr std::uint64_t payloadLow = 0x123456789ABCDEF0ULL;
+    constexpr std::uint64_t payloadHigh = 0x0FEDCBA987654321ULL;
+    const std::array<std::uint64_t, 4U> stream{{tag, 0U, payloadLow, payloadHigh}};
+
+    const std::uint64_t uploadConfig =
+        (static_cast<std::uint64_t>(sourceBlock) << 32U) |
+        (1ULL << 48U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 56U);
+    check(bus.write64(bitbltbuf, uploadConfig).succeeded() &&
+              bus.write64(trxpos, 0U).succeeded() &&
+              bus.write64(trxreg, 8U | (1ULL << 32U)).succeeded() &&
+              bus.write64(trxdir, 0U).succeeded(),
+          "invalid-destination chain configures one tag and one payload QW");
+    bool uploaded = true;
+    for (const std::uint64_t half : stream) {
+        uploaded = bus.write64(hwreg, half).succeeded() && uploaded;
+    }
+    check(uploaded,
+          "invalid-destination chain uploads a descriptor and its payload");
+
+    const std::uint64_t readbackConfig =
+        static_cast<std::uint64_t>(sourceBlock) |
+        (1ULL << 16U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 24U);
+    check(bus.write64(bitbltbuf, readbackConfig).succeeded() &&
+              bus.write64(trxpos, 0U).succeeded() &&
+              bus.write64(busdir, 1U).succeeded() &&
+              bus.write32(dmacCtrl, 1U).succeeded() &&
+              bus.write32(vif1Qwc, 0U).succeeded() &&
+              bus.write32(vif1Chcr,
+                          (1U << hardware_data::ee::kDmaChcrFields[1].shift) |
+                          EeDmac::kChcrStartMask).succeeded() &&
+              bus.write32(vif1Stat,
+                          hardware_data::ee::kVif1StatusFields[11].mask).succeeded() &&
+              bus.write64(trxdir, 1U).succeeded(),
+          "D1 processes an END tag with an invalid main-RAM destination");
+
+    std::uint32_t value = 0U;
+    check(bus.read32(vif1Chcr, value).succeeded() &&
+              (value & EeDmac::kChcrStartMask) == 0U,
+          "invalid chain destination stops D1");
+    check(bus.read32(dmacStat, value).succeeded() &&
+              (value & hardware_data::ee::kDmacStatusFields[3].mask) != 0U,
+          "invalid chain destination raises BEIS");
+    check(bus.read32(vif1Stat, value).succeeded() &&
+              ((value & hardware_data::ee::kVif1StatusFields[12].mask) >>
+               hardware_data::ee::kVif1StatusFields[12].shift) == 1U,
+          "invalid chain destination preserves the payload in the VIF1 FIFO");
+    check(bus.write32(vif1Stat, 0U).succeeded() &&
+              bus.write64(busdir, 0U).succeeded(),
+          "invalid-destination chain test restores VIF1 and GS directions");
+}
+
+void testVif1D1DestinationChainWrapsScratchpad() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t bitbltbuf = 0xB2000500U;
+    constexpr std::uint32_t trxpos = 0xB2000510U;
+    constexpr std::uint32_t trxreg = 0xB2000520U;
+    constexpr std::uint32_t trxdir = 0xB2000530U;
+    constexpr std::uint32_t hwreg = 0xB2000540U;
+    constexpr std::uint32_t busdir = 0xB2001040U;
+    constexpr std::uint32_t dmacCtrl = 0xB000E000U;
+    constexpr std::uint32_t dmacStat = 0xB000E010U;
+    constexpr std::uint32_t vif1Stat = 0xB0003C00U;
+    constexpr std::uint32_t vif1Qwc = 0xB0009020U;
+    constexpr std::uint32_t vif1Chcr = 0xB0009000U;
+    constexpr std::uint32_t sourceBlock = 0x4E0U;
+    constexpr std::uint32_t scratchpadDestination = 0x80003FF0U;
+    constexpr std::uint64_t tag =
+        2ULL | (7ULL << 28U) |
+        (static_cast<std::uint64_t>(scratchpadDestination) << 32U);
+    constexpr std::uint64_t firstLow = 0x1122334455667788ULL;
+    constexpr std::uint64_t firstHigh = 0x99AABBCCDDEEFF00ULL;
+    constexpr std::uint64_t secondLow = 0x0123456789ABCDEFULL;
+    constexpr std::uint64_t secondHigh = 0xFEDCBA9876543210ULL;
+    const std::array<std::uint64_t, 6U> stream{{
+        tag, 0U, firstLow, firstHigh, secondLow, secondHigh
+    }};
+
+    const std::uint64_t uploadConfig =
+        (static_cast<std::uint64_t>(sourceBlock) << 32U) |
+        (1ULL << 48U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 56U);
+    check(bus.write64(bitbltbuf, uploadConfig).succeeded() &&
+              bus.write64(trxpos, 0U).succeeded() &&
+              bus.write64(trxreg, 12U | (1ULL << 32U)).succeeded() &&
+              bus.write64(trxdir, 0U).succeeded(),
+          "scratchpad-chain test configures three PSMCT32 QWs");
+    bool uploaded = true;
+    for (const std::uint64_t half : stream) {
+        uploaded = bus.write64(hwreg, half).succeeded() && uploaded;
+    }
+    check(uploaded,
+          "scratchpad-chain test uploads its END tag and two payload QWs");
+
+    const std::uint64_t readbackConfig =
+        static_cast<std::uint64_t>(sourceBlock) |
+        (1ULL << 16U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 24U);
+    check(bus.write64(bitbltbuf, readbackConfig).succeeded() &&
+              bus.write64(trxpos, 0U).succeeded() &&
+              bus.write64(busdir, 1U).succeeded() &&
+              bus.write32(dmacCtrl, 1U).succeeded() &&
+              bus.write32(vif1Qwc, 0U).succeeded() &&
+              bus.write32(vif1Chcr,
+                          (1U << hardware_data::ee::kDmaChcrFields[1].shift) |
+                          EeDmac::kChcrStartMask).succeeded() &&
+              bus.write32(vif1Stat,
+                          hardware_data::ee::kVif1StatusFields[11].mask).succeeded() &&
+              bus.write64(trxdir, 1U).succeeded(),
+          "D1 runs an END tag directed to the final scratchpad QW");
+
+    std::uint64_t firstActualLow = 0U;
+    std::uint64_t firstActualHigh = 0U;
+    std::uint64_t wrappedActualLow = 0U;
+    std::uint64_t wrappedActualHigh = 0U;
+    const bool firstRead =
+        memory.read64(EeMemory::kScratchpadBase + 0x3FF0U, firstActualLow) &&
+        memory.read64(EeMemory::kScratchpadBase + 0x3FF8U, firstActualHigh);
+    const bool wrappedRead =
+        memory.read64(EeMemory::kScratchpadBase, wrappedActualLow) &&
+        memory.read64(EeMemory::kScratchpadBase + 8U, wrappedActualHigh);
+    check(firstRead && firstActualLow == firstLow && firstActualHigh == firstHigh,
+          "first destination-chain payload lands at scratchpad offset 0x3FF0");
+    check(wrappedRead && wrappedActualLow == secondLow &&
+              wrappedActualHigh == secondHigh,
+          "second destination-chain payload wraps to scratchpad offset zero");
+
+    std::uint32_t value = 0U;
+    check(bus.read32(vif1Madr, value).succeeded() &&
+              value == 0x80000010U,
+          "D1 MADR wraps in scratchpad after the two-QW destination block");
+    check(bus.read32(vif1Chcr, value).succeeded() &&
+              (value & EeDmac::kChcrStartMask) == 0U,
+          "scratchpad destination-chain completes after END");
+    check(bus.read32(dmacStat, value).succeeded() &&
+              (value & hardware_data::ee::kDmacStatusFields[3].mask) == 0U,
+          "scratchpad destination-chain completes without BEIS");
+    check(bus.write32(vif1Stat, 0U).succeeded() &&
+              bus.write64(busdir, 0U).succeeded(),
+          "scratchpad-chain test restores VIF1 and GS directions");
+}
+
 void testGifDmaChannel2NormalTransfer() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -2719,6 +3018,9 @@ int main() {
     testVif1D1DestinationChainConsumesPeripheralTags();
     testVif1D1DestinationChainRejectsSourceChainTagIds();
     testVif1D1DestinationChainTieIrqStopsAfterPayload();
+    testVif1D1DestinationChainTransfersInitialQwcBeforeFirstTag();
+    testVif1D1DestinationChainRejectsInvalidDestinationWithoutConsumingPayload();
+    testVif1D1DestinationChainWrapsScratchpad();
     testGifDmaChannel2NormalTransfer();
     testGifDmaRegListDispatchesGsRegisters();
     testGifImageUploadPath2Psmct32PageWrap();

@@ -276,10 +276,16 @@ void EeDmac::startVif1Transfer() noexcept {
     // D1 destination-chain descriptors are supplied by the VIF1 peripheral,
     // unlike GIF source-chain descriptors which are fetched from TADR.
     vif1TransferActive_ = fromVif1ToEe && (mode == 0U || mode == 1U);
-    vif1TransferRemaining_ = !vif1TransferActive_ || mode == 1U
+    vif1TransferRemaining_ = !vif1TransferActive_
         ? 0U
-        : (vif1Qwc_ == 0U ? kNormalTransferQwcZero : vif1Qwc_);
-    vif1DestinationTagLoaded_ = false;
+        : (vif1Qwc_ == 0U && mode == 0U
+            ? kNormalTransferQwcZero
+            : vif1Qwc_);
+    // Destination-chain mode first drains the programmed MADR/QWC segment.
+    // Only after that initial segment reaches zero is the first tag requested
+    // from the VIF1 peripheral stream.
+    vif1DestinationTagLoaded_ =
+        vif1TransferActive_ && mode == 1U && vif1TransferRemaining_ != 0U;
     vif1DestinationStopAfterPayload_ = false;
 }
 
