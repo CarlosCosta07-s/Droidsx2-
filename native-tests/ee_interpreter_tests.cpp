@@ -673,7 +673,7 @@ void testCop1ConversionsAccumulatorAndExceptionFlags() {
 
     const std::uint32_t program[] = {
         encodeCop1(0x10U, 0U, 1U, 2U, 0x24U),   // CVT.W.S f2,f1
-        encodeCop1(0x14U, 0U, 3U, 4U, 0x20U),   // CVT.S.W f4,f3
+        encodeCop1(0x14U, 0U, 14U, 4U, 0x20U),  // CVT.S.W f4,f14
         encodeCop1(0x10U, 6U, 5U, 7U, 0x03U),   // DIV.S f7,f5,f6
         encodeCop1(0x10U, 8U, 8U, 9U, 0x03U),   // DIV.S f9,f8,f8 (0/0)
         encodeCop1(0x10U, 0U, 10U, 11U, 0x04U), // SQRT.S f11,f10
@@ -684,7 +684,8 @@ void testCop1ConversionsAccumulatorAndExceptionFlags() {
                  sizeof(program) / sizeof(program[0]));
     interpreter.stateForTesting().pc = 0x80000000U;
     interpreter.stateForTesting().fpr[1] = 0x40700000U;  // 3.75
-    interpreter.stateForTesting().fpr[3] = 0xFFFFFFFDU;  // -3
+    interpreter.stateForTesting().fpr[3] = 0xC0400000U;  // -3.0
+    interpreter.stateForTesting().fpr[14] = 0xFFFFFFFDU; // signed integer -3
     interpreter.stateForTesting().fpr[5] = 0x3F800000U;  // 1
     interpreter.stateForTesting().fpr[6] = 0x00000000U;  // 0
     interpreter.stateForTesting().fpr[8] = 0x00000000U;  // 0

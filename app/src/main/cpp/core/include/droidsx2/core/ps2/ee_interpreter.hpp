@@ -17,15 +17,16 @@ struct EeCpuState final {
     // Low 64-bit lanes are the primary HI/LO bank; high lanes back HI1/LO1.
     EeGpr128 hi{};
     EeGpr128 lo{};
-    // The R5900 COP1 exposes 32 single-precision registers, one accumulator
-    // and FCR31. FCR0 is a read-only implementation identifier.
-    std::array<std::uint32_t, 32> fpr{};
-    std::uint32_t fpuAccumulator = 0U;
-    std::uint32_t fcr31 = 0x01000001U;
     std::uint32_t pc = 0xBFC00000U;
     std::uint32_t branchTarget = 0;
     bool branchPending = false;
     std::uint64_t instructionsExecuted = 0;
+    // Append new COP1 state after the original integer context so existing
+    // AArch64 code-generation offsets for PC and counters stay unchanged.
+    // The R5900 exposes 32 single-precision registers, ACC and FCR31.
+    std::array<std::uint32_t, 32> fpr{};
+    std::uint32_t fpuAccumulator = 0U;
+    std::uint32_t fcr31 = 0x01000001U;
 };
 
 enum class EeStepStatus : std::uint8_t {
