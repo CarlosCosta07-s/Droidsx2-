@@ -501,6 +501,28 @@ void EeDmac::serviceSif0(
             }
             const std::uint32_t address = static_cast<std::uint32_t>(tagLow >> 32U);
             sif0Madr_ = address & (tagAddressMask | tagSprMask);
+            // CNTS participates in the SIF0 stall-control path. When D_CTRL.STS
+            // selects SIF0, STADR is advanced to the end of this destination
+            // window so the producer can stop before overwriting unread data.
+            const std::uint32_t stallSource =
+                (control_ & kDmacStallDestinationMask) >>
+                kDmacStallDestinationShift;
+            if (tagId == 1U && stallSource == 1U) {
+                const std::uint64_t windowEnd =
+                    static_cast<std::uint64_t>(sif0Madr_) +
+                    static_cast<std::uint64_t>(tagQwc) * kDmaQwordBytes;
+                if ((sif0Madr_ & kDmaScratchpadFlag) != 0U) {
+                    constexpr std::uint32_t scratchpadOffsetMask =
+                        static_cast<std::uint32_t>(
+                            hardware_data::memory::kScratchpadBytes) - 16U;
+                    stallAddress_ = kDmaScratchpadFlag |
+                        (static_cast<std::uint32_t>(windowEnd) &
+                         scratchpadOffsetMask);
+                } else {
+                    stallAddress_ =
+                        static_cast<std::uint32_t>(windowEnd) & kDmaAddressMask;
+                }
+            }
             sif0TransferRemaining_ = tagQwc;
             sif0Qwc_ = tagQwc;
             sif0Chcr_ = (sif0Chcr_ & 0x0000FFFFU) | (header & 0xFFFF0000U);
