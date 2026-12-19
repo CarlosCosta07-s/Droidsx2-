@@ -106,7 +106,8 @@ Critério de saída: interpretador EE validado por testes determinísticos, com 
 - [ ] Implementar VU0/VU1, microprogramas e estado vetorial.
 - [ ] Implementar VIF0/VIF1 e GIF.
 - [x] Implementar a primeira camada compartilhada do SIF: mailboxes MSCOM/SMCOM e flags MSFLAG/SMFLAG, com permissões por processador, acknowledge por máscara e reset integrado.
-- [ ] Implementar SIF_CTRL após validação de seus campos, e completar SIF0/SIF1/SIF2 DMA, FIFOs, arbitragem e interrupções compartilhadas.
+- [x] Criar FIFOs circulares independentes de 128 palavras para SIF0 (IOP → EE) e SIF1 (EE → IOP), com transferência parcial, backpressure, wrap circular, isolamento entre filas e reset.
+- [ ] Integrar as FIFOs aos produtores/consumidores dos canais DMA SIF0/SIF1; implementar SIF_CTRL, SIF2, arbitragem, temporização e interrupções compartilhadas após validar cada caminho.
 - [ ] Validar sincronização entre EE, IOP, VUs e dispositivos.
 
 ## M4 — Vídeo, áudio e mídia

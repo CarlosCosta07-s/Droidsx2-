@@ -3,6 +3,7 @@
 #include "droidsx2/core/ps2/iop_clock.hpp"
 #include "droidsx2/core/ps2/ee_memory_bus.hpp"
 
+#include <array>
 #include <cstdint>
 #include <iostream>
 #include <vector>
@@ -487,6 +488,79 @@ void testSifMailboxesAndFlagsAreSharedBetweenEeAndIop() {
           "SIF mailboxes and semaphore flags return to zero on IOP bus reset");
 }
 
+
+void testSifFifosPreserveDirectionCapacityAndWrap() {
+    IopSif sif;
+    std::array<std::uint32_t, IopSif::kFifoWordCapacity> initial{};
+    for (std::size_t i = 0U; i < initial.size(); ++i) {
+        initial[i] = static_cast<std::uint32_t>(i);
+    }
+
+    check(sif.pushSif0FromIop(initial.data(), initial.size()) ==
+              IopSif::kFifoWordCapacity &&
+              sif.sif0WordsAvailable() == IopSif::kFifoWordCapacity &&
+              sif.sif0WordsFree() == 0U,
+          "SIF0 accepts exactly its fixed 128-word capacity");
+
+    std::array<std::uint32_t, 96U> first{};
+    check(sif.popSif0ForEe(first.data(), first.size()) == first.size() &&
+              first.front() == 0U && first.back() == 95U &&
+              sif.sif0WordsAvailable() == 32U,
+          "EE drains SIF0 in order and releases FIFO capacity");
+
+    std::array<std::uint32_t, 80U> wrappedInput{};
+    for (std::size_t i = 0U; i < wrappedInput.size(); ++i) {
+        wrappedInput[i] = 1000U + static_cast<std::uint32_t>(i);
+    }
+    check(sif.pushSif0FromIop(wrappedInput.data(), wrappedInput.size()) ==
+              wrappedInput.size() &&
+              sif.sif0WordsAvailable() == 112U,
+          "SIF0 producer wraps around and appends into newly freed slots");
+
+    std::array<std::uint32_t, 112U> drained{};
+    check(sif.popSif0ForEe(drained.data(), drained.size()) == drained.size(),
+          "EE drains all queued SIF0 words");
+    bool fifoOrderValid = true;
+    for (std::size_t i = 0U; i < 32U; ++i) {
+        fifoOrderValid = fifoOrderValid && drained[i] == 96U + i;
+    }
+    for (std::size_t i = 0U; i < wrappedInput.size(); ++i) {
+        fifoOrderValid = fifoOrderValid &&
+                         drained[32U + i] == wrappedInput[i];
+    }
+    check(fifoOrderValid && sif.sif0WordsAvailable() == 0U,
+          "SIF0 preserves FIFO order across its circular boundary");
+
+    std::array<std::uint32_t, 140U> oversized{};
+    check(sif.pushSif0FromIop(oversized.data(), oversized.size()) ==
+              IopSif::kFifoWordCapacity &&
+              sif.pushSif0FromIop(oversized.data(), 1U) == 0U,
+          "SIF0 applies backpressure instead of overwriting unread words");
+
+    std::array<std::uint32_t, 3U> sif1Words{0x11223344U, 0x55667788U,
+                                            0x99AABBCCU};
+    check(sif.pushSif1FromEe(sif1Words.data(), sif1Words.size()) ==
+              sif1Words.size() &&
+              sif.sif1WordsAvailable() == sif1Words.size() &&
+              sif.sif0WordsAvailable() == IopSif::kFifoWordCapacity,
+          "SIF1 has an independent EE-to-IOP FIFO");
+    std::array<std::uint32_t, 3U> sif1Read{};
+    check(sif.popSif1ForIop(sif1Read.data(), sif1Read.size()) ==
+              sif1Read.size() &&
+              sif1Read == sif1Words,
+          "IOP reads SIF1 words in producer order");
+
+    sif.reset();
+    check(sif.sif0WordsAvailable() == 0U && sif.sif0WordsFree() ==
+              IopSif::kFifoWordCapacity &&
+              sif.sif1WordsAvailable() == 0U &&
+              sif.sif1WordsFree() == IopSif::kFifoWordCapacity,
+          "SIF reset clears both FIFO cursors and occupancy");
+    check(sif.pushSif0FromIop(nullptr, 4U) == 0U &&
+              sif.popSif1ForIop(nullptr, 4U) == 0U,
+          "SIF FIFO rejects null buffers without changing state");
+}
+
 void testIopClockDividerPreservesFractionalCycles() {
     IopClockDivider divider;
     check(divider.advanceEeCycles(7U) == 0U &&
@@ -531,6 +605,7 @@ int main() {
     testIopTimerToggleInterruptMode();
     testIopTimer3IgnoresTimer45PrescalerBits();
     testSifMailboxesAndFlagsAreSharedBetweenEeAndIop();
+    testSifFifosPreserveDirectionCapacityAndWrap();
     testIopClockDividerPreservesFractionalCycles();
     if(failures) {
         std::cerr<<failures<<" IOP memory test(s) failed.\n";

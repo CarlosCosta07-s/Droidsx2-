@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cstddef>
+#include <array>
+#include <cstddef>
 #include <cstdint>
 
 namespace droidsx2::core::ps2 {
@@ -29,6 +32,25 @@ public:
 
     void reset() noexcept;
 
+    static constexpr std::size_t kFifoWordCapacity = 128U;
+
+    // SIF0 carries IOP -> EE words; SIF1 carries EE -> IOP words.
+    // Calls may transfer fewer words than requested when the bounded FIFO
+    // is full or empty. The returned count is the number actually transferred.
+    std::size_t pushSif0FromIop(const std::uint32_t* words,
+                                std::size_t count) noexcept;
+    std::size_t popSif0ForEe(std::uint32_t* words,
+                             std::size_t count) noexcept;
+    std::size_t pushSif1FromEe(const std::uint32_t* words,
+                               std::size_t count) noexcept;
+    std::size_t popSif1ForIop(std::uint32_t* words,
+                              std::size_t count) noexcept;
+
+    std::size_t sif0WordsAvailable() const noexcept;
+    std::size_t sif0WordsFree() const noexcept;
+    std::size_t sif1WordsAvailable() const noexcept;
+    std::size_t sif1WordsFree() const noexcept;
+
     bool readEeRegister(std::uint32_t physicalAddress, std::uint8_t width,
                         std::uint64_t& value) const noexcept;
     bool writeEeRegister(std::uint32_t physicalAddress, std::uint8_t width,
@@ -49,6 +71,28 @@ private:
     static bool decode(std::uint32_t address, std::uint32_t base,
                        std::uint8_t width, Register& reg) noexcept;
     std::uint32_t read(Register reg) const noexcept;
+
+    class WordFifo final {
+    public:
+        std::size_t write(const std::uint32_t* words,
+                          std::size_t count) noexcept;
+        std::size_t read(std::uint32_t* words,
+                         std::size_t count) noexcept;
+        std::size_t available() const noexcept { return size_; }
+        std::size_t free() const noexcept {
+            return kFifoWordCapacity - size_;
+        }
+        void reset() noexcept;
+
+    private:
+        std::array<std::uint32_t, kFifoWordCapacity> words_{};
+        std::size_t readPosition_ = 0U;
+        std::size_t writePosition_ = 0U;
+        std::size_t size_ = 0U;
+    };
+
+    WordFifo sif0Fifo_{};
+    WordFifo sif1Fifo_{};
 
     std::uint32_t mscom_ = 0U;
     std::uint32_t smcom_ = 0U;

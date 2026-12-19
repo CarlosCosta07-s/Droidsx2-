@@ -36,6 +36,7 @@ public:
                             std::uint64_t value) noexcept {
         return sif_.writeEeRegister(physicalAddress, width, value);
     }
+    IopSif& sif() noexcept { return sif_; }
     const IopSif& sif() const noexcept { return sif_; }
     bool read(std::uint32_t address, std::uint8_t width,
               std::uint64_t& value) const noexcept;

@@ -2,7 +2,78 @@
 
 namespace droidsx2::core::ps2 {
 
+
+std::size_t IopSif::WordFifo::write(const std::uint32_t* words,
+                                    std::size_t count) noexcept {
+    if (words == nullptr || count == 0U) return 0U;
+    const std::size_t transferCount = count < free() ? count : free();
+    for (std::size_t i = 0U; i < transferCount; ++i) {
+        words_[writePosition_] = words[i];
+        ++writePosition_;
+        if (writePosition_ == kFifoWordCapacity) writePosition_ = 0U;
+    }
+    size_ += transferCount;
+    return transferCount;
+}
+
+std::size_t IopSif::WordFifo::read(std::uint32_t* words,
+                                   std::size_t count) noexcept {
+    if (words == nullptr || count == 0U) return 0U;
+    const std::size_t transferCount = count < size_ ? count : size_;
+    for (std::size_t i = 0U; i < transferCount; ++i) {
+        words[i] = words_[readPosition_];
+        ++readPosition_;
+        if (readPosition_ == kFifoWordCapacity) readPosition_ = 0U;
+    }
+    size_ -= transferCount;
+    return transferCount;
+}
+
+void IopSif::WordFifo::reset() noexcept {
+    readPosition_ = 0U;
+    writePosition_ = 0U;
+    size_ = 0U;
+}
+
+std::size_t IopSif::pushSif0FromIop(const std::uint32_t* words,
+                                    std::size_t count) noexcept {
+    return sif0Fifo_.write(words, count);
+}
+
+std::size_t IopSif::popSif0ForEe(std::uint32_t* words,
+                                 std::size_t count) noexcept {
+    return sif0Fifo_.read(words, count);
+}
+
+std::size_t IopSif::pushSif1FromEe(const std::uint32_t* words,
+                                   std::size_t count) noexcept {
+    return sif1Fifo_.write(words, count);
+}
+
+std::size_t IopSif::popSif1ForIop(std::uint32_t* words,
+                                  std::size_t count) noexcept {
+    return sif1Fifo_.read(words, count);
+}
+
+std::size_t IopSif::sif0WordsAvailable() const noexcept {
+    return sif0Fifo_.available();
+}
+
+std::size_t IopSif::sif0WordsFree() const noexcept {
+    return sif0Fifo_.free();
+}
+
+std::size_t IopSif::sif1WordsAvailable() const noexcept {
+    return sif1Fifo_.available();
+}
+
+std::size_t IopSif::sif1WordsFree() const noexcept {
+    return sif1Fifo_.free();
+}
+
 void IopSif::reset() noexcept {
+    sif0Fifo_.reset();
+    sif1Fifo_.reset();
     mscom_ = 0U;
     smcom_ = 0U;
     msflag_ = 0U;
