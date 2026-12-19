@@ -3323,10 +3323,10 @@ void testSif1EeDmaNormalTransferFeedsIopFifo() {
     EeMemoryBus bus(memory, cop0);
 
     constexpr std::uint32_t source = 0x00012000U;
-    constexpr std::uint32_t chcr = EeDmac::kSif1Chcr;
-    constexpr std::uint32_t madr = EeDmac::kSif1Madr;
-    constexpr std::uint32_t qwc = EeDmac::kSif1Qwc;
-    constexpr std::uint32_t dmacStatus = EeDmac::kStatus;
+    constexpr std::uint32_t chcr = 0xA0000000U | EeDmac::kSif1Chcr;
+    constexpr std::uint32_t madr = 0xA0000000U | EeDmac::kSif1Madr;
+    constexpr std::uint32_t qwc = 0xA0000000U | EeDmac::kSif1Qwc;
+    constexpr std::uint32_t dmacStatus = 0xA0000000U | EeDmac::kStatus;
 
     const std::array<std::array<std::uint64_t, 2U>, 2U> payload{{
         {{0x1122334455667788ULL, 0x99AABBCCDDEEFF00ULL}},
@@ -3338,7 +3338,7 @@ void testSif1EeDmaNormalTransferFeedsIopFifo() {
                           "seed SIF1 source quadword in EE RAM");
     }
 
-    check(bus.write32(EeDmac::kControl, 1U).succeeded(),
+    check(bus.write32(0xA0000000U | EeDmac::kControl, 1U).succeeded(),
           "enable the EE DMAC before starting SIF1");
     check(bus.write32(madr, source).succeeded() &&
               bus.write32(qwc, 2U).succeeded(),
@@ -3395,10 +3395,10 @@ void testSif1DmaStallsAndResumesWhenIopFifoFreesSpace() {
               kFillerWords,
           "leave exactly three free words in the SIF1 FIFO");
 
-    check(bus.write32(EeDmac::kControl, 1U).succeeded() &&
-              bus.write32(EeDmac::kSif1Madr, source).succeeded() &&
-              bus.write32(EeDmac::kSif1Qwc, 1U).succeeded() &&
-              bus.write32(EeDmac::kSif1Chcr, EeDmac::kChcrStartMask).succeeded(),
+    check(bus.write32(0xA0000000U | EeDmac::kControl, 1U).succeeded() &&
+              bus.write32(0xA0000000U | EeDmac::kSif1Madr, source).succeeded() &&
+              bus.write32(0xA0000000U | EeDmac::kSif1Qwc, 1U).succeeded() &&
+              bus.write32(0xA0000000U | EeDmac::kSif1Chcr, EeDmac::kChcrStartMask).succeeded(),
           "start SIF1 while the IOP input FIFO is full");
     check(bus.dmacUnit().sif1TransferActive() &&
               bus.dmacUnit().sif1Madr() == source &&
@@ -3427,15 +3427,15 @@ void testSif1DmaInvalidSourceRaisesBusError() {
 
     constexpr std::uint32_t invalidSource =
         static_cast<std::uint32_t>(EeMemory::kMainRamSize);
-    check(bus.write32(EeDmac::kControl, 1U).succeeded() &&
-              bus.write32(EeDmac::kSif1Madr, invalidSource).succeeded() &&
-              bus.write32(EeDmac::kSif1Qwc, 1U).succeeded() &&
-              bus.write32(EeDmac::kSif1Chcr, EeDmac::kChcrStartMask).succeeded(),
+    check(bus.write32(0xA0000000U | EeDmac::kControl, 1U).succeeded() &&
+              bus.write32(0xA0000000U | EeDmac::kSif1Madr, invalidSource).succeeded() &&
+              bus.write32(0xA0000000U | EeDmac::kSif1Qwc, 1U).succeeded() &&
+              bus.write32(0xA0000000U | EeDmac::kSif1Chcr, EeDmac::kChcrStartMask).succeeded(),
           "start SIF1 with an out-of-range EE source address");
     std::uint32_t status = 0U;
-    check(bus.read32(EeDmac::kSif1Chcr, status).succeeded() &&
+    check(bus.read32(0xA0000000U | EeDmac::kSif1Chcr, status).succeeded() &&
               (status & EeDmac::kChcrStartMask) == 0U &&
-              bus.read32(EeDmac::kStatus, status).succeeded() &&
+              bus.read32(0xA0000000U | EeDmac::kStatus, status).succeeded() &&
               (status & EeDmac::kBusErrorInterruptMask) != 0U &&
               bus.iopBus().sif().sif1WordsAvailable() == 0U,
           "invalid SIF1 source terminates with BEIS without writing the IOP FIFO");

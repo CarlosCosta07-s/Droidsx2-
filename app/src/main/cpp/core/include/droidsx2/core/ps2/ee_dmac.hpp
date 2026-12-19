@@ -11,9 +11,9 @@ namespace droidsx2::core::ps2 {
  * First-stage EE DMAC controller.
  *
  * Channel 2 (GIF) supports normal and chained EE-to-GS transfers. Channel 1
- * (VIF1) supports normal GS-to-EE readback and an initial destination-chain
- * path; other channel directions, interleave, full stall timing and MFIFO
- * remain outside this stage.
+ * (VIF1) supports GS-to-EE readback, while channel 6 (SIF1) supports normal
+ * EE-to-IOP FIFO transfers. Other SIF modes/channels, interleave, full stall
+ * timing and MFIFO remain outside this stage.
  */
 class EeDmac final {
 public:
