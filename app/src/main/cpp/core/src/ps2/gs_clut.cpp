@@ -26,11 +26,13 @@ bool GsClut::loadCsm2(const GsLocalMemory& localMemory,
         return false;
     }
 
-    // The GS User's Manual specifies PSMCT16 as the only CSM2 CLUT storage
-    // format. PSMCT32/24 are valid texture/frame formats, not CSM2 CPSM modes.
     const std::uint32_t colorStorageMode =
         static_cast<std::uint32_t>((tex0 >> 51U) & 0x0FU);
-    if (colorStorageMode != hardware_data::gs::kClutPsmct16) {
+    const bool cpsm32 = colorStorageMode == hardware_data::gs::kClutPsmct32;
+    const bool cpsm24 = colorStorageMode == hardware_data::gs::kClutPsmct24;
+    const bool cpsm16 = colorStorageMode == hardware_data::gs::kClutPsmct16;
+    if (!cpsm32 && !cpsm24 && !cpsm16) {
+        // PSMCT16S has a different page/block swizzle and remains unsupported.
         return false;
     }
 
@@ -42,12 +44,10 @@ bool GsClut::loadCsm2(const GsLocalMemory& localMemory,
     const std::uint32_t entryCount = indexed4 ? 16U : 256U;
     const std::uint32_t csa =
         static_cast<std::uint32_t>((tex0 >> 56U) & 0x1FU);
-    // CSM2 requires CSA=0. Nonzero CSA selects temporary-buffer banks only
-    // in CSM1 and is not a valid CSM2 register configuration.
-    if (csa != 0U) {
-        return false;
-    }
-    constexpr std::uint32_t destinationBase = 0U;
+    // 32/24-bit CLUT formats expose four CSA bits; 16-bit CLUT formats expose
+    // all five. The temporary buffer is a 512-entry circular address space.
+    const std::uint32_t csaBank = (cpsm32 || cpsm24) ? (csa & 0x0FU) : csa;
+    const std::uint32_t destinationBase = csaBank * 16U;
 
     const std::uint32_t bufferWidth =
         static_cast<std::uint32_t>(texclut & 0x3FU);
@@ -61,22 +61,33 @@ bool GsClut::loadCsm2(const GsLocalMemory& localMemory,
         return false;
     }
 
-    // Stage the complete source row. Failed reads do not mutate CLUT entries
-    // or the CBP cache used by CLD 4/5.
+    // Stage the complete source row first. CPSM32 and CPSM24 both fetch a
+    // 32-bit VRAM word; CPSM16 fetches one halfword. No cache update is
+    // committed if any source address is rejected.
     std::array<GsClutEntry, 256U> staged{};
     for (std::uint32_t index = 0U; index < entryCount; ++index) {
-        std::uint16_t raw16 = 0U;
-        if (!localMemory.readPsmct16Pixel(
-                decision.basePointer, bufferWidth,
-                sourceX + index, rowOffset, raw16)) {
-            return false;
+        std::uint32_t rawValue = 0U;
+        if (cpsm32 || cpsm24) {
+            if (!localMemory.readPsmct32Pixel(
+                    decision.basePointer, bufferWidth,
+                    sourceX + index, rowOffset, rawValue)) {
+                return false;
+            }
+        } else {
+            std::uint16_t raw16 = 0U;
+            if (!localMemory.readPsmct16Pixel(
+                    decision.basePointer, bufferWidth,
+                    sourceX + index, rowOffset, raw16)) {
+                return false;
+            }
+            rawValue = raw16;
         }
         staged[index] = GsClutEntry{
-            raw16, static_cast<std::uint8_t>(colorStorageMode), true};
+            rawValue, static_cast<std::uint8_t>(colorStorageMode), true};
     }
 
     for (std::uint32_t index = 0U; index < entryCount; ++index) {
-        entries_[destinationBase + index] = staged[index];
+        entries_[(destinationBase + index) & 0x1FFU] = staged[index];
     }
     control_.commit(decision);
     ++loadCount_;
@@ -91,6 +102,56 @@ bool GsClut::readEntry(std::uint32_t index, GsClutEntry& entry) const noexcept {
     }
     entry = entries_[index];
     return true;
+}
+
+bool GsClut::resolveIndexedTexel(
+    const GsLocalMemory& localMemory,
+    std::uint64_t tex0,
+    std::uint32_t textureBasePointer,
+    std::uint32_t textureBufferWidthUnits64,
+    std::uint32_t x,
+    std::uint32_t y,
+    GsClutEntry& entry) const noexcept {
+    const std::uint32_t texturePsm =
+        static_cast<std::uint32_t>((tex0 >> 20U) & 0x3FU);
+    const std::uint32_t colorStorageMode =
+        static_cast<std::uint32_t>((tex0 >> 51U) & 0x0FU);
+    const bool csm2 = ((tex0 >> 55U) & 1U) != 0U;
+    if (!csm2 || colorStorageMode == hardware_data::gs::kClutPsmct16s) {
+        return false;
+    }
+
+    const bool cpsm16 = colorStorageMode == hardware_data::gs::kClutPsmct16;
+    if (!cpsm16) {
+        // CPSM32/24 use split low/high 16-bit CLUT lanes. Their upload path
+        // exists, but lookup must merge those lanes before returning a color.
+        return false;
+    }
+
+    std::uint8_t paletteIndex = 0U;
+    if (texturePsm == hardware_data::gs::kPsmt8) {
+        if (!localMemory.readPsmt8Pixel(
+                textureBasePointer, textureBufferWidthUnits64,
+                x, y, paletteIndex)) {
+            return false;
+        }
+    } else if (texturePsm == hardware_data::gs::kPsmt4) {
+        if (!localMemory.readPsmt4Pixel(
+                textureBasePointer, textureBufferWidthUnits64,
+                x, y, paletteIndex)) {
+            return false;
+        }
+    } else {
+        return false;
+    }
+
+    const std::uint32_t csa =
+        static_cast<std::uint32_t>((tex0 >> 56U) & 0x1FU);
+    const std::uint32_t clutIndex = (csa * 16U + paletteIndex) & 0x1FFU;
+    if (!readEntry(clutIndex, entry)) {
+        return false;
+    }
+    return entry.colorStorageMode == colorStorageMode;
 }
 
 } // namespace droidsx2::core::ps2

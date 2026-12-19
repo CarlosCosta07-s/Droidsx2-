@@ -76,50 +76,172 @@ void testPsmt8Csm2Reads256Psmct16Entries() {
           "PSMT8 loads exactly 256 entries at temporary-buffer index zero");
 }
 
-void testPsmt4Csm2RequiresZeroCsa() {
+void testPsmt4Csm2HonorsCsaAndResolvesNibbleIndices() {
     GsLocalMemory memory;
-    constexpr std::uint32_t cbp0 = 0x32U;
-    constexpr std::uint32_t cbp1 = 0x33U;
-    constexpr std::uint32_t x0 = 32U;
-    constexpr std::uint32_t y = 9U;
+    constexpr std::uint32_t paletteBase = 0x32U;
+    constexpr std::uint32_t secondPaletteBase = 0x33U;
+    constexpr std::uint32_t paletteX = 32U;
+    constexpr std::uint32_t paletteY = 9U;
+    constexpr std::uint32_t textureBase = 0x120U;
+    constexpr std::uint32_t textureDbw = 2U;
     for (std::uint32_t index = 0U; index < 16U; ++index) {
         check(memory.writePsmct16Pixel(
-                  cbp0, 1U, x0 + index, y,
+                  paletteBase, 1U, paletteX + index, paletteY,
                   static_cast<std::uint16_t>(0x8000U + index * 0x0311U)),
-              "seed a PSMT4 PSMCT16 CSM2 row");
+              "seed a PSMT4 PSMCT16 CSM2 palette row");
         check(memory.writePsmct16Pixel(
-                  cbp1, 1U, x0 + index, y,
+                  secondPaletteBase, 1U, paletteX + index, paletteY,
                   static_cast<std::uint16_t>(0x1234U + index * 0x0101U)),
-              "seed a second PSMT4 PSMCT16 CSM2 row");
+              "seed a second PSMT4 PSMCT16 CSM2 palette row");
     }
 
-    const std::uint64_t texclut = makeTexclut(1U, 2U, y);
+    const std::uint64_t texclut = makeTexclut(1U, 2U, paletteY);
+    const std::uint64_t tex0 = makeTex0(
+        hardware_data::gs::kPsmt4, paletteBase,
+        hardware_data::gs::kClutPsmct16, 1U, 31U, 2U);
     GsClut clut;
-    check(clut.loadCsm2(
-              memory,
-              makeTex0(hardware_data::gs::kPsmt4, cbp0,
-                       hardware_data::gs::kClutPsmct16, 1U, 0U, 2U),
-              texclut),
-          "PSMT4 CSM2 loads sixteen PSMCT16 entries with CSA=0");
+    check(clut.loadCsm2(memory, tex0, texclut),
+          "PSMT4 CSM2 loads sixteen PSMCT16 entries into CSA bank 31");
+
     GsClutEntry first{};
     GsClutEntry last{};
-    check(clut.readEntry(0U, first) && first.rawValue == 0x8000U &&
+    check(clut.readEntry(496U, first) && first.rawValue == 0x8000U &&
               first.colorStorageMode == hardware_data::gs::kClutPsmct16,
-          "PSMT4 CSM2 stores its first color at entry zero");
-    check(clut.readEntry(15U, last) &&
+          "CSA 31 starts at temporary CLUT entry 496");
+    check(clut.readEntry(511U, last) &&
               last.rawValue == 0x8000U + 15U * 0x0311U &&
-              !clut.readEntry(16U, last),
-          "PSMT4 CSM2 fills exactly sixteen entries");
+              !clut.readEntry(0U, last),
+          "PSMT4 CSA 31 writes sixteen entries without wrapping");
+
+    constexpr std::uint8_t indices[4] = {0U, 1U, 15U, 8U};
+    for (std::uint32_t x = 0U; x < 4U; ++x) {
+        check(memory.writePsmt4Pixel(
+                  textureBase, textureDbw, x, 0U, indices[x]),
+              "write a PSMT4 texture index into alternating nibble lanes");
+    }
+    for (std::uint32_t x = 0U; x < 4U; ++x) {
+        GsClutEntry resolved{};
+        check(clut.resolveIndexedTexel(
+                  memory, tex0, textureBase, textureDbw, x, 0U, resolved) &&
+                  resolved.rawValue == 0x8000U +
+                      static_cast<std::uint32_t>(indices[x]) * 0x0311U,
+              "PSMT4 texel lookup extracts its nibble and applies CSA bank 31");
+    }
+
+    const std::uint64_t secondTex0 = makeTex0(
+        hardware_data::gs::kPsmt4, secondPaletteBase,
+        hardware_data::gs::kClutPsmct16, 1U, 1U, 1U);
+    check(clut.loadCsm2(memory, secondTex0, texclut),
+          "a second PSMT4 CSM2 load populates CSA bank one");
+    check(clut.readEntry(16U, first) && first.rawValue == 0x1234U &&
+              clut.readEntry(496U, last) &&
+              last.rawValue == 0x8000U + 15U * 0x0311U,
+          "loading CSA bank one preserves palette data in CSA bank 31");
 
     check(!clut.loadCsm2(
               memory,
-              makeTex0(hardware_data::gs::kPsmt4, cbp1,
-                       hardware_data::gs::kClutPsmct16, 1U, 1U, 2U),
+              makeTex0(hardware_data::gs::kPsmt4, secondPaletteBase,
+                       hardware_data::gs::kClutPsmct16, 1U, 0U, 0U),
               texclut),
-          "CSM2 rejects nonzero CSA rather than selecting a CSM1 bank");
-    check(clut.readEntry(0U, first) && first.rawValue == 0x8000U &&
-              clut.cachedBasePointer0() == cbp0 && clut.loadCount() == 1U,
-          "invalid CSM2 CSA leaves the palette and CLD cache unchanged");
+          "CLD zero does not reload the PSMT4 palette");
+}
+
+void testPsmt8Csm2CsaWrapsTheTemporaryClutAndResolvesIndices() {
+    GsLocalMemory memory;
+    constexpr std::uint32_t paletteBase = 0x21U;
+    constexpr std::uint32_t paletteDbw = 5U;
+    constexpr std::uint32_t cou = 1U;
+    constexpr std::uint32_t cov = 5U;
+    constexpr std::uint32_t textureBase = 0x180U;
+    constexpr std::uint32_t textureDbw = 2U;
+    for (std::uint32_t index = 0U; index < 256U; ++index) {
+        check(memory.writePsmct16Pixel(
+                  paletteBase, paletteDbw, cou * 16U + index, cov,
+                  static_cast<std::uint16_t>(0xA000U + index)),
+              "seed PSMT8 CSM2 palette entries for CSA wrap testing");
+    }
+
+    const std::uint64_t tex0 = makeTex0(
+        hardware_data::gs::kPsmt8, paletteBase,
+        hardware_data::gs::kClutPsmct16, 1U, 31U, 1U);
+    GsClut clut;
+    check(clut.loadCsm2(
+              memory, tex0, makeTexclut(paletteDbw, cou, cov)),
+          "PSMT8 CSM2 loads 256 entries from the last CSA bank");
+
+    GsClutEntry entry{};
+    check(clut.readEntry(496U, entry) && entry.rawValue == 0xA000U &&
+              clut.readEntry(511U, entry) && entry.rawValue == 0xA00FU,
+          "CSA 31 fills the final sixteen entries before circular wrap");
+    check(clut.readEntry(0U, entry) && entry.rawValue == 0xA010U &&
+              clut.readEntry(239U, entry) && entry.rawValue == 0xA0FFU,
+          "PSMT8 palette load wraps entries 512..751 to CLUT entries 0..239");
+
+    constexpr std::uint8_t indices[4] = {0U, 15U, 16U, 255U};
+    for (std::uint32_t x = 0U; x < 4U; ++x) {
+        check(memory.writePsmt8Pixel(
+                  textureBase, textureDbw, x, 0U, indices[x]),
+              "write PSMT8 texture indices for CLUT lookup");
+    }
+    for (std::uint32_t x = 0U; x < 4U; ++x) {
+        GsClutEntry resolved{};
+        check(clut.resolveIndexedTexel(
+                  memory, tex0, textureBase, textureDbw, x, 0U, resolved) &&
+                  resolved.rawValue == 0xA000U + indices[x],
+              "PSMT8 texel lookup applies CSA 31 and the 512-entry CLUT wrap");
+    }
+}
+
+void testCsm2SupportsPsmct32AndPsmct24Palettes() {
+    GsLocalMemory memory;
+    constexpr std::uint32_t paletteBase32 = 0x51U;
+    constexpr std::uint32_t paletteBase24 = 0x52U;
+    constexpr std::uint32_t cbw = 5U;
+    constexpr std::uint32_t cou = 2U;
+    constexpr std::uint32_t cov = 11U;
+    for (std::uint32_t index = 0U; index < 256U; ++index) {
+        check(memory.writePsmct32Pixel(
+                  paletteBase32, cbw, cou * 16U + index, cov,
+                  0xA5000000U | (0x00010000U + index)),
+              "seed a CPSM32 palette row");
+        check(memory.writePsmct32Pixel(
+                  paletteBase24, cbw, cou * 16U + index, cov,
+                  0x5A000000U | (0x00020000U + index)),
+              "seed a CPSM24 palette row using the 32-bit VRAM layout");
+    }
+
+    GsClut clut;
+    const std::uint64_t texclut = makeTexclut(cbw, cou, cov);
+    const std::uint64_t tex0_32 = makeTex0(
+        hardware_data::gs::kPsmt8, paletteBase32,
+        hardware_data::gs::kClutPsmct32, 1U, 15U, 1U);
+    check(clut.loadCsm2(memory, tex0_32, texclut),
+          "CSM2 accepts CPSM32 and loads 256 PSMT8 palette entries");
+    GsClutEntry entry{};
+    check(clut.readEntry(240U, entry) &&
+              entry.rawValue == 0xA5010000U &&
+              entry.colorStorageMode == hardware_data::gs::kClutPsmct32 &&
+              clut.readEntry(495U, entry) &&
+              entry.rawValue == 0xA50100FFU,
+          "CPSM32 uses the four-bit CSA offset and preserves full source words");
+
+    check(memory.writePsmt8Pixel(0x1A0U, 2U, 0U, 0U, 0U),
+          "seed an indexed texel for a CPSM32 lookup capability check");
+    check(!clut.resolveIndexedTexel(
+              memory, tex0_32, 0x1A0U, 2U, 0U, 0U, entry),
+          "CPSM32 palette loading does not claim resolved colors until split lanes are merged");
+
+    const std::uint64_t tex0_24 = makeTex0(
+        hardware_data::gs::kPsmt8, paletteBase24,
+        hardware_data::gs::kClutPsmct24, 1U, 0U, 1U);
+    check(clut.loadCsm2(memory, tex0_24, texclut) &&
+              clut.readEntry(0U, entry) &&
+              entry.rawValue == 0x5A000200U &&
+              entry.colorStorageMode == hardware_data::gs::kClutPsmct24,
+          "CSM2 accepts CPSM24 through its documented 32-bit VRAM storage path");
+    check(!clut.resolveIndexedTexel(
+              memory, tex0_24, 0x1A0U, 2U, 0U, 0U, entry),
+          "CPSM24 lookup remains gated until its split CLUT words are merged");
 }
 
 void seedPsmct16Row(GsLocalMemory& memory,
@@ -210,26 +332,10 @@ void testUnsupportedCsm2InputsFailWithoutCacheMutation() {
     check(!clut.loadCsm2(
               memory,
               makeTex0(hardware_data::gs::kPsmt8, 0x55U,
-                       hardware_data::gs::kClutPsmct32, 1U, 0U, 2U),
-              texclut) &&
-              clut.cachedBasePointer0() == 0U,
-          "CSM2 rejects PSMCT32 palette entries");
-
-    check(!clut.loadCsm2(
-              memory,
-              makeTex0(hardware_data::gs::kPsmt8, 0x55U,
-                       hardware_data::gs::kClutPsmct24, 1U, 0U, 2U),
-              texclut) &&
-              clut.cachedBasePointer0() == 0U,
-          "CSM2 rejects PSMCT24 palette entries");
-
-    check(!clut.loadCsm2(
-              memory,
-              makeTex0(hardware_data::gs::kPsmt8, 0x55U,
                        hardware_data::gs::kClutPsmct16s, 1U, 0U, 2U),
               texclut) &&
               clut.cachedBasePointer0() == 0U,
-          "CSM2 rejects PSMCT16S palette entries");
+          "PSMCT16S remains unsupported until its distinct GS swizzle is implemented");
 
     check(!clut.loadCsm2(
               memory,
@@ -242,21 +348,12 @@ void testUnsupportedCsm2InputsFailWithoutCacheMutation() {
     check(!clut.loadCsm2(
               memory,
               makeTex0(hardware_data::gs::kPsmt8, 0x55U,
-                       hardware_data::gs::kClutPsmct16, 1U, 1U, 2U),
-              texclut) &&
-              clut.cachedBasePointer0() == 0U,
-          "nonzero CSA is rejected in CSM2");
-
-    check(!clut.loadCsm2(
-              memory,
-              makeTex0(hardware_data::gs::kPsmt8, 0x55U,
                        hardware_data::gs::kClutPsmct16, 1U, 0U, 2U),
               0U) &&
               clut.cachedBasePointer0() == 0U &&
               clut.loadCount() == 0U,
           "zero-width TEXCLUT fails without updating CLD cache");
 }
-
 void configureHostToLocalPsmct16(EeMemoryBus& bus,
                                  std::uint32_t basePointer,
                                  std::uint32_t x,
@@ -299,6 +396,53 @@ void uploadPaletteRow(EeMemoryBus& bus,
         }
         check(bus.write128(0xB0006000U, low, high).succeeded(),
               "upload eight PSMCT16 palette entries through GIF IMAGE");
+    }
+}
+
+void testEeMemoryBusResolvesIndexedTexelsFromTheLoadedClut() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    std::array<std::uint16_t, 16U> palette{};
+    for (std::uint32_t i = 0U; i < palette.size(); ++i) {
+        palette[i] = static_cast<std::uint16_t>(0xC100U + i);
+    }
+    uploadPaletteRow(bus, 0x24U, palette);
+
+    // Upload an 8x1 PSMT4 texture whose first nibbles are 0, 1, 14, 15.
+    const std::uint64_t bitbltbuf =
+        (0x100ULL << 32U) | (2ULL << 48U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmt4) << 56U);
+    const std::uint64_t trxpos = 0U;
+    const std::uint64_t trxreg = 8ULL | (1ULL << 32U);
+    check(bus.write64(0xB2000500U, bitbltbuf).succeeded() &&
+              bus.write64(0xB2000510U, trxpos).succeeded() &&
+              bus.write64(0xB2000520U, trxreg).succeeded() &&
+              bus.write64(0xB2000530U, 0U).succeeded(),
+          "configure the indexed PSMT4 texture upload");
+    constexpr std::uint64_t imageTag =
+        1ULL | (1ULL << 15U) | (2ULL << 58U);
+    constexpr std::uint64_t packedIndices = 0x0000000000005432FE10ULL;
+    check(bus.write128(0xB0006000U, imageTag, 0U).succeeded(),
+          "begin a one-QW GIF upload for an eight-pixel PSMT4 texture");
+    check(bus.write128(0xB0006000U, packedIndices, 0U).succeeded(),
+          "transfer packed PSMT4 nibbles into GS local memory");
+
+    const std::uint64_t tex0 = makeTex0(
+        hardware_data::gs::kPsmt4, 0x24U,
+        hardware_data::gs::kClutPsmct16, 1U, 0U, 1U);
+    check(bus.write64(0xB20001C0U, makeTexclut(1U, 1U, 7U)).succeeded() &&
+              bus.write64(0xB2000060U, tex0).succeeded(),
+          "load the CSM2 PSMT4 palette through TEXCLUT and TEX0");
+
+    constexpr std::uint32_t expectedIndices[4] = {0U, 1U, 14U, 15U};
+    for (std::uint32_t x = 0U; x < 4U; ++x) {
+        GsClutEntry resolved{};
+        check(bus.readGsIndexedTexel(
+                  tex0, 0x100U, 2U, x, 0U, resolved) &&
+                  resolved.rawValue == palette[expectedIndices[x]],
+              "EE memory bus resolves a PSMT4 texel through the loaded CLUT");
     }
 }
 
@@ -360,9 +504,12 @@ void testTex0Tex2AndTexclutRegisterIntegration() {
 
 int main() {
     testPsmt8Csm2Reads256Psmct16Entries();
-    testPsmt4Csm2RequiresZeroCsa();
+    testPsmt8Csm2CsaWrapsTheTemporaryClutAndResolvesIndices();
+    testPsmt4Csm2HonorsCsaAndResolvesNibbleIndices();
+    testCsm2SupportsPsmct32AndPsmct24Palettes();
     testCldReloadAndBasePointerCacheRules();
     testUnsupportedCsm2InputsFailWithoutCacheMutation();
+    testEeMemoryBusResolvesIndexedTexelsFromTheLoadedClut();
     testTex0Tex2AndTexclutRegisterIntegration();
     if (failures != 0) {
         std::cerr << failures << " GS CLUT tests failed.\n";

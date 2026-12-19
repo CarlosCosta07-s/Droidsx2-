@@ -877,6 +877,18 @@ bool EeMemoryBus::readGsClutEntry(
     return gsClut_.readEntry(index, entry);
 }
 
+bool EeMemoryBus::readGsIndexedTexel(
+    std::uint64_t tex0,
+    std::uint32_t textureBasePointer,
+    std::uint32_t textureBufferWidthUnits64,
+    std::uint32_t x,
+    std::uint32_t y,
+    GsClutEntry& entry) const noexcept {
+    return gsClut_.resolveIndexedTexel(
+        gsLocalMemory_, tex0, textureBasePointer,
+        textureBufferWidthUnits64, x, y, entry);
+}
+
 std::uint64_t EeMemoryBus::gsImageTransferPixelsRemaining() const noexcept {
     if (!gsHostToLocalTransferActive_ ||
         gsTransferPixelsWritten_ >= gsTransferPixelsTotal_) {

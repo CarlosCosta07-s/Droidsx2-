@@ -31,6 +31,19 @@ public:
 
     bool readEntry(std::uint32_t index, GsClutEntry& entry) const noexcept;
 
+    /**
+     * Reads a PSMT8/PSMT4 index from GS VRAM and resolves CPSM16 CSM2
+     * entries. CPSM32/24 palette words are retained raw on load, but their
+     * split-lane CLUT merge is not yet part of this lookup path.
+     */
+    bool resolveIndexedTexel(const GsLocalMemory& localMemory,
+                             std::uint64_t tex0,
+                             std::uint32_t textureBasePointer,
+                             std::uint32_t textureBufferWidthUnits64,
+                             std::uint32_t x,
+                             std::uint32_t y,
+                             GsClutEntry& entry) const noexcept;
+
     std::uint16_t cachedBasePointer0() const noexcept {
         return control_.cachedCbp0();
     }
