@@ -18,6 +18,8 @@ Arquivos de referência:
 - [Vif.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Vif.h), [Vif_Codes.cpp](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Vif_Codes.cpp) e [Vif_Unpack.cpp](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Vif_Unpack.cpp) — campos VIF, códigos de comando e tamanhos de dados UNPACK.
 - [VUmicro.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/VUmicro.h), [VU.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/VU.h) e [Memory.cpp](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Memory.cpp) — tamanhos, registradores e janelas físicas das VUs.
 - [IPU.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/IPU/IPU.h) e [IPU_Fifo.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/IPU/IPU_Fifo.h) — campos, códigos de comando e capacidades das FIFOs do IPU.
+- [SPU2/regs.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/SPU2/regs.h), [SPU2/defs.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/SPU2/defs.h) e [SPU2/spu2.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/SPU2/spu2.h) — offsets SPU2, cores/vozes, memória, taxa e formatos ADPCM.
+- [CDVD/CDVD.cpp](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/CDVD/CDVD.cpp), [CDVD/CDVD_internal.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/CDVD/CDVD_internal.h) e [CDVD/CDVDcommon.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/CDVD/CDVDcommon.h) — registradores, comandos, estados, tipos de disco e modos de setor.
 - [Dmac.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Dmac.h) — canais, campos CHCR, DMA tags e modos.
 - [Gif.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Gif.h) — registradores GIF, campos de status e capacidade FIFO.
 - [GS/GSRegs.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/GS/GSRegs.h) — identificadores A+D, primitivas e formatos de pixel.
@@ -37,6 +39,8 @@ Arquivos de referência:
 | VIF | Registradores VIF0/VIF1, comandos e diferenças de suporte, campos STAT/FBRST/ERR/CODE, profundidade das FIFOs e tamanhos dos 16 formatos UNPACK |
 | VU0/VU1 | Tamanhos de memória de dados e microprograma, janelas/mirrors EE, contagem/largura de registradores, índices especiais, estados e pipes |
 | IPU | Códigos de comando, máscaras de CTRL, campos IDEC/BDEC/CSC, capacidades das FIFOs e limites de bitstream |
+| SPU2 | Janela IOP, offsets dos dois cores e 24 vozes/core, registradores de voz/efeitos/SPDIF, RAM, frequências e dimensões ADPCM |
+| CDVD | Janela IOP, registradores NCMD/SCMD/status, flags de prontidão, códigos NCMD, estados de unidade, tipos de disco e formatos de setor |
 | GS | Páginas de registradores, offsets, CSR/IMR, identificadores A+D, tipos primitivos e PSM |
 | IOP | Páginas de hardware 1/3/8, registradores SIO/INTC, timers e endereços de DMA 0–12 |
 

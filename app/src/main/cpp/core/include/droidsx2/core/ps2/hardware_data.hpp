@@ -757,11 +757,166 @@ inline constexpr EnumValue kPixelStorageModes[] = {
 };
 } // namespace gs
 
+namespace spu2 {
+inline constexpr std::uint32_t kIopWindowBase = 0x1F801C00U;
+inline constexpr std::uint32_t kIopWindowBytes = 0x00000200U;
+inline constexpr std::uint32_t kCore0Base = 0x00000000U;
+inline constexpr std::uint32_t kCore1Base = 0x00000400U;
+inline constexpr std::uint32_t kCoreRegisterStride = 0x00000400U;
+inline constexpr std::uint32_t kRegisterFileBytes = 0x00010000U;
+inline constexpr std::uint32_t kSoundRamBytes = 0x00200000U;
+inline constexpr std::uint32_t kCoreCount = 2U;
+inline constexpr std::uint32_t kVoicesPerCore = 24U;
+inline constexpr std::uint32_t kVoiceParameterStride = 0x10U;
+inline constexpr std::uint32_t kVoiceAddressStride = 0x0CU;
+inline constexpr std::uint32_t kSampleRate = 48000U;
+inline constexpr std::uint32_t kPsxModeSampleRate = 44100U;
+inline constexpr std::uint32_t kAdpcmWordsPerBlock = 8U;
+inline constexpr std::uint32_t kAdpcmSamplesPerBlock = 28U;
+
+inline constexpr RegisterOffset kVoiceParameterRegisters[] = {
+    {"VOLL", 0x0000U}, {"VOLR", 0x0002U},
+    {"PITCH", 0x0004U}, {"ADSR1", 0x0006U},
+    {"ADSR2", 0x0008U}, {"ENVX", 0x000AU},
+    {"VOLXL", 0x000CU}, {"VOLXR", 0x000EU}
+};
+
+inline constexpr RegisterOffset kVoiceAddressRegisters[] = {
+    {"SSA", 0x0000U}, {"LSAX", 0x0004U}, {"NAX", 0x0008U}
+};
+
+inline constexpr RegisterOffset kCoreRegisters[] = {
+    {"PMON", 0x0180U}, {"NON", 0x0184U},
+    {"VMIXL", 0x0188U}, {"VMIXEL", 0x018CU},
+    {"VMIXR", 0x0190U}, {"VMIXER", 0x0194U},
+    {"MMIX", 0x0198U}, {"ATTR", 0x019AU},
+    {"IRQA", 0x019CU}, {"KON", 0x01A0U},
+    {"KOFF", 0x01A4U}, {"TSA", 0x01A8U},
+    {"ADMAS", 0x01B0U}, {"ESA", 0x02E0U},
+    {"EEA", 0x033CU}, {"ENDX", 0x0340U},
+    {"STATX", 0x0344U}
+};
+
+inline constexpr RegisterOffset kMasterAndEffectsRegisters[] = {
+    {"MVOLL", 0x0760U}, {"MVOLR", 0x0762U},
+    {"EVOLL", 0x0764U}, {"EVOLR", 0x0766U},
+    {"AVOLL", 0x0768U}, {"AVOLR", 0x076AU},
+    {"BVOLL", 0x076CU}, {"BVOLR", 0x076EU},
+    {"MVOLXL", 0x0770U}, {"MVOLXR", 0x0772U},
+    {"IIR_VOL", 0x0774U}, {"COMB1_VOL", 0x0776U},
+    {"COMB2_VOL", 0x0778U}, {"COMB3_VOL", 0x077AU},
+    {"COMB4_VOL", 0x077CU}, {"WALL_VOL", 0x077EU},
+    {"APF1_VOL", 0x0780U}, {"APF2_VOL", 0x0782U},
+    {"IN_COEF_L", 0x0784U}, {"IN_COEF_R", 0x0786U}
+};
+
+inline constexpr RegisterOffset kSpdifRegisters[] = {
+    {"OUT", 0x07C0U}, {"IRQINFO", 0x07C2U},
+    {"MODE", 0x07C6U}, {"MEDIA", 0x07C8U},
+    {"PROTECT", 0x07CCU}
+};
+
+inline constexpr EnumValue kSpdifOutputValues[] = {
+    {"OFF", 0x0000U}, {"PCM", 0x0020U}, {"BYPASS", 0x0100U}
+};
+inline constexpr EnumValue kSpdifModeValues[] = {
+    {"PCM", 0x0000U}, {"BYPASS_BITSTREAM", 0x0002U}
+};
+inline constexpr EnumValue kSpdifMediaValues[] = {
+    {"DVD", 0x0000U}, {"CD", 0x0800U}, {"CDVD_MEDIA", 0x0200U}
+};
+inline constexpr EnumValue kSpdifProtectionValues[] = {
+    {"NORMAL", 0x0000U}, {"PROHIBIT", 0x8000U}
+};
+
+inline constexpr EnumValue kAdsrPhaseValues[] = {
+    {"STOPPED", 0U}, {"ATTACK", 1U}, {"DECAY", 2U},
+    {"SUSTAIN", 3U}, {"RELEASE", 4U}
+};
+} // namespace spu2
+
 namespace iop {
 inline constexpr std::uint32_t kIopHardwarePageBytes = 0x1000U;
 inline constexpr std::uint32_t kHardwarePage1Base = 0x1F801000U;
 inline constexpr std::uint32_t kHardwarePage3Base = 0x1F803000U;
 inline constexpr std::uint32_t kHardwarePage3End = 0x1F804000U;
+inline constexpr std::uint32_t kCdvdRegisterBase = 0x1F402000U;
+inline constexpr AddressRange kCdvdRegisterWindow = {
+    "CDVD IOP register window", kCdvdRegisterBase, 0x1F402100U
+};
+
+inline constexpr RegisterAddress kCdvdRegisters[] = {
+    {"NCMD", 0x1F402004U}, {"NREADY_READ_NDATAIN_WRITE", 0x1F402005U},
+    {"ERROR_READ_HOWTO_WRITE", 0x1F402006U}, {"BREAK", 0x1F402007U},
+    {"INTR_STAT", 0x1F402008U}, {"WHERE_SELECT", 0x1F402009U},
+    {"STATUS", 0x1F40200AU}, {"STATUS_STICKY", 0x1F40200BU},
+    {"RTC_MINUTE", 0x1F40200CU}, {"RTC_SECOND", 0x1F40200DU},
+    {"RTC_FRAME", 0x1F40200EU}, {"DISC_TYPE", 0x1F40200FU},
+    {"SPEED", 0x1F402013U}, {"SCMD", 0x1F402016U},
+    {"SREADY", 0x1F402017U}, {"SDATA", 0x1F402018U},
+    {"KEY_VALID", 0x1F402038U}, {"KEY_XOR", 0x1F402039U},
+    {"DEC_SET", 0x1F40203AU}
+};
+
+inline constexpr AddressRange kCdvdKeyRegisterRanges[] = {
+    {"KEY0-KEY4", 0x1F402020U, 0x1F402025U},
+    {"KEY5-KEY9", 0x1F402028U, 0x1F40202DU},
+    {"KEY10-KEY14", 0x1F402030U, 0x1F402035U}
+};
+
+inline constexpr BitField kCdvdReadyFields[] = {
+    {"ERROR", 0U, 1U, 0x01U},
+    {"DEV9_CONNECTED", 2U, 1U, 0x04U},
+    {"MECHA_INIT", 3U, 1U, 0x08U},
+    {"POWER_OFF_READY", 5U, 1U, 0x20U},
+    {"READY", 6U, 1U, 0x40U},
+    {"BUSY", 7U, 1U, 0x80U}
+};
+
+inline constexpr BitField kCdvdSpindleControlFields[] = {
+    {"SPEED", 0U, 3U, 0x07U},
+    {"NOMINAL", 6U, 1U, 0x40U},
+    {"CAV", 7U, 1U, 0x80U}
+};
+
+inline constexpr EnumValue kCdvdNcmdCodes[] = {
+    {"NOP", 0x00U}, {"RESET", 0x01U}, {"STANDBY", 0x02U},
+    {"STOP", 0x03U}, {"PAUSE", 0x04U}, {"SEEK", 0x05U},
+    {"READ", 0x06U}, {"READ_CDDA", 0x07U}, {"DVD_READ", 0x08U},
+    {"GET_TOC", 0x09U}, {"CMD_B", 0x0BU}, {"READ_KEY", 0x0CU},
+    {"READ_XCDDA", 0x0EU}, {"CHANGE_SPINDLE_CONTROL", 0x0FU}
+};
+
+inline constexpr EnumValue kCdvdStatusValues[] = {
+    {"STOP", 0x00U}, {"TRAY_OPEN", 0x01U}, {"SPIN", 0x02U},
+    {"READ", 0x06U}, {"PAUSE", 0x0AU}, {"SEEK", 0x12U},
+    {"EMERGENCY", 0x20U}
+};
+inline constexpr EnumValue kCdvdInterruptValues[] = {
+    {"NONE", 0U}, {"COMMAND_COMPLETE", 0U},
+    {"POWER_OFF_READY", 2U}, {"EJECT", 3U}, {"BS_POWER", 4U}
+};
+inline constexpr EnumValue kCdvdTrayStateValues[] = {
+    {"ENGAGED", 0U}, {"DETECTING", 1U}, {"SEEKING", 2U},
+    {"EJECT", 3U}, {"OPEN", 4U}
+};
+inline constexpr EnumValue kCdvdDiscTypeValues[] = {
+    {"NO_DISC", 0x00U}, {"DETECTING", 0x01U},
+    {"DETECTING_CD", 0x02U}, {"DETECTING_DVD_SINGLE", 0x03U},
+    {"DETECTING_DVD_DUAL", 0x04U}, {"UNKNOWN", 0x05U},
+    {"PS1_DISC", 0x10U}, {"PS1_CDDA", 0x11U},
+    {"PS2_CD", 0x12U}, {"PS2_CDDA", 0x13U},
+    {"PS2_DVD", 0x14U}, {"DVD_VIDEO", 0xFEU},
+    {"CDDA", 0xFDU}, {"ILLEGAL", 0xFFU}
+};
+inline constexpr EnumValue kCdvdDiscModeValues[] = {
+    {"CDROM", 0U}, {"DVDROM", 1U}
+};
+inline constexpr EnumValue kCdvdReadSectorModeValues[] = {
+    {"MODE_2352", 0U}, {"MODE_2340", 1U}, {"MODE_2328", 2U},
+    {"MODE_2048", 3U}, {"MODE_2368", 4U}
+};
+
 inline constexpr std::uint32_t kHardwarePage8Base = 0x1F808000U;
 inline constexpr std::uint32_t kToolConfigSwitches = 0x1F803100U;
 inline constexpr std::uint32_t kToolBoardId = 0x1F803204U;

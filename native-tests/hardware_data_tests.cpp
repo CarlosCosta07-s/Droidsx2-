@@ -157,6 +157,44 @@ void testGifAndGsTables() {
           "GS A+D table spans primitive and LABEL register identifiers");
 }
 
+void testSpu2AndCdvdTables() {
+    using namespace droidsx2::core::ps2::hardware_data;
+    check(spu2::kIopWindowBase == 0x1F801C00U &&
+              spu2::kIopWindowBytes == 0x200U,
+          "SPU2 IOP register window is distinct from SPU2 register offsets");
+    check(spu2::kCoreCount == 2U && spu2::kVoicesPerCore == 24U &&
+              spu2::kCore1Base == 0x400U,
+          "SPU2 exposes two cores with 24 voices and the core stride");
+    check(spu2::kSoundRamBytes == 0x200000U &&
+              spu2::kRegisterFileBytes == 0x10000U,
+          "SPU2 sound RAM and register-file capacities are recorded");
+    check(spu2::kVoiceParameterRegisters[7].offset == 0x0EU &&
+              spu2::kVoiceAddressRegisters[2].offset == 0x08U,
+          "SPU2 voice parameter and address register layouts are recorded");
+    check(spu2::kCoreRegisters[16].offset == 0x344U &&
+              spu2::kMasterAndEffectsRegisters[0].offset == 0x760U,
+          "SPU2 core status and master/effects register offsets are catalogued");
+    check(spu2::kSampleRate == 48000U &&
+              spu2::kPsxModeSampleRate == 44100U &&
+              spu2::kAdpcmSamplesPerBlock == 28U,
+          "SPU2 sample rates and ADPCM block dimensions are included");
+    check(iop::kCdvdRegisterBase == 0x1F402000U &&
+              iop::kCdvdRegisters[0].address == 0x1F402004U &&
+              iop::kCdvdRegisters[13].address == 0x1F402016U,
+          "CDVD IOP command and subcommand register addresses are included");
+    check(iop::kCdvdNcmdCodes[6].value == 0x06U &&
+              iop::kCdvdNcmdCodes[8].value == 0x08U &&
+              iop::kCdvdNcmdCodes[13].value == 0x0FU,
+          "CDVD NCMD table includes CD read, DVD read and spindle control");
+    check(iop::kCdvdReadyFields[5].mask == 0x80U &&
+              iop::kCdvdSpindleControlFields[2].mask == 0x80U,
+          "CDVD readiness and spindle-control flags have the expected masks");
+    check(iop::kCdvdStatusValues[5].value == 0x12U &&
+              iop::kCdvdDiscTypeValues[10].value == 0x14U &&
+              iop::kCdvdReadSectorModeValues[3].value == 3U,
+          "CDVD drive status, disc types and sector formats are represented");
+}
+
 void testIopTables() {
     using namespace droidsx2::core::ps2::hardware_data;
     check(iop::kHardwarePage1Base == 0x1F801000U &&
@@ -175,6 +213,7 @@ int main() {
     testDmaTables();
     testGifAndGsTables();
     testIopTables();
+    testSpu2AndCdvdTables();
 
     if (failures != 0) {
         std::cerr << failures << " hardware data test(s) failed.\n";
