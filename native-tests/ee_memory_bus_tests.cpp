@@ -1012,27 +1012,82 @@ void testGifImageUploadPath2Psmct16PageAndVramWrap() {
           "nine-pixel PSMCT16 transfer completes and ignores trailing QW padding");
 }
 
-void testGifImageUploadRejectsUnimplementedPsmct24() {
+void testGifImageUploadPath2Psmct24ContinuousBitstream() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
     EeCop0 cop0;
     cop0.reset();
     EeMemoryBus bus(memory, cop0);
 
-    configureGsHostToLocalTransfer(
-        bus, 9U, 1U, 2U, 3U, 1U, 1U, hardware_data::gs::kPsmct24);
-    constexpr std::uint64_t imageTag =
+    configureGsHostToLocalTransfer(bus, 0x3FFFU, 2U, 63U, 31U, 1U, 1U);
+    constexpr std::uint64_t seedTag =
         1ULL | (1ULL << 15U) | (2ULL << 58U);
-    check(bus.write128(0xB0006000U, imageTag, 0U).succeeded() &&
-              bus.write128(0xB0006000U, 0x00ABCDEFU, 0U).succeeded(),
-          "unimplemented PSMCT24 payload is consumed by the GIF without a false upload");
+    check(bus.write128(0xB0006000U, seedTag, 0U).succeeded() &&
+              bus.write128(0xB0006000U, 0xAA123456U, 0U).succeeded(),
+          "seed the PSMCT24 target with a nonzero upper byte");
 
-    std::uint32_t pixel = 0xFFFFFFFFU;
+    // Nine RGB24 pixels occupy 27 bytes and span two 128-bit GIF QWs.
+    configureGsHostToLocalTransfer(
+        bus, 0x3FFFU, 2U, 63U, 31U, 3U, 3U,
+        hardware_data::gs::kPsmct24);
+    constexpr std::uint64_t imageTag =
+        2ULL | (1ULL << 15U) | (2ULL << 58U);
+    const std::uint32_t expected[9] = {
+        0x030201U, 0x060504U, 0x090807U,
+        0x0C0B0AU, 0x0F0E0DU, 0x121110U,
+        0x151413U, 0x181716U, 0x1B1A19U
+    };
+    std::uint8_t packed[32]{};
+    for (std::uint32_t index = 0U; index < 9U; ++index) {
+        packed[index * 3U] = static_cast<std::uint8_t>(expected[index]);
+        packed[index * 3U + 1U] =
+            static_cast<std::uint8_t>(expected[index] >> 8U);
+        packed[index * 3U + 2U] =
+            static_cast<std::uint8_t>(expected[index] >> 16U);
+    }
+    for (std::uint32_t index = 27U; index < 32U; ++index) {
+        packed[index] = 0xEEU;
+    }
+    const auto makeQword = [&packed](std::uint32_t byteOffset,
+                                     std::uint64_t& low,
+                                     std::uint64_t& high) {
+        low = 0U;
+        high = 0U;
+        for (std::uint32_t index = 0U; index < 8U; ++index) {
+            low |= static_cast<std::uint64_t>(packed[byteOffset + index]) <<
+                   (index * 8U);
+            high |= static_cast<std::uint64_t>(packed[byteOffset + 8U + index]) <<
+                    (index * 8U);
+        }
+    };
+    std::uint64_t low0 = 0U, high0 = 0U, low1 = 0U, high1 = 0U;
+    makeQword(0U, low0, high0);
+    makeQword(16U, low1, high1);
+
+    check(bus.write128(0xB0006000U, imageTag, 0U).succeeded(),
+          "Path-2 accepts a two-QW PSMCT24 IMAGE tag");
+    check(bus.write128(0xB0006000U, low0, high0).succeeded() &&
+              bus.write128(0xB0006000U, low1, high1).succeeded(),
+          "PSMCT24 payload continues its partial pixel across the GIF QW boundary");
+
+    for (std::uint32_t row = 0U; row < 3U; ++row) {
+        for (std::uint32_t column = 0U; column < 3U; ++column) {
+            std::uint32_t pixel = 0U;
+            check(bus.readGsLocalMemoryPsmct24(
+                      0x3FFFU, 2U, 63U + column, 31U + row, pixel) &&
+                      pixel == expected[row * 3U + column],
+                  "PSMCT24 upload reconstructs packed RGB bytes in pixel order");
+        }
+    }
+
+    std::uint32_t preserved = 0U;
     check(bus.readGsLocalMemoryPsmct32(
-              9U, 1U, 2U, 3U, pixel) && pixel == 0U,
-          "unsupported PSMCT24 does not modify PSMCT32 local-memory storage");
-    check(bus.gsImageTransferPixelsRemaining() == 0U,
-          "unsupported PSMCT24 is not reported as an active image transfer");
+              0x3FFFU, 2U, 63U, 31U, preserved) &&
+              preserved == 0xAA030201U,
+          "PSMCT24 writes RGB24 and preserves the destination's upper byte");
+    check(bus.gsImageTransferPixelsRemaining() == 0U &&
+              bus.gifUnit().path2Format() == GifUnit::Path2Format::Idle,
+          "PSMCT24 completes nine pixels and ignores trailing GIF padding bytes");
 }
 
 void testGifDmaChainScratchpadSourceWrap() {
@@ -1330,7 +1385,7 @@ int main() {
     testGifImageUploadPath2Psmct32PageWrap();
     testGifImageUploadPath3DmaPsmct32();
     testGifImageUploadPath2Psmct16PageAndVramWrap();
-    testGifImageUploadRejectsUnimplementedPsmct24();
+    testGifImageUploadPath2Psmct24ContinuousBitstream();
     testGifDmaPhysicalAddressAliasMask();
     testGifDmaInvalidSourceRaisesBusError();
     testGifDmaPathArbitrationAndFifoBackpressure();

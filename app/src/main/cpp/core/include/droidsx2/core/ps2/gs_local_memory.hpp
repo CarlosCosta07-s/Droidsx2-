@@ -27,6 +27,18 @@ public:
                           std::uint32_t y,
                           std::uint32_t& pixel) const noexcept;
 
+    bool writePsmct24Pixel(std::uint32_t basePointer,
+                           std::uint32_t bufferWidthPages,
+                           std::uint32_t x,
+                           std::uint32_t y,
+                           std::uint32_t pixel) noexcept;
+
+    bool readPsmct24Pixel(std::uint32_t basePointer,
+                          std::uint32_t bufferWidthPages,
+                          std::uint32_t x,
+                          std::uint32_t y,
+                          std::uint32_t& pixel) const noexcept;
+
     bool writePsmct16Pixel(std::uint32_t basePointer,
                            std::uint32_t bufferWidthPages,
                            std::uint32_t x,

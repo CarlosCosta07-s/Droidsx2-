@@ -120,6 +120,11 @@ public:
                                   std::uint32_t x,
                                   std::uint32_t y,
                                   std::uint16_t& pixel) const noexcept;
+    bool readGsLocalMemoryPsmct24(std::uint32_t basePointer,
+                                  std::uint32_t bufferWidthPages,
+                                  std::uint32_t x,
+                                  std::uint32_t y,
+                                  std::uint32_t& pixel) const noexcept;
     std::uint64_t gsImageTransferPixelsRemaining() const noexcept;
 
     /** Converts a failed bus access into the corresponding R5900 exception. */
@@ -202,6 +207,8 @@ private:
     std::uint32_t gsTransferWidth_ = 0U;
     std::uint32_t gsTransferHeight_ = 0U;
     std::uint32_t gsTransferDirection_ = 3U;
+    std::uint32_t gsTransferPartial24Pixel_ = 0U;
+    std::uint8_t gsTransferPartial24Bytes_ = 0U;
     std::uint64_t gsTransferPixelsTotal_ = 0U;
     std::uint64_t gsTransferPixelsWritten_ = 0U;
     bool gsHostToLocalTransferActive_ = false;

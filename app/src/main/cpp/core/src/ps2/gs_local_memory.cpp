@@ -118,6 +118,36 @@ bool GsLocalMemory::readPsmct32Pixel(
     return true;
 }
 
+bool GsLocalMemory::writePsmct24Pixel(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthPages,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::uint32_t pixel) noexcept {
+    std::size_t address = 0U;
+    if (!pixelWordAddress(basePointer, bufferWidthPages, x, y, address)) {
+        return false;
+    }
+
+    words_[address] = (words_[address] & 0xFF000000U) |
+                      (pixel & 0x00FFFFFFU);
+    return true;
+}
+
+bool GsLocalMemory::readPsmct24Pixel(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthPages,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::uint32_t& pixel) const noexcept {
+    std::size_t address = 0U;
+    if (!pixelWordAddress(basePointer, bufferWidthPages, x, y, address)) {
+        return false;
+    }
+    pixel = words_[address] & 0x00FFFFFFU;
+    return true;
+}
+
 bool GsLocalMemory::pixelHalfWordAddress(
     std::uint32_t basePointer,
     std::uint32_t bufferWidthPages,

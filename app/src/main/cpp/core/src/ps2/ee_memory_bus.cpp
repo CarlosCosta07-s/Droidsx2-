@@ -265,6 +265,8 @@ void EeMemoryBus::resetGsRegisters() noexcept {
     gsTransferWidth_ = 0U;
     gsTransferHeight_ = 0U;
     gsTransferDirection_ = 3U;
+    gsTransferPartial24Pixel_ = 0U;
+    gsTransferPartial24Bytes_ = 0U;
     gsTransferPixelsTotal_ = 0U;
     gsTransferPixelsWritten_ = 0U;
     gsHostToLocalTransferActive_ = false;
@@ -557,10 +559,13 @@ void EeMemoryBus::applyGsRegisterValue(
     case hardware_data::gs::kRegisterTrxdir: {
         gsTransferDirection_ = static_cast<std::uint32_t>(value & 0x03U);
         gsTransferPixelsWritten_ = 0U;
+        gsTransferPartial24Pixel_ = 0U;
+        gsTransferPartial24Bytes_ = 0U;
         gsTransferPixelsTotal_ =
             static_cast<std::uint64_t>(gsTransferWidth_) * gsTransferHeight_;
         const bool supportedPixelStorageMode =
             gsTransferPixelStorageMode_ == hardware_data::gs::kPsmct32 ||
+            gsTransferPixelStorageMode_ == hardware_data::gs::kPsmct24 ||
             gsTransferPixelStorageMode_ == hardware_data::gs::kPsmct16;
         gsHostToLocalTransferActive_ =
             gsTransferDirection_ == 0U && supportedPixelStorageMode &&
@@ -601,6 +606,42 @@ void EeMemoryBus::applyGifImageWrite(
         return;
     }
 
+    if (gsTransferPixelStorageMode_ == hardware_data::gs::kPsmct24) {
+        const std::uint8_t bytes[16] = {
+            static_cast<std::uint8_t>(low),
+            static_cast<std::uint8_t>(low >> 8U),
+            static_cast<std::uint8_t>(low >> 16U),
+            static_cast<std::uint8_t>(low >> 24U),
+            static_cast<std::uint8_t>(low >> 32U),
+            static_cast<std::uint8_t>(low >> 40U),
+            static_cast<std::uint8_t>(low >> 48U),
+            static_cast<std::uint8_t>(low >> 56U),
+            static_cast<std::uint8_t>(high),
+            static_cast<std::uint8_t>(high >> 8U),
+            static_cast<std::uint8_t>(high >> 16U),
+            static_cast<std::uint8_t>(high >> 24U),
+            static_cast<std::uint8_t>(high >> 32U),
+            static_cast<std::uint8_t>(high >> 40U),
+            static_cast<std::uint8_t>(high >> 48U),
+            static_cast<std::uint8_t>(high >> 56U)
+        };
+        for (const std::uint8_t byte : bytes) {
+            if (!gsHostToLocalTransferActive_) {
+                break;
+            }
+            gsTransferPartial24Pixel_ |=
+                static_cast<std::uint32_t>(byte) <<
+                (static_cast<std::uint32_t>(gsTransferPartial24Bytes_) * 8U);
+            ++gsTransferPartial24Bytes_;
+            if (gsTransferPartial24Bytes_ == 3U) {
+                applyGsTransferPixel(gsTransferPartial24Pixel_);
+                gsTransferPartial24Pixel_ = 0U;
+                gsTransferPartial24Bytes_ = 0U;
+            }
+        }
+        return;
+    }
+
     const std::uint32_t pixels[4] = {
         static_cast<std::uint32_t>(low),
         static_cast<std::uint32_t>(low >> 32U),
@@ -629,12 +670,22 @@ void EeMemoryBus::applyGsTransferPixel(std::uint32_t pixel) noexcept {
     const std::uint32_t x = (gsTransferDestinationX_ + column) & 0x7FFU;
     const std::uint32_t y = (gsTransferDestinationY_ + row) & 0x7FFU;
 
-    const bool stored = gsTransferPixelStorageMode_ == hardware_data::gs::kPsmct16
-        ? gsLocalMemory_.writePsmct16Pixel(
-              gsTransferBaseBlock_, gsTransferBufferWidthPages_, x, y,
-              static_cast<std::uint16_t>(pixel))
-        : gsLocalMemory_.writePsmct32Pixel(
-              gsTransferBaseBlock_, gsTransferBufferWidthPages_, x, y, pixel);
+    bool stored = false;
+    switch (gsTransferPixelStorageMode_) {
+    case hardware_data::gs::kPsmct16:
+        stored = gsLocalMemory_.writePsmct16Pixel(
+            gsTransferBaseBlock_, gsTransferBufferWidthPages_, x, y,
+            static_cast<std::uint16_t>(pixel));
+        break;
+    case hardware_data::gs::kPsmct24:
+        stored = gsLocalMemory_.writePsmct24Pixel(
+            gsTransferBaseBlock_, gsTransferBufferWidthPages_, x, y, pixel);
+        break;
+    default:
+        stored = gsLocalMemory_.writePsmct32Pixel(
+            gsTransferBaseBlock_, gsTransferBufferWidthPages_, x, y, pixel);
+        break;
+    }
     if (!stored) {
         gsHostToLocalTransferActive_ = false;
         return;
@@ -663,6 +714,16 @@ bool EeMemoryBus::readGsLocalMemoryPsmct16(
     std::uint32_t y,
     std::uint16_t& pixel) const noexcept {
     return gsLocalMemory_.readPsmct16Pixel(
+        basePointer, bufferWidthPages, x, y, pixel);
+}
+
+bool EeMemoryBus::readGsLocalMemoryPsmct24(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthPages,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::uint32_t& pixel) const noexcept {
+    return gsLocalMemory_.readPsmct24Pixel(
         basePointer, bufferWidthPages, x, y, pixel);
 }
 
