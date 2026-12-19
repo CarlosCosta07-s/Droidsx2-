@@ -3644,7 +3644,7 @@ void testSif1EeDmaSourceChainFeedsIopDma10() {
                       0xCAFEBABEDEADBEEFULL, 0xA0B0C0D001020304ULL,
                       "seed IOP DMA10 payload in EE RAM");
 
-    check(bus.iopBus().write32(dma10Chcr, 1U),
+    check(bus.iopBus().write32(dma10Chcr, IopSifDma::kStartMask),
           "start IOP DMA10 before EE D6 fills the SIF1 FIFO");
     check(bus.write32(0xA0000000U | EeDmac::kControl, 1U).succeeded() &&
               bus.write32(0xA0000000U | EeDmac::kSif1Tadr, source).succeeded() &&
