@@ -161,6 +161,71 @@ void testCop0HardwareInterruptEntry() {
           "EXL masks further level-0 hardware interrupt entry");
 }
 
+void testGsSignalAndFinishRespectGsImrBeforeRaisingIntc() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t gifFifo = 0xB0006000U;
+    constexpr std::uint32_t gsCsr = 0xB2001000U;
+    constexpr std::uint32_t gsImr = 0xB2001010U;
+    constexpr std::uint32_t intcStat = 0xB000F000U;
+    constexpr std::uint32_t intcMask = 0xB000F010U;
+    constexpr std::uint64_t packedAdTag =
+        1ULL | (1ULL << 15U) | (1ULL << 60U);
+
+    check(bus.write32(intcMask, 1U).succeeded(),
+          "unmask the GS source in the EE INTC");
+    check(bus.write128(gifFifo, packedAdTag, 0xEU).succeeded() &&
+              bus.write128(
+                  gifFifo, 0x123456789ABCDEF0ULL,
+                  hardware_data::gs::kAdRegisterSignal).succeeded(),
+          "send a packed A+D SIGNAL command through GIF Path 2");
+
+    std::uint64_t csr = 0U;
+    std::uint32_t intc = 0U;
+    check(bus.read64(gsCsr, csr).succeeded() && (csr & 1U) != 0U,
+          "GS SIGNAL status becomes pending after the A+D command");
+    check(bus.read32(intcStat, intc).succeeded() && (intc & 1U) == 0U &&
+              bus.pendingCpuInterruptMask() == 0U,
+          "GS IMR masks SIGNAL before it can latch INTC source 0");
+
+    check(bus.write64(gsImr, 0x7E00U).succeeded(),
+          "clear SIGMSK while keeping FINISHMSK set");
+    check(bus.read32(intcStat, intc).succeeded() && (intc & 1U) != 0U &&
+              bus.pendingCpuInterruptMask() == EeCop0::kStatusIntcEnable,
+          "unmasking a pending SIGNAL raises the GS INTC source");
+
+    check(bus.write32(gsCsr, 1U).succeeded() &&
+              bus.read64(gsCsr, csr).succeeded() && (csr & 1U) == 0U,
+          "GS CSR SIGNAL status is cleared with write-one-to-clear");
+    check(bus.read32(intcStat, intc).succeeded() && (intc & 1U) != 0U,
+          "GS CSR acknowledgement does not implicitly clear INTC_STAT");
+    check(bus.write32(intcStat, 1U).succeeded(),
+          "acknowledge the latched GS source through INTC_STAT");
+
+    check(bus.write128(gifFifo, packedAdTag, 0xEU).succeeded() &&
+              bus.write128(
+                  gifFifo, 0x0FEDCBA987654321ULL,
+                  hardware_data::gs::kAdRegisterFinish).succeeded(),
+          "send a packed A+D FINISH command through GIF Path 2");
+    check(bus.read64(gsCsr, csr).succeeded() && (csr & (1U << 1U)) != 0U &&
+              bus.read32(intcStat, intc).succeeded() && (intc & 1U) == 0U,
+          "GS FINISH remains pending but masked by FINISHMSK");
+
+    check(bus.write64(gsImr, 0x7C00U).succeeded(),
+          "clear FINISHMSK while retaining the GS writable mask encoding");
+    check(bus.read32(intcStat, intc).succeeded() && (intc & 1U) != 0U &&
+              bus.pendingCpuInterruptMask() == EeCop0::kStatusIntcEnable,
+          "unmasking pending FINISH raises the same GS INTC source");
+    check(bus.write32(gsCsr, 1U << 1U).succeeded() &&
+              bus.write32(intcStat, 1U).succeeded() &&
+              bus.pendingCpuInterruptMask() == 0U,
+          "GS FINISH and its INTC source can be acknowledged independently");
+}
+
 void testInterpreterDefersInterruptUntilAfterDelaySlot() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -214,6 +279,7 @@ int main() {
     testTimerEventsFeedIntc();
     testDmacInterruptIsSeparateAndGated();
     testCop0HardwareInterruptEntry();
+    testGsSignalAndFinishRespectGsImrBeforeRaisingIntc();
     testInterpreterDefersInterruptUntilAfterDelaySlot();
 
     if (failures != 0) {

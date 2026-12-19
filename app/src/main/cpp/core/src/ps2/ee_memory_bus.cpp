@@ -253,12 +253,30 @@ void EeMemoryBus::writeGsCsr(std::uint32_t value) noexcept {
         return;
     }
     // SIGNAL, FINISH, HSINT, VSINT and EDWINT are write-one-to-clear.
-    gsCsrStatus_ &= ~static_cast<std::uint64_t>(value & hardware_data::gs::kCsrWriteOneToClearMask);
+    gsCsrStatus_ &= ~static_cast<std::uint64_t>(
+        value & hardware_data::gs::kCsrWriteOneToClearMask);
+    refreshGsInterrupt();
 }
 
 void EeMemoryBus::writeGsImr(std::uint32_t value) noexcept {
     gsImr_ = (value & hardware_data::gs::kImrWritableMask) |
              hardware_data::gs::kImrUndefinedOneMask;
+    // Unmasking an already pending GS event must assert the INTC source.
+    refreshGsInterrupt();
+}
+
+void EeMemoryBus::refreshGsInterrupt() noexcept {
+    constexpr std::uint32_t kGsEventMask =
+        hardware_data::gs::kCsrWriteOneToClearMask;
+    constexpr std::uint32_t kGsInterruptSource =
+        hardware_data::ee::kIntcIrqSources[0].value;
+    const std::uint32_t pendingEvents =
+        static_cast<std::uint32_t>(gsCsrStatus_) & kGsEventMask;
+    const std::uint32_t maskedEvents =
+        (gsImr_ & hardware_data::gs::kImrWritableMask) >> 8U;
+    if ((pendingEvents & ~maskedEvents & kGsEventMask) != 0U) {
+        intc_.raise(static_cast<std::uint8_t>(kGsInterruptSource));
+    }
 }
 
 bool EeMemoryBus::writeGsRegister(
@@ -439,6 +457,10 @@ void EeMemoryBus::applyGifAdWrite(
                 (label >> (byte * 8U)) & 0xFFU);
         }
     }
+
+    // SIGNAL/FINISH are observable immediately in this diagnostic GS model.
+    // The GS IMR mask gates the source before it is latched by the INTC.
+    refreshGsInterrupt();
 }
 
 bool EeMemoryBus::readDevice(

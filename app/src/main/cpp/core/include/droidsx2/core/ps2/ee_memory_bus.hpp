@@ -151,6 +151,7 @@ private:
         std::uint64_t high) noexcept;
     void writeGsCsr(std::uint32_t value) noexcept;
     void writeGsImr(std::uint32_t value) noexcept;
+    void refreshGsInterrupt() noexcept;
     void resetGsRegisters() noexcept;
     static void dispatchGifAdWrite(void* context,
                                    std::uint8_t gsRegister,
