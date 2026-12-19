@@ -3817,6 +3817,28 @@ void testSif1RefsStallsAtStadrAndResumes() {
                           EeDmac::kChcrStartMask | (1U << 2U)).succeeded(),
           "start D6 with REFS stall control selected for SIF1");
 
+    if (!(bus.dmacUnit().sif1TransferActive() &&
+          bus.dmacUnit().sif1Madr() == payloadAddress + 16U &&
+          bus.dmacUnit().sif1Qwc() == 1U &&
+          bus.iopBus().sif().sif1WordsAvailable() == 4U)) {
+        std::uint32_t dctrl = 0U;
+        std::uint32_t stadr = 0U;
+        std::uint32_t dstat = 0U;
+        (void)bus.read32(dmacBase | EeDmac::kControl, dctrl);
+        (void)bus.read32(dmacBase | EeDmac::kStallAddress, stadr);
+        (void)bus.read32(dmacBase | EeDmac::kStatus, dstat);
+        std::cerr << "[REFS DEBUG] active=" << bus.dmacUnit().sif1TransferActive()
+                  << " madr=0x" << std::hex << bus.dmacUnit().sif1Madr()
+                  << " qwc=" << bus.dmacUnit().sif1Qwc()
+                  << " fifo=" << std::dec << bus.iopBus().sif().sif1WordsAvailable()
+                  << " dctrl=0x" << std::hex << dctrl
+                  << " stadr=0x" << stadr
+                  << " dstat=0x" << dstat
+                  << " chcr=0x" << bus.dmacUnit().sif1Chcr()
+                  << " pending=" << std::dec << bus.dmacUnit().interruptPending()
+                  << std::endl;
+    }
+
     check(bus.dmacUnit().sif1TransferActive() &&
               bus.dmacUnit().sif1Madr() == payloadAddress + 16U &&
               bus.dmacUnit().sif1Qwc() == 1U &&
