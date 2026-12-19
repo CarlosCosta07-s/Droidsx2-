@@ -494,24 +494,24 @@ IopStepResult IopInterpreter::step() noexcept {
         std::uint32_t value = 0U;
         if (opcode == 0x20U) {
             std::uint8_t byte = 0U;
-            if (!memory_.read8(address, byte)) return loadFailure(address);
+            if (!bus_.read8(address, byte)) return loadFailure(address);
             value = (byte & 0x80U) != 0U ? 0xFFFFFF00U | byte : byte;
         } else if (opcode == 0x21U || opcode == 0x25U) {
             if ((address & 1U) != 0U) return addressLoadFault(address);
             std::uint16_t half = 0U;
-            if (!memory_.read16(address, half)) return loadFailure(address);
+            if (!bus_.read16(address, half)) return loadFailure(address);
             value = opcode == 0x21U && (half & 0x8000U) != 0U
                 ? 0xFFFF0000U | half : half;
         } else if (opcode == 0x23U) {
             if ((address & 3U) != 0U) return addressLoadFault(address);
-            if (!memory_.read32(address, value)) return loadFailure(address);
+            if (!bus_.read32(address, value)) return loadFailure(address);
         } else if (opcode == 0x24U) {
             std::uint8_t byte = 0U;
-            if (!memory_.read8(address, byte)) return loadFailure(address);
+            if (!bus_.read8(address, byte)) return loadFailure(address);
             value = byte;
         } else {
             std::uint32_t alignedWord = 0U;
-            if (!memory_.read32(address & ~0x3U, alignedWord))
+            if (!bus_.read32(address & ~0x3U, alignedWord))
                 return loadFailure(address);
             const std::uint32_t lane = address & 0x3U;
             const std::uint32_t mergeBase =
@@ -539,20 +539,20 @@ IopStepResult IopInterpreter::step() noexcept {
             return addressStoreFault(address);
         }
         if (opcode == 0x28U) {
-            if (!memory_.write8(address, static_cast<std::uint8_t>(rtValue)))
+            if (!bus_.write8(address, static_cast<std::uint8_t>(rtValue)))
                 return storeFailure(address);
         } else if (opcode == 0x29U) {
             if ((address & 1U) != 0U) return addressStoreFault(address);
-            if (!memory_.write16(address, static_cast<std::uint16_t>(rtValue)))
+            if (!bus_.write16(address, static_cast<std::uint16_t>(rtValue)))
                 return storeFailure(address);
         } else if (opcode == 0x2BU) {
             if ((address & 3U) != 0U) return addressStoreFault(address);
-            if (!memory_.write32(address, rtValue)) return storeFailure(address);
+            if (!bus_.write32(address, rtValue)) return storeFailure(address);
         } else {
             const std::uint32_t alignedAddress = address & ~0x3U;
             const std::uint32_t lane = address & 0x3U;
             std::uint32_t oldValue = 0U;
-            if (!memory_.read32(alignedAddress, oldValue))
+            if (!bus_.read32(alignedAddress, oldValue))
                 return storeFailure(address);
             const std::uint32_t mask =
                 opcode == 0x2AU ? kSwlMask[lane] : kSwrMask[lane];
@@ -562,7 +562,7 @@ IopStepResult IopInterpreter::step() noexcept {
                 (oldValue & mask) |
                 (opcode == 0x2AU ? rtValue >> shiftAmount
                                  : rtValue << shiftAmount);
-            if (!memory_.write32(alignedAddress, merged))
+            if (!bus_.write32(alignedAddress, merged))
                 return storeFailure(address);
         }
         break;
