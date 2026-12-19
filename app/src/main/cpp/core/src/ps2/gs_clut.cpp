@@ -2,9 +2,22 @@
 
 #include "droidsx2/core/ps2/hardware_data.hpp"
 
+#include <algorithm>
 #include <array>
 
 namespace droidsx2::core::ps2 {
+namespace {
+
+// The 32/24-bit CSM2 read path reorders each 16-color block. This bit
+// permutation is the compact form of the GS four-bit CLUT lane ordering.
+constexpr std::uint32_t swizzleT32I4(std::uint32_t index) noexcept {
+    return (index & 0x01U) |
+           ((index & 0x08U) >> 2U) |
+           ((index & 0x02U) << 1U) |
+           ((index & 0x04U) << 1U);
+}
+
+} // namespace
 
 void GsClut::reset() noexcept {
     entries_.fill(GsClutEntry{});
@@ -122,9 +135,9 @@ bool GsClut::resolveIndexedTexel(
     }
 
     const bool cpsm16 = colorStorageMode == hardware_data::gs::kClutPsmct16;
-    if (!cpsm16) {
-        // CPSM32/24 use split low/high 16-bit CLUT lanes. Their upload path
-        // exists, but lookup must merge those lanes before returning a color.
+    const bool cpsm32 = colorStorageMode == hardware_data::gs::kClutPsmct32;
+    const bool cpsm24 = colorStorageMode == hardware_data::gs::kClutPsmct24;
+    if (!cpsm16 && !cpsm32 && !cpsm24) {
         return false;
     }
 
@@ -147,7 +160,30 @@ bool GsClut::resolveIndexedTexel(
 
     const std::uint32_t csa =
         static_cast<std::uint32_t>((tex0 >> 56U) & 0x1FU);
-    const std::uint32_t clutIndex = (csa * 16U + paletteIndex) & 0x1FFU;
+    std::uint32_t clutIndex = 0U;
+    if (cpsm16) {
+        // Sixteen-bit CLUTs use a linear CSA bank and the circular
+        // 512-entry temporary CLUT address space.
+        clutIndex = (csa * 16U + paletteIndex) & 0x1FFU;
+    } else {
+        const std::uint32_t csaOffset = (csa & 0x0FU) * 16U;
+        const std::uint32_t swizzledIndex =
+            swizzleT32I4(static_cast<std::uint32_t>(paletteIndex) & 0x0FU);
+        if (texturePsm == hardware_data::gs::kPsmt4) {
+            clutIndex = csaOffset + swizzledIndex;
+        } else {
+            // The eight-bit CSM2 path selects sixteen-entry blocks. At the
+            // upper end the GS clamps the starting block to CSA 15 instead
+            // of wrapping the block address back to zero.
+            const std::uint32_t requestedBlock =
+                (static_cast<std::uint32_t>(paletteIndex) & 0xF0U) +
+                csaOffset;
+            const std::uint32_t sourceBlock =
+                std::min(requestedBlock, 240U);
+            clutIndex = sourceBlock + swizzledIndex;
+        }
+    }
+
     if (!readEntry(clutIndex, entry)) {
         return false;
     }

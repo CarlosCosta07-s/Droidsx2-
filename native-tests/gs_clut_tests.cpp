@@ -229,11 +229,25 @@ void testCsm2SupportsPsmct32AndPsmct24Palettes() {
               entry.rawValue == 0xA50100FFU,
           "CPSM32 uses the four-bit CSA offset and preserves full source words");
 
-    check(memory.writePsmt8Pixel(0x1A0U, 2U, 0U, 0U, 0U),
-          "seed an indexed texel for a CPSM32 lookup capability check");
-    check(!clut.resolveIndexedTexel(
-              memory, tex0_32, 0x1A0U, 2U, 0U, 0U, entry),
-          "CPSM32 palette loading does not claim resolved colors until split lanes are merged");
+    constexpr std::uint32_t textureBase8 = 0x1A0U;
+    constexpr std::uint8_t psmt8Indices[6] = {0U, 15U, 16U, 31U, 32U, 255U};
+    for (std::uint32_t i = 0U; i < 6U; ++i) {
+        check(memory.writePsmt8Pixel(
+                  textureBase8, 2U, i, 0U, psmt8Indices[i]),
+              "seed PSMT8 texels for the CPSM32 CLUT lane-order test");
+    }
+    const auto swizzled4 = [](std::uint32_t index) {
+        return (index & 0x01U) | ((index & 0x08U) >> 2U) |
+               ((index & 0x02U) << 1U) | ((index & 0x04U) << 1U);
+    };
+    for (std::uint32_t i = 0U; i < 6U; ++i) {
+        GsClutEntry resolved{};
+        check(clut.resolveIndexedTexel(
+                  memory, tex0_32, textureBase8, 2U, i, 0U, resolved) &&
+                  resolved.rawValue ==
+                      0xA5010000U + swizzled4(psmt8Indices[i] & 0x0FU),
+              "CPSM32 PSMT8 lookup applies 16-entry swizzling and CSA 15 clamp");
+    }
 
     const std::uint64_t tex0_24 = makeTex0(
         hardware_data::gs::kPsmt8, paletteBase24,
@@ -243,9 +257,52 @@ void testCsm2SupportsPsmct32AndPsmct24Palettes() {
               entry.rawValue == 0x5A020000U &&
               entry.colorStorageMode == hardware_data::gs::kClutPsmct24,
           "CSM2 accepts CPSM24 through its documented 32-bit VRAM storage path");
-    check(!clut.resolveIndexedTexel(
-              memory, tex0_24, 0x1A0U, 2U, 0U, 0U, entry),
-          "CPSM24 lookup remains gated until its split CLUT words are merged");
+    for (std::uint32_t i = 0U; i < 6U; ++i) {
+        GsClutEntry resolved{};
+        const std::uint32_t paletteIndex = psmt8Indices[i];
+        const std::uint32_t expectedIndex =
+            (paletteIndex & 0xF0U) + swizzled4(paletteIndex & 0x0FU);
+        check(clut.resolveIndexedTexel(
+                  memory, tex0_24, textureBase8, 2U, i, 0U, resolved) &&
+                  resolved.rawValue == 0x5A020000U + expectedIndex,
+              "CPSM24 PSMT8 lookup resolves its 16-entry swizzled block");
+    }
+
+    constexpr std::uint32_t textureBase4 = 0x1B0U;
+    constexpr std::uint8_t psmt4Indices[6] = {0U, 1U, 2U, 8U, 12U, 15U};
+    for (std::uint32_t i = 0U; i < 6U; ++i) {
+        check(memory.writePsmt4Pixel(
+                  textureBase4, 2U, i, 0U, psmt4Indices[i]),
+              "seed PSMT4 texels for the CPSM32/24 CLUT swizzle test");
+    }
+
+    const std::uint64_t tex0_32_4 = makeTex0(
+        hardware_data::gs::kPsmt4, paletteBase32,
+        hardware_data::gs::kClutPsmct32, 1U, 3U, 1U);
+    check(clut.loadCsm2(memory, tex0_32_4, texclut),
+          "CSM2 loads a sixteen-color CPSM32 bank for PSMT4");
+    for (std::uint32_t i = 0U; i < 6U; ++i) {
+        GsClutEntry resolved{};
+        check(clut.resolveIndexedTexel(
+                  memory, tex0_32_4, textureBase4, 2U, i, 0U, resolved) &&
+                  resolved.rawValue ==
+                      0xA5010000U + swizzled4(psmt4Indices[i]),
+              "CPSM32 PSMT4 lookup uses the swizzled CSA bank");
+    }
+
+    const std::uint64_t tex0_24_4 = makeTex0(
+        hardware_data::gs::kPsmt4, paletteBase24,
+        hardware_data::gs::kClutPsmct24, 1U, 2U, 1U);
+    check(clut.loadCsm2(memory, tex0_24_4, texclut),
+          "CSM2 loads a sixteen-color CPSM24 bank for PSMT4");
+    for (std::uint32_t i = 0U; i < 6U; ++i) {
+        GsClutEntry resolved{};
+        check(clut.resolveIndexedTexel(
+                  memory, tex0_24_4, textureBase4, 2U, i, 0U, resolved) &&
+                  resolved.rawValue ==
+                      0x5A020000U + swizzled4(psmt4Indices[i]),
+              "CPSM24 PSMT4 lookup uses the swizzled CSA bank");
+    }
 }
 
 void seedPsmct16Row(GsLocalMemory& memory,
