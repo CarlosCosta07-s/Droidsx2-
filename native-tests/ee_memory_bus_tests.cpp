@@ -754,7 +754,7 @@ void writeGifTestPacket(
     const char* description) {
     constexpr std::uint64_t gifTag =
         1ULL | (1ULL << 15U) | (1ULL << 60U);
-    writeDmaTestQword(memory, address, gifTag, 0U,
+    writeDmaTestQword(memory, address, gifTag, 0xEU,
                       "seed a Path-3 EOP A+D GIFtag");
     writeDmaTestQword(memory, address + 16U, payload, 0x60U, description);
 }
@@ -790,7 +790,7 @@ void testGifDmaChainTagsCallReturnAndRefsStall() {
                        "seed inline END packet");
 
     constexpr std::uint32_t dmacCtrl = 0xB000E000U;
-    constexpr std::uint32_t dmacStadr = 0xB000E050U;
+    constexpr std::uint32_t dmacStadr = 0xB000E060U;
     constexpr std::uint32_t gifChcr = 0xB000A000U;
     constexpr std::uint32_t gifTadr = 0xB000A030U;
     constexpr std::uint32_t gifAsr0 = 0xB000A040U;
