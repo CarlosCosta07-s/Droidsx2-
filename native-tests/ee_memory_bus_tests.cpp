@@ -810,6 +810,181 @@ void testVif1D1ReadbacksPsmct16AndPsmct16sToRamAndScratchpad() {
     runFormat(hardware_data::gs::kPsmct16s, 0x260U, 0U, true);
 }
 
+
+void testVif1D1ScratchpadDestinationWrapsAt16KiB() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t bitbltbuf = 0xB2000500U;
+    constexpr std::uint32_t trxpos = 0xB2000510U;
+    constexpr std::uint32_t trxreg = 0xB2000520U;
+    constexpr std::uint32_t trxdir = 0xB2000530U;
+    constexpr std::uint32_t hwreg = 0xB2000540U;
+    constexpr std::uint32_t busdir = 0xB2001040U;
+    constexpr std::uint32_t dmacCtrl = 0xB000E000U;
+    constexpr std::uint32_t vif1Stat = 0xB0003C00U;
+    constexpr std::uint32_t vif1Madr = 0xB0009010U;
+    constexpr std::uint32_t vif1Qwc = 0xB0009020U;
+    constexpr std::uint32_t vif1Chcr = 0xB0009000U;
+    constexpr std::uint32_t sourceBlock = 0x3A0U;
+    constexpr std::uint32_t scratchpadDestination = 0x80003FF0U;
+    constexpr std::array<std::uint32_t, 8U> pixels{{
+        0x10293847U, 0x213A4958U, 0x324B5A69U, 0x435C6B7AU,
+        0x546D7C8BU, 0x657E8D9CU, 0x768F9EADU, 0x8790AFBEU
+    }};
+    constexpr std::array<std::uint64_t, 4U> packed{{
+        pixels[0U] | (static_cast<std::uint64_t>(pixels[1U]) << 32U),
+        pixels[2U] | (static_cast<std::uint64_t>(pixels[3U]) << 32U),
+        pixels[4U] | (static_cast<std::uint64_t>(pixels[5U]) << 32U),
+        pixels[6U] | (static_cast<std::uint64_t>(pixels[7U]) << 32U)
+    }};
+
+    const std::uint64_t uploadConfig =
+        (static_cast<std::uint64_t>(sourceBlock) << 32U) |
+        (1ULL << 48U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 56U);
+    check(bus.write64(bitbltbuf, uploadConfig).succeeded() &&
+              bus.write64(trxpos, 0U).succeeded() &&
+              bus.write64(trxreg, 8U | (1ULL << 32U)).succeeded() &&
+              bus.write64(trxdir, 0U).succeeded(),
+          "scratchpad-wrap readback configures an eight-pixel PSMCT32 upload");
+    bool uploaded = true;
+    for (const std::uint64_t word : packed) {
+        uploaded = bus.write64(hwreg, word).succeeded() && uploaded;
+    }
+    check(uploaded, "scratchpad-wrap readback seeds all eight GS pixels");
+
+    const std::uint64_t readbackConfig =
+        static_cast<std::uint64_t>(sourceBlock) |
+        (1ULL << 16U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 24U);
+    check(bus.write64(bitbltbuf, readbackConfig).succeeded() &&
+              bus.write64(trxpos, 0U).succeeded() &&
+              bus.write64(busdir, 1U).succeeded(),
+          "scratchpad-wrap readback selects the GS source and EE bus direction");
+    check(bus.write32(dmacCtrl, 1U).succeeded() &&
+              bus.write32(vif1Madr, scratchpadDestination).succeeded() &&
+              bus.write32(vif1Qwc, 2U).succeeded() &&
+              bus.write32(vif1Chcr, EeDmac::kChcrStartMask).succeeded() &&
+              bus.write32(vif1Stat,
+                          hardware_data::ee::kVif1StatusFields[11].mask).succeeded(),
+          "D1 starts a two-QW readback at the final scratchpad quadword");
+    std::uint32_t chcr = 0U;
+    check(bus.read32(vif1Chcr, chcr).succeeded() &&
+              (chcr & EeDmac::kChcrStartMask) != 0U,
+          "D1 waits for the GS local-to-host stream before writing scratchpad");
+    check(bus.write64(trxdir, 1U).succeeded(),
+          "GS releases the waiting D1 scratchpad transfer");
+
+    std::uint64_t firstLow = 0U;
+    std::uint64_t firstHigh = 0U;
+    std::uint64_t wrappedLow = 0U;
+    std::uint64_t wrappedHigh = 0U;
+    const bool firstRead =
+        memory.read64(EeMemory::kScratchpadBase + 0x3FF0U, firstLow) &&
+        memory.read64(EeMemory::kScratchpadBase + 0x3FF8U, firstHigh);
+    const bool wrappedRead =
+        memory.read64(EeMemory::kScratchpadBase, wrappedLow) &&
+        memory.read64(EeMemory::kScratchpadBase + 8U, wrappedHigh);
+    check(firstRead && firstLow == packed[0U] && firstHigh == packed[1U],
+          "first D1 quadword lands at scratchpad offset 0x3FF0");
+    check(wrappedRead && wrappedLow == packed[2U] && wrappedHigh == packed[3U],
+          "second D1 quadword wraps to scratchpad offset zero");
+    check(bus.read32(vif1Chcr, chcr).succeeded() &&
+              (chcr & EeDmac::kChcrStartMask) == 0U,
+          "D1 completes after crossing the 16 KiB scratchpad boundary");
+    std::uint32_t stat = 0U;
+    check(bus.read32(vif1Stat, stat).succeeded() &&
+              (stat & hardware_data::ee::kVif1StatusFields[12].mask) == 0U,
+          "scratchpad-wrap transfer drains the VIF1 reverse FIFO");
+    check(bus.write32(vif1Stat, 0U).succeeded() &&
+              bus.write64(busdir, 0U).succeeded(),
+          "scratchpad-wrap test restores the VIF1 and GS transfer directions");
+}
+
+void testVif1D1RejectsOutOfRangeDestinationWithoutConsumingFifo() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t bitbltbuf = 0xB2000500U;
+    constexpr std::uint32_t trxpos = 0xB2000510U;
+    constexpr std::uint32_t trxreg = 0xB2000520U;
+    constexpr std::uint32_t trxdir = 0xB2000530U;
+    constexpr std::uint32_t hwreg = 0xB2000540U;
+    constexpr std::uint32_t busdir = 0xB2001040U;
+    constexpr std::uint32_t dmacCtrl = 0xB000E000U;
+    constexpr std::uint32_t dmacStat = 0xB000E010U;
+    constexpr std::uint32_t vif1Stat = 0xB0003C00U;
+    constexpr std::uint32_t vif1Madr = 0xB0009010U;
+    constexpr std::uint32_t vif1Qwc = 0xB0009020U;
+    constexpr std::uint32_t vif1Chcr = 0xB0009000U;
+    constexpr std::uint32_t sourceBlock = 0x3C0U;
+    constexpr std::array<std::uint32_t, 4U> pixels{{
+        0xA1029384U, 0xB213A495U, 0xC324B5A6U, 0xD435C6B7U
+    }};
+
+    const std::uint64_t uploadConfig =
+        (static_cast<std::uint64_t>(sourceBlock) << 32U) |
+        (1ULL << 48U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 56U);
+    check(bus.write64(bitbltbuf, uploadConfig).succeeded() &&
+              bus.write64(trxpos, 0U).succeeded() &&
+              bus.write64(trxreg, 4U | (1ULL << 32U)).succeeded() &&
+              bus.write64(trxdir, 0U).succeeded(),
+          "invalid-destination test configures a four-pixel PSMCT32 upload");
+    const std::uint64_t packedLow =
+        pixels[0U] | (static_cast<std::uint64_t>(pixels[1U]) << 32U);
+    const std::uint64_t packedHigh =
+        pixels[2U] | (static_cast<std::uint64_t>(pixels[3U]) << 32U);
+    check(bus.write64(hwreg, packedLow).succeeded() &&
+              bus.write64(hwreg, packedHigh).succeeded(),
+          "invalid-destination test seeds one GS readback quadword");
+
+    const std::uint64_t readbackConfig =
+        static_cast<std::uint64_t>(sourceBlock) |
+        (1ULL << 16U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 24U);
+    check(bus.write64(bitbltbuf, readbackConfig).succeeded() &&
+              bus.write64(trxpos, 0U).succeeded() &&
+              bus.write64(busdir, 1U).succeeded(),
+          "invalid-destination test selects local-to-host source direction");
+    check(bus.write32(dmacCtrl, 1U).succeeded() &&
+              bus.write32(vif1Madr,
+                          hardware_data::memory::kEeRamBytes).succeeded() &&
+              bus.write32(vif1Qwc, 1U).succeeded() &&
+              bus.write32(vif1Chcr, EeDmac::kChcrStartMask).succeeded() &&
+              bus.write32(vif1Stat,
+                          hardware_data::ee::kVif1StatusFields[11].mask).succeeded(),
+          "D1 starts with a destination immediately beyond EE main RAM");
+    std::uint32_t chcr = 0U;
+    check(bus.read32(vif1Chcr, chcr).succeeded() &&
+              (chcr & EeDmac::kChcrStartMask) != 0U,
+          "D1 remains armed while the GS source transfer is not yet active");
+
+    check(bus.write64(trxdir, 1U).succeeded(),
+          "GS activates the readback and lets D1 validate its destination");
+    std::uint32_t stat = 0U;
+    check(bus.read32(vif1Chcr, chcr).succeeded() &&
+              (chcr & EeDmac::kChcrStartMask) == 0U,
+          "D1 stops when the main-RAM destination is out of range");
+    check(bus.read32(dmacStat, stat).succeeded() &&
+              (stat & hardware_data::ee::kDmacStatusFields[3].mask) != 0U,
+          "invalid D1 destination raises the DMAC bus-error flag");
+    check(bus.read32(vif1Stat, stat).succeeded() &&
+              ((stat & hardware_data::ee::kVif1StatusFields[12].mask) >>
+               hardware_data::ee::kVif1StatusFields[12].shift) == 1U,
+          "invalid destination leaves the source quadword in the VIF1 FIFO");
+    check(bus.write32(vif1Stat, 0U).succeeded() &&
+              bus.write64(busdir, 0U).succeeded(),
+          "invalid-destination test resets the VIF1 and GS transfer directions");
+}
+
 void testVif1ReverseFifoCapsAt16AndRefillsDuringD1() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -2217,6 +2392,8 @@ int main() {
     testVif1D1DmaReadsGsLocalToHostIntoEeRam();
     testVif1D1ReadbacksPsmct16AndPsmct16sToRamAndScratchpad();
     testVif1D1ReadbacksAllIndexedFormats();
+    testVif1D1ScratchpadDestinationWrapsAt16KiB();
+    testVif1D1RejectsOutOfRangeDestinationWithoutConsumingFifo();
     testVif1ReverseFifoCapsAt16AndRefillsDuringD1();
     testGifDmaChannel2NormalTransfer();
     testGifDmaRegListDispatchesGsRegisters();

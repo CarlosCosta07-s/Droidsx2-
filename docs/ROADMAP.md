@@ -150,6 +150,8 @@ Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte 
 - [x] Integrar a rota VIF1/FDR + DMAC D1 em modo normal, transferindo quadwords do GS para RAM EE. Implementar FIFO reverso circular real de 16 QWs, FDR selecionado por software, BUSDIR e FQC pela ocupação efetiva; modos encadeado/interleave e comandos VIF ainda não fazem parte desta etapa.
 - [x] Validar readback PSMCT16 e PSMCT16S pelo fluxo VIF1/FDR + DMAC D1, incluindo escrita de destino na RAM EE e na scratchpad de 16 KiB.
 - [x] Validar readback de índices PSMT8, PSMT4, PSMT8H, PSMT4HL e PSMT4HH pela rota VIF1/FDR + DMAC D1, incluindo a ordem dos bytes/nibbles e os campos altos preservados na RAM EE.
+- [x] Validar wrap circular de destino SPR no canal D1 ao cruzar o limite de 16 KiB da scratchpad.
+- [x] Rejeitar destino D1 fora dos 32 MiB de RAM antes de retirar dados da FIFO VIF1; testar BEIS e preservação do FQC.
 - [ ] Implementar DMA D1 encadeado, validar CSM1 com capturas/traços reais, conversões entre formatos e temporização real. O rasterizador de texturas ainda não está implementado.
 
 ## DMAC — estado de implementação

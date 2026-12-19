@@ -19,6 +19,20 @@ constexpr std::uint32_t kDmaQwordBytes =
     hardware_data::ee::kDmaQwordBytes;
 constexpr std::uint32_t kNormalTransferQwcZero =
     hardware_data::ee::kDmacNormalZeroQwcTransferCount;
+
+constexpr bool isValidVif1DestinationQword(std::uint32_t address) noexcept {
+    if ((address & hardware_data::ee::kDmaQwordAlignmentMask) != 0U) {
+        return false;
+    }
+    if ((address & kDmaScratchpadFlag) != 0U) {
+        return true;
+    }
+
+    const std::uint32_t physicalAddress =
+        address & hardware_data::ee::kDmaPhysicalAddressMask;
+    return physicalAddress <=
+        hardware_data::memory::kEeRamBytes - kDmaQwordBytes;
+}
 } // namespace
 
 void EeDmac::reset() noexcept {
@@ -703,7 +717,9 @@ void EeDmac::serviceVif1Readback(
     for (std::size_t transferred = 0U;
          transferred < qwordBudget && vif1TransferRemaining_ != 0U;
          ++transferred) {
-        if ((vif1Madr_ & hardware_data::ee::kDmaQwordAlignmentMask) != 0U) {
+        if (!isValidVif1DestinationQword(vif1Madr_)) {
+            // Validate before popping the peripheral FIFO: an invalid RAM
+            // address must not destroy readback data that the CPU can retry.
             failVif1Transfer();
             return;
         }

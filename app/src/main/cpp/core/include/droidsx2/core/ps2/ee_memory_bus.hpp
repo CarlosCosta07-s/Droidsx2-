@@ -152,7 +152,7 @@ public:
                                 std::uint32_t& rgba8888) const noexcept;
     std::uint64_t gsImageTransferPixelsRemaining() const noexcept;
 
-    /** Reads one GS local-to-host quadword for the future VIF1 FDR path. */
+    /** Reads one GS local-to-host quadword for the VIF1 FDR readback path. */
     bool readGsLocalToHostQword(std::uint64_t& low,
                                 std::uint64_t& high) noexcept;
     std::uint64_t gsLocalToHostPixelsRemaining() const noexcept;
