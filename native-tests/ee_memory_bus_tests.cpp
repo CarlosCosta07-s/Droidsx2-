@@ -920,6 +920,74 @@ void testGifDmaChainTagsCallReturnAndRefsStall() {
           "completed chain latches the GIF channel completion flag");
 }
 
+void testGifDmaNestedCallReturnStack() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t rootCallTag = 0x00010000U;
+    constexpr std::uint32_t rootReturnTag = 0x00010030U;
+    constexpr std::uint32_t nestedCallTag = 0x00020000U;
+    constexpr std::uint32_t nestedReturnTag = 0x00020030U;
+    constexpr std::uint32_t deepestReturnTag = 0x00030000U;
+
+    // CALL -> CALL -> RET -> RET -> END exercises ASR0 and ASR1.
+    writeDmaTestTag(memory, rootCallTag, 2U, 5U, nestedCallTag);
+    writeGifTestPacket(memory, rootCallTag + 16U, 0x1111111111111111ULL,
+                       "seed the outer CALL inline packet");
+
+    writeDmaTestTag(memory, nestedCallTag, 2U, 5U, deepestReturnTag);
+    writeGifTestPacket(memory, nestedCallTag + 16U, 0x2222222222222222ULL,
+                       "seed the nested CALL inline packet");
+
+    writeDmaTestTag(memory, deepestReturnTag, 2U, 6U, 0U);
+    writeGifTestPacket(memory, deepestReturnTag + 16U, 0x3333333333333333ULL,
+                       "seed the innermost RET inline packet");
+
+    writeDmaTestTag(memory, nestedReturnTag, 2U, 6U, 0U);
+    writeGifTestPacket(memory, nestedReturnTag + 16U, 0x4444444444444444ULL,
+                       "seed the outer RET inline packet");
+
+    writeDmaTestTag(memory, rootReturnTag, 2U, 7U, 0U);
+    writeGifTestPacket(memory, rootReturnTag + 16U, 0x5555555555555555ULL,
+                       "seed the final END inline packet");
+
+    constexpr std::uint32_t dmacCtrl = 0xB000E000U;
+    constexpr std::uint32_t dmacStat = 0xB000E010U;
+    constexpr std::uint32_t gifChcr = 0xB000A000U;
+    constexpr std::uint32_t gifTadr = 0xB000A030U;
+    constexpr std::uint32_t gifAsr0 = 0xB000A040U;
+    constexpr std::uint32_t gifAsr1 = 0xB000A050U;
+
+    check(bus.write32(dmacCtrl, 1U).succeeded() &&
+              bus.write32(gifTadr, rootCallTag).succeeded() &&
+              bus.write32(gifChcr, 0x105U).succeeded(),
+          "start a two-level GIF DMA CALL/RET chain");
+
+    check(!bus.dmacUnit().gifTransferActive() &&
+              bus.gifUnit().adWriteCount() == 5U &&
+              bus.gifUnit().lastAdRegister() == 0x60U &&
+              bus.gifUnit().lastAdValue() == 0x5555555555555555ULL,
+          "nested CALL/RET returns through both frames and reaches END");
+
+    std::uint32_t value = 0U;
+    check(bus.read32(gifTadr, value).succeeded() && value == rootReturnTag,
+          "nested returns restore TADR to the outer caller's END tag");
+    check(bus.read32(gifAsr0, value).succeeded() && value == 0U &&
+              bus.read32(gifAsr1, value).succeeded() && value == 0U,
+          "nested CALL/RET empties ASR0 and ASR1 after both returns");
+    check(bus.read32(gifChcr, value).succeeded() &&
+              (value & 0x30U) == 0U &&
+              (value & EeDmac::kChcrStartMask) == 0U,
+          "nested CALL/RET restores ASP to zero and clears CHCR.STR");
+    check(bus.read32(dmacStat, value).succeeded() &&
+              (value & EeDmac::kGifChannelInterruptMask) != 0U &&
+              (value & EeDmac::kBusErrorInterruptMask) == 0U,
+          "nested GIF chain completes without a bus error and latches CIS");
+}
+
 void testGifDmaChainRefeAndTagInterrupt() {
     using namespace droidsx2::core::ps2;
     {
@@ -1033,6 +1101,7 @@ int main() {
     testGifDmaPathArbitrationAndFifoBackpressure();
     testGifDmaChainScratchpadSourceWrap();
     testGifDmaChainTagsCallReturnAndRefsStall();
+    testGifDmaNestedCallReturnStack();
     testGifDmaChainRefeAndTagInterrupt();
     testScratchpadTlbMapping();
 
