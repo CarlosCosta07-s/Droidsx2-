@@ -622,6 +622,28 @@ bool EeMemoryBus::writeDmaQword(
 }
 
 
+
+bool EeMemoryBus::hasSif0FifoQword(void* context) noexcept {
+    if (context == nullptr) return false;
+    const auto& bus = *static_cast<EeMemoryBus*>(context);
+    return bus.iopBus_.sif().sif0WordsAvailable() >= 4U;
+}
+
+bool EeMemoryBus::readSif0FifoQword(
+    void* context, std::uint64_t& low, std::uint64_t& high) noexcept {
+    if (context == nullptr) return false;
+    auto& bus = *static_cast<EeMemoryBus*>(context);
+    IopSif& sif = bus.iopBus_.sif();
+    if (sif.sif0WordsAvailable() < 4U) return false;
+    std::uint32_t words[4]{};
+    if (sif.popSif0ForEe(words, 4U) != 4U) return false;
+    low = static_cast<std::uint64_t>(words[0]) |
+          (static_cast<std::uint64_t>(words[1]) << 32U);
+    high = static_cast<std::uint64_t>(words[2]) |
+           (static_cast<std::uint64_t>(words[3]) << 32U);
+    return true;
+}
+
 bool EeMemoryBus::writeSif1FifoQword(
     void* context,
     std::uint64_t low,
@@ -669,6 +691,11 @@ void EeMemoryBus::serviceDmac() noexcept {
         this,
         &EeMemoryBus::hasVif1FifoQword,
         &EeMemoryBus::readVif1FifoQword,
+        &EeMemoryBus::writeDmaQword);
+    dmac_.serviceSif0(
+        this,
+        &EeMemoryBus::hasSif0FifoQword,
+        &EeMemoryBus::readSif0FifoQword,
         &EeMemoryBus::writeDmaQword);
     dmac_.serviceSif1(
         this,

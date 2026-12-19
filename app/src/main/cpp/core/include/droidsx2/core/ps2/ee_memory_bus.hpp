@@ -245,6 +245,10 @@ private:
                              std::uint32_t physicalAddress,
                              std::uint64_t& low,
                              std::uint64_t& high) noexcept;
+    static bool hasSif0FifoQword(void* context) noexcept;
+    static bool readSif0FifoQword(void* context,
+                                 std::uint64_t& low,
+                                 std::uint64_t& high) noexcept;
     static bool writeSif1FifoQword(void* context,
                                    std::uint64_t low,
                                    std::uint64_t high) noexcept;

@@ -3315,6 +3315,125 @@ void testGifDmaChainRefeAndTagInterrupt() {
 }
 
 
+
+void testSif0EeDmaNormalTransferConsumesIopFifo() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    constexpr std::uint32_t destination = 0x00016000U;
+    const std::array<std::uint32_t, 8U> payload{
+        0x55667788U, 0x11223344U, 0xDDEEFF00U, 0x99AABBCCU,
+        0x89ABCDEFU, 0x01234567U, 0x76543210U, 0xFEDCBA98U
+    };
+    check(bus.iopBus().sif().pushSif0FromIop(payload.data(), payload.size()) ==
+              payload.size(), "IOP producer places two quadwords into SIF0 FIFO");
+    constexpr std::uint32_t kKseg1 = 0xA0000000U;
+    check(bus.write32(kKseg1 | EeDmac::kControl, 1U).succeeded() &&
+              bus.write32(kKseg1 | EeDmac::kSif0Madr, destination).succeeded() &&
+              bus.write32(kKseg1 | EeDmac::kSif0Qwc, 2U).succeeded() &&
+              bus.write32(kKseg1 | EeDmac::kSif0Chcr,
+                          EeDmac::kChcrStartMask).succeeded(),
+          "start EE channel D5 in normal SIF0 mode");
+    check(!bus.dmacUnit().sif0TransferActive() &&
+              bus.dmacUnit().sif0Madr() == destination + 32U &&
+              bus.dmacUnit().sif0Qwc() == 0U &&
+              bus.iopBus().sif().sif0WordsAvailable() == 0U,
+          "SIF0 consumes two FIFO quadwords and advances MADR/QWC");
+    std::uint64_t low = 0U, high = 0U;
+    check(memory.read64(destination, low) &&
+              memory.read64(destination + 8U, high) &&
+              low == 0x1122334455667788ULL &&
+              high == 0x99AABBCCDDEEFF00ULL,
+          "SIF0 writes the first quadword to EE RAM in little-endian order");
+    check(memory.read64(destination + 16U, low) &&
+              memory.read64(destination + 24U, high) &&
+              low == 0x0123456789ABCDEFULL &&
+              high == 0xFEDCBA9876543210ULL,
+          "SIF0 writes the second quadword to the following EE RAM address");
+    std::uint32_t value = 0U;
+    check(bus.read32(kKseg1 | EeDmac::kSif0Chcr, value).succeeded() &&
+              (value & EeDmac::kChcrStartMask) == 0U &&
+              bus.read32(kKseg1 | EeDmac::kStatus, value).succeeded() &&
+              (value & (1U << 5U)) != 0U &&
+              (value & EeDmac::kBusErrorInterruptMask) == 0U,
+          "SIF0 completion clears STR and latches channel 5 CIS");
+}
+
+void testSif0DmaStallsOnShortFifoAndResumesWithoutLosingData() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    constexpr std::uint32_t destination = 0x00018000U;
+    const std::array<std::uint32_t, 4U> first{
+        0x11111111U, 0x22222222U, 0x33333333U, 0x44444444U};
+    const std::array<std::uint32_t, 4U> second{
+        0xAAAAAAAAU, 0xBBBBBBBBU, 0xCCCCCCCCU, 0xDDDDDDDDU};
+    check(bus.iopBus().sif().pushSif0FromIop(first.data(), first.size()) ==
+              first.size(), "IOP supplies the first SIF0 quadword");
+    constexpr std::uint32_t kKseg1 = 0xA0000000U;
+    check(bus.write32(kKseg1 | EeDmac::kControl, 1U).succeeded() &&
+              bus.write32(kKseg1 | EeDmac::kSif0Madr, destination).succeeded() &&
+              bus.write32(kKseg1 | EeDmac::kSif0Qwc, 2U).succeeded() &&
+              bus.write32(kKseg1 | EeDmac::kSif0Chcr,
+                          EeDmac::kChcrStartMask).succeeded(),
+          "start two-quadword SIF0 transfer with one QW available");
+    check(bus.dmacUnit().sif0TransferActive() &&
+              bus.dmacUnit().sif0Madr() == destination + 16U &&
+              bus.dmacUnit().sif0Qwc() == 1U &&
+              bus.iopBus().sif().sif0WordsAvailable() == 0U,
+          "SIF0 transfers available data then stalls at the FIFO boundary");
+    std::uint64_t low = 0U, high = 0U;
+    check(memory.read64(destination, low) &&
+              memory.read64(destination + 8U, high) &&
+              low == 0x2222222211111111ULL &&
+              high == 0x4444444433333333ULL,
+          "SIF0 preserves the first completed quadword before stalling");
+    check(bus.iopBus().sif().pushSif0FromIop(second.data(), second.size()) ==
+              second.size(), "IOP supplies the second SIF0 quadword after stall");
+    bus.advanceCycles(1U);
+    check(!bus.dmacUnit().sif0TransferActive() &&
+              bus.dmacUnit().sif0Madr() == destination + 32U &&
+              bus.dmacUnit().sif0Qwc() == 0U &&
+              bus.iopBus().sif().sif0WordsAvailable() == 0U,
+          "SIF0 resumes at next service boundary and completes remaining QWC");
+    check(memory.read64(destination + 16U, low) &&
+              memory.read64(destination + 24U, high) &&
+              low == 0xBBBBBBBBAAAAAAAAULL &&
+              high == 0xDDDDDDDDCCCCCCCCULL,
+          "SIF0 writes resumed payload exactly once and in order");
+}
+
+void testSif0DmaInvalidDestinationPreservesIopFifo() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    const std::array<std::uint32_t, 4U> payload{1U, 2U, 3U, 4U};
+    check(bus.iopBus().sif().pushSif0FromIop(payload.data(), payload.size()) ==
+              payload.size(), "IOP queues a SIF0 quadword before invalid-destination test");
+    constexpr std::uint32_t kKseg1 = 0xA0000000U;
+    const std::uint32_t invalidDestination =
+        static_cast<std::uint32_t>(EeMemory::kMainRamSize);
+    check(bus.write32(kKseg1 | EeDmac::kControl, 1U).succeeded() &&
+              bus.write32(kKseg1 | EeDmac::kSif0Madr,
+                          invalidDestination).succeeded() &&
+              bus.write32(kKseg1 | EeDmac::kSif0Qwc, 1U).succeeded() &&
+              bus.write32(kKseg1 | EeDmac::kSif0Chcr,
+                          EeDmac::kChcrStartMask).succeeded(),
+          "start SIF0 toward an out-of-range EE destination");
+    std::uint32_t value = 0U;
+    check(!bus.dmacUnit().sif0TransferActive() &&
+              bus.read32(kKseg1 | EeDmac::kStatus, value).succeeded() &&
+              (value & EeDmac::kBusErrorInterruptMask) != 0U &&
+              bus.iopBus().sif().sif0WordsAvailable() == 4U,
+          "invalid SIF0 destination raises BEIS without consuming source FIFO");
+}
+
 void testSif1EeDmaNormalTransferFeedsIopFifo() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -3497,6 +3616,9 @@ int main() {
     testPcsx2GsRegisterPage0SMode1Write();
     testGifRegistersAndPath2Fifo();
     testBootstrapMmioAndEeRootCounters();
+    testSif0EeDmaNormalTransferConsumesIopFifo();
+    testSif0DmaStallsOnShortFifoAndResumesWithoutLosingData();
+    testSif0DmaInvalidDestinationPreservesIopFifo();
     testSif1EeDmaNormalTransferFeedsIopFifo();
     testSif1DmaStallsAndResumesWhenIopFifoFreesSpace();
     testSif1DmaInvalidSourceRaisesBusError();

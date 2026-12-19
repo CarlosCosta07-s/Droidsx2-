@@ -11,9 +11,9 @@ namespace droidsx2::core::ps2 {
  * First-stage EE DMAC controller.
  *
  * Channel 2 (GIF) supports normal and chained EE-to-GS transfers. Channel 1
- * (VIF1) supports GS-to-EE readback, while channel 6 (SIF1) supports normal
- * EE-to-IOP FIFO transfers. Other SIF modes/channels, interleave, full stall
- * timing and MFIFO remain outside this stage.
+ * (VIF1) supports GS-to-EE readback, channel 5 (SIF0) supports normal
+ * IOP-to-EE transfers, and channel 6 (SIF1) supports normal EE-to-IOP FIFO
+ * transfers. Other SIF modes/channels, interleave and MFIFO remain outside.
  */
 class EeDmac final {
 public:
@@ -27,6 +27,10 @@ public:
     using WriteSif1QwordCallback = bool (*)(void* context,
                                             std::uint64_t low,
                                             std::uint64_t high) noexcept;
+    using IsSif0QwordAvailableCallback = bool (*)(void* context) noexcept;
+    using ReadSif0QwordCallback = bool (*)(void* context,
+                                           std::uint64_t& low,
+                                           std::uint64_t& high) noexcept;
     using IsVif1QwordAvailableCallback = bool (*)(void* context) noexcept;
     using ReadVif1QwordCallback = bool (*)(void* context,
                                            std::uint64_t& low,
@@ -55,6 +59,13 @@ public:
         hardware_data::ee::kEeDmaChannels[2].asr0;
     static constexpr std::uint32_t kGifAsr1 =
         hardware_data::ee::kEeDmaChannels[2].asr1;
+
+    static constexpr std::uint32_t kSif0Chcr =
+        hardware_data::ee::kEeDmaChannels[5].chcr;
+    static constexpr std::uint32_t kSif0Madr =
+        hardware_data::ee::kEeDmaChannels[5].madr;
+    static constexpr std::uint32_t kSif0Qwc =
+        hardware_data::ee::kEeDmaChannels[5].qwc;
 
     static constexpr std::uint32_t kSif1Chcr =
         hardware_data::ee::kEeDmaChannels[6].chcr;
@@ -116,6 +127,11 @@ public:
                  ReadQwordCallback readQword,
                  WriteGifQwordCallback writeGifQword,
                  std::size_t qwordBudget = 64U) noexcept;
+    void serviceSif0(void* context,
+                     IsSif0QwordAvailableCallback isSif0QwordAvailable,
+                     ReadSif0QwordCallback readSif0Qword,
+                     WriteDmaQwordCallback writeDmaQword,
+                     std::size_t qwordBudget = 64U) noexcept;
     void serviceSif1(void* context,
                      ReadQwordCallback readQword,
                      WriteSif1QwordCallback writeSif1Qword,
@@ -126,6 +142,10 @@ public:
                              WriteDmaQwordCallback writeDmaQword,
                              std::size_t qwordBudget = 64U) noexcept;
 
+    bool sif0TransferActive() const noexcept { return sif0TransferActive_; }
+    std::uint32_t sif0Chcr() const noexcept { return sif0Chcr_; }
+    std::uint32_t sif0Madr() const noexcept { return sif0Madr_; }
+    std::uint32_t sif0Qwc() const noexcept { return sif0Qwc_; }
     bool sif1TransferActive() const noexcept { return sif1TransferActive_; }
     std::uint32_t sif1Chcr() const noexcept { return sif1Chcr_; }
     std::uint32_t sif1Madr() const noexcept { return sif1Madr_; }
@@ -167,6 +187,9 @@ private:
                              std::uint8_t width,
                              std::uint32_t& alignedAddress,
                              std::uint8_t& lane) noexcept;
+    void startSif0Transfer() noexcept;
+    void failSif0Transfer() noexcept;
+    void completeSif0Transfer() noexcept;
     void startSif1Transfer() noexcept;
     void failSif1Transfer() noexcept;
     void completeSif1Transfer() noexcept;
@@ -187,6 +210,12 @@ private:
     bool vif1TransferActive_ = false;
     bool vif1DestinationTagLoaded_ = false;
     bool vif1DestinationStopAfterPayload_ = false;
+
+    std::uint32_t sif0Chcr_ = 0U;
+    std::uint32_t sif0Madr_ = 0U;
+    std::uint32_t sif0Qwc_ = 0U;
+    std::uint32_t sif0TransferRemaining_ = 0U;
+    bool sif0TransferActive_ = false;
 
     std::uint32_t sif1Chcr_ = 0U;
     std::uint32_t sif1Madr_ = 0U;

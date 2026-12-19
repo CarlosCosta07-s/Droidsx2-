@@ -108,7 +108,8 @@ Critério de saída: interpretador EE validado por testes determinísticos, com 
 - [x] Implementar a primeira camada compartilhada do SIF: mailboxes MSCOM/SMCOM e flags MSFLAG/SMFLAG, com permissões por processador, acknowledge por máscara e reset integrado.
 - [x] Criar FIFOs circulares independentes de 128 palavras para SIF0 (IOP → EE) e SIF1 (EE → IOP), com transferência parcial, backpressure, wrap circular, isolamento entre filas e reset.
 - [x] Integrar o canal EE D6 (SIF1) em modo normal à FIFO SIF1: leitura de QWs da RAM EE, serialização little-endian em quatro palavras, avanço de MADR/QWC, conclusão/CIS, erro BEIS para fonte inválida e stall/retomada sem consumir dados quando a FIFO está cheia.
-- [ ] Implementar SIF1 source-chain/TTE, canal EE D5 (SIF0) no sentido IOP → EE e DMA9/DMA10 do IOP para alimentar/drenar as filas; depois ligar SIF2, SIF_CTRL, arbitragem e temporização real.
+- [x] Integrar o canal EE D5 (SIF0) em modo normal à FIFO SIF0: consumir quatro palavras por QW, gravar na RAM/scratchpad EE, atualizar MADR/QWC, concluir com CIS, preservar a FIFO em destino inválido com BEIS e aguardar/retomar quando a FIFO ainda não contém um QW completo.
+- [ ] Implementar SIF1 source-chain/TTE e DMA9/DMA10 do IOP para alimentar/drenar as filas; depois ligar SIF2, SIF_CTRL, arbitragem e temporização real.
 - [ ] Validar sincronização entre EE, IOP, VUs e dispositivos.
 
 ## M4 — Vídeo, áudio e mídia
