@@ -626,10 +626,7 @@ void testVif1D1DmaReadsGsLocalToHostIntoEeRam() {
           "TRXPOS selects the upper-left readback origin");
     check(bus.write64(trxreg, 8U | (1ULL << 32U)).succeeded(),
           "TRXREG selects the eight-pixel readback rectangle");
-    check(bus.write64(trxdir, 1U).succeeded(),
-          "TRXDIR prepares GS local-to-host data for VIF1 FDR");
-
-    // Start D1 before BUSDIR changes: it must stall, not raise a DMAC bus error.
+    // Program the DMA/FDR direction first; TRXDIR will later release this wait.
     check(bus.write32(dmacCtrl, 1U).succeeded() &&
               bus.write32(vif1Madr, destinationRam).succeeded() &&
               bus.write32(vif1Qwc, 1U).succeeded() &&
@@ -652,6 +649,11 @@ void testVif1D1DmaReadsGsLocalToHostIntoEeRam() {
     check(bus.write32(vif1Stat,
                       hardware_data::ee::kVif1StatusFields[11].mask).succeeded(),
           "software selects VIF1 FIFO-to-memory direction through FDR");
+    check(bus.read32(vif1Chcr, chcr).succeeded() &&
+              (chcr & EeDmac::kChcrStartMask) != 0U,
+          "D1 continues waiting until the GS local-to-host transfer is armed");
+    check(bus.write64(trxdir, 1U).succeeded(),
+          "TRXDIR=1 releases the waiting VIF1 D1 readback transfer");
 
     std::uint64_t actualLow = 0U;
     std::uint64_t actualHigh = 0U;

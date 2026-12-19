@@ -374,7 +374,6 @@ bool EeMemoryBus::writeGsRegister(
         if (!directionToEe) {
             gsLocalToHostTransferActive_ = false;
         }
-        serviceDmac();
         for (std::uint8_t byte = 0U; byte < width; ++byte) {
             gsPrivilegedPage1_[offset + byte] = static_cast<std::uint8_t>(
                 (value >> (static_cast<std::uint32_t>(byte) * 8U)) & 0xFFU);
@@ -1587,7 +1586,9 @@ bool EeMemoryBus::writeDevice(
          physicalAddress < kGsRegisterPage0End) ||
         (physicalAddress >= kGsPrivilegedPage1Start &&
          physicalAddress < kGsPrivilegedPage1End)) {
-        return writeGsRegister(physicalAddress, width, value);
+        const bool written = writeGsRegister(physicalAddress, width, value);
+        if (written) serviceDmac();
+        return written;
     }
 
     if (physicalAddress >= kIopHardwarePage3Start &&
@@ -1943,6 +1944,8 @@ EeMemoryAccessResult EeMemoryBus::write128(
         isDeviceRegion(result.physicalAddress + 8U)) {
         if (!writeGsRegister128(result.physicalAddress, low, high)) {
             result.fault = EeMemoryFault::BusError;
+        } else {
+            serviceDmac();
         }
         return result;
     }
