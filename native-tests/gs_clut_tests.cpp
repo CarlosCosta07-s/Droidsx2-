@@ -79,7 +79,8 @@ void testPsmt8Csm2Reads256Psmct16Entries() {
 void testPsmt4Csm2HonorsCsaAndResolvesNibbleIndices() {
     GsLocalMemory memory;
     constexpr std::uint32_t paletteBase = 0x32U;
-    constexpr std::uint32_t secondPaletteBase = 0x33U;
+    // Keep the independent source palettes more than one GS page apart.
+    constexpr std::uint32_t secondPaletteBase = 0x132U;
     constexpr std::uint32_t paletteX = 32U;
     constexpr std::uint32_t paletteY = 9U;
     constexpr std::uint32_t textureBase = 0x120U;
@@ -195,7 +196,8 @@ void testPsmt8Csm2CsaWrapsTheTemporaryClutAndResolvesIndices() {
 void testCsm2SupportsPsmct32AndPsmct24Palettes() {
     GsLocalMemory memory;
     constexpr std::uint32_t paletteBase32 = 0x51U;
-    constexpr std::uint32_t paletteBase24 = 0x52U;
+    // A 256-entry row spans multiple GS pages; do not overlap CBP ranges.
+    constexpr std::uint32_t paletteBase24 = 0x151U;
     constexpr std::uint32_t cbw = 5U;
     constexpr std::uint32_t cou = 2U;
     constexpr std::uint32_t cov = 11U;
