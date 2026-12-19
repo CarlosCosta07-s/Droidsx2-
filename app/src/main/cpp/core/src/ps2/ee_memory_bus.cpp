@@ -338,7 +338,7 @@ bool EeMemoryBus::writeGsRegister(
         if ((offset & 0x0FU) < 8U) {
             const std::uint32_t registerBase = offset & ~0x0FU;
             const std::uint32_t registerIndex = registerBase >> 4U;
-            if (registerIndex <= hardware_data::gs::kRegisterTrxdir) {
+            if (registerIndex <= hardware_data::gs::kRegisterHwreg) {
                 std::uint64_t registerValue = 0U;
                 for (std::uint32_t byte = 0U; byte < 8U; ++byte) {
                     registerValue |=
