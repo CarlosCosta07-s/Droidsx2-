@@ -4,6 +4,7 @@
 #include "droidsx2/core/ps2/ee_dmac.hpp"
 #include "droidsx2/core/ps2/ee_intc.hpp"
 #include "droidsx2/core/ps2/gif_unit.hpp"
+#include "droidsx2/core/ps2/gs_local_memory.hpp"
 #include "droidsx2/core/ps2/ee_memory.hpp"
 #include "droidsx2/core/ps2/ee_timers.hpp"
 
@@ -62,7 +63,7 @@ struct EeMemoryAccessResult final {
  */
 class EeMemoryBus final {
 public:
-    EeMemoryBus(EeMemory& memory, EeCop0& cop0) noexcept
+    EeMemoryBus(EeMemory& memory, EeCop0& cop0)
         : memory_(memory), cop0_(cop0) {}
 
     static EeMmioRegion classifyMmioRegion(std::uint32_t physicalAddress) noexcept;
@@ -109,6 +110,12 @@ public:
     const GifUnit& gifUnit() const noexcept { return gif_; }
     bool gsBusDirectionToEe() const noexcept { return gif_.busDirectionToEe(); }
     bool gsOperationHeld() const noexcept { return gif_.operationHeld(); }
+    bool readGsLocalMemoryPsmct32(std::uint32_t basePointer,
+                                  std::uint32_t bufferWidthPages,
+                                  std::uint32_t x,
+                                  std::uint32_t y,
+                                  std::uint32_t& pixel) const noexcept;
+    std::uint64_t gsImageTransferPixelsRemaining() const noexcept;
 
     /** Converts a failed bus access into the corresponding R5900 exception. */
     EeExceptionResult enterExceptionForFault(
@@ -156,7 +163,12 @@ private:
     static void dispatchGifAdWrite(void* context,
                                    std::uint8_t gsRegister,
                                    std::uint64_t value) noexcept;
+    static void dispatchGifImageWrite(void* context,
+                                      std::uint64_t low,
+                                      std::uint64_t high) noexcept;
     void applyGifAdWrite(std::uint8_t gsRegister, std::uint64_t value) noexcept;
+    void applyGsRegisterValue(std::uint8_t gsRegister, std::uint64_t value) noexcept;
+    void applyGifImageWrite(std::uint64_t low, std::uint64_t high) noexcept;
     static bool readDmaQword(void* context,
                              std::uint32_t physicalAddress,
                              std::uint64_t& low,
@@ -174,6 +186,19 @@ private:
     std::array<std::uint8_t, 0x1000U> iopHardwarePage3_{};
     std::array<std::uint8_t, 0x1000U> gsRegisterPage0_{};
     std::array<std::uint8_t, 0x1000U> gsPrivilegedPage1_{};
+    GsLocalMemory gsLocalMemory_{};
+    std::uint32_t gsTransferBaseBlock_ = 0U;
+    std::uint32_t gsTransferBufferWidthPages_ = 0U;
+    std::uint32_t gsTransferPixelStorageMode_ = 0U;
+    std::uint32_t gsTransferDestinationX_ = 0U;
+    std::uint32_t gsTransferDestinationY_ = 0U;
+    std::uint32_t gsTransferPixelOrder_ = 0U;
+    std::uint32_t gsTransferWidth_ = 0U;
+    std::uint32_t gsTransferHeight_ = 0U;
+    std::uint32_t gsTransferDirection_ = 3U;
+    std::uint64_t gsTransferPixelsTotal_ = 0U;
+    std::uint64_t gsTransferPixelsWritten_ = 0U;
+    bool gsHostToLocalTransferActive_ = false;
     std::uint64_t gsCsrStatus_ = 0x00000000551B4000ULL;
     std::uint32_t gsImr_ = 0x00007F00U;
     GifUnit gif_{};

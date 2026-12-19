@@ -98,7 +98,7 @@ Critério de saída: interpretador EE validado por testes determinísticos, com 
 - [ ] Validar sincronização entre EE, IOP, VUs e dispositivos.
 
 ## M4 — Vídeo, áudio e mídia
-- [ ] Implementar registradores e caminho de comandos do GS.
+- [ ] Completar o conjunto de registradores e o caminho de comandos do GS; o upload host→local PSMCT32 por GIF IMAGE já tem cobertura determinística, mas ainda não existe rasterizador.
 - [ ] Criar backend gráfico Android próprio, inicialmente com caminho de diagnóstico.
 - [ ] Implementar SPU2, mixagem e saída Android.
 - [ ] Implementar leitura de mídia CD/DVD através de URIs concedidas pelo usuário.
@@ -132,7 +132,8 @@ Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte 
 
 ## GIF — estado de implementação
 - [x] Decodificar descritores REGLIST e encaminhar escritas de registradores GS pelos caminhos Path 2 e Path 3, com cobertura unitária e integração DMAC→GIF→GS.
-- [ ] Encaminhar payloads IMAGE/IMAGE2 ao armazenamento local do GS e implementar as transferências de imagem/textura.
+- [x] Encaminhar payloads IMAGE/IMAGE2 Path 2/Path 3 para transferências host→local PSMCT32, incluindo BITBLTBUF, TRXPOS, TRXREG, TRXDIR, empacotamento de QWs e mapeamento local swizzled por página/bloco/coluna.
+- [ ] Implementar PSMCT24/16 e formatos indexados, outras direções TRXPOS, transferências local→host/local→local, HWREG e temporização real.
 
 ## DMAC — estado de implementação
 - [x] Implementar DMAC canal 2 (GIF) nos modos normal e encadeado EE→GIF, com Path 3, avanço MADR/QWC, tags REFE/CNT/NEXT/REF/REFS/CALL/RET/END, pilha ASR0/ASR1, CHCR.TAG, TIE+IRQ, bloqueio master, arbitragem/FIFO e gate inicial STADR para REFS.

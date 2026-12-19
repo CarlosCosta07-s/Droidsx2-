@@ -845,6 +845,121 @@ void writeGifTestPacket(
     writeDmaTestQword(memory, address + 16U, payload, 0x60U, description);
 }
 
+void configureGsPsmct32Transfer(
+    droidsx2::core::ps2::EeMemoryBus& bus,
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthPages,
+    std::uint32_t destinationX,
+    std::uint32_t destinationY,
+    std::uint32_t width,
+    std::uint32_t height,
+    std::uint32_t pixelStorageMode = 0U) {
+    const std::uint64_t bitbltbuf =
+        (static_cast<std::uint64_t>(basePointer & 0x3FFFU) << 32U) |
+        (static_cast<std::uint64_t>(bufferWidthPages & 0x3FU) << 48U) |
+        (static_cast<std::uint64_t>(pixelStorageMode & 0x3FU) << 56U);
+    const std::uint64_t trxpos =
+        (static_cast<std::uint64_t>(destinationX & 0x7FFU) << 32U) |
+        (static_cast<std::uint64_t>(destinationY & 0x7FFU) << 48U);
+    const std::uint64_t trxreg =
+        static_cast<std::uint64_t>(width & 0x0FFFU) |
+        (static_cast<std::uint64_t>(height & 0x0FFFU) << 32U);
+
+    check(bus.write64(0xB2000500U, bitbltbuf).succeeded(),
+          "configure GS BITBLTBUF destination for host-to-local PSMCT32");
+    check(bus.write64(0xB2000510U, trxpos).succeeded(),
+          "configure GS TRXPOS destination coordinates");
+    check(bus.write64(0xB2000520U, trxreg).succeeded(),
+          "configure GS TRXREG transfer dimensions");
+    check(bus.write64(0xB2000530U, 0U).succeeded(),
+          "start GS host-to-local transfer with TRXDIR");
+}
+
+void testGifImageUploadPath2Psmct32PageWrap() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    // The 3x2 rectangle crosses both the 64x32 page edge and the 4 MiB
+    // local-memory boundary. DBW=2 defines the horizontal page pitch.
+    configureGsPsmct32Transfer(bus, 0x3FFFU, 2U, 62U, 31U, 3U, 2U);
+
+    constexpr std::uint64_t imageTag =
+        2ULL | (1ULL << 15U) | (2ULL << 58U);
+    constexpr std::uint64_t firstLow = 0x2222222211111111ULL;
+    constexpr std::uint64_t firstHigh = 0x4444444433333333ULL;
+    constexpr std::uint64_t secondLow = 0x6666666655555555ULL;
+    constexpr std::uint64_t secondHigh = 0x8888888877777777ULL;
+
+    check(bus.write128(0xB0006000U, imageTag, 0U).succeeded(),
+          "Path-2 accepts an IMAGE tag for a six-pixel PSMCT32 upload");
+    check(bus.write128(0xB0006000U, firstLow, firstHigh).succeeded() &&
+              bus.write128(0xB0006000U, secondLow, secondHigh).succeeded(),
+          "Path-2 forwards two complete image payload QWs to the GS");
+
+    const std::uint32_t expected[6] = {
+        0x11111111U, 0x22222222U, 0x33333333U,
+        0x44444444U, 0x55555555U, 0x66666666U
+    };
+    for (std::uint32_t row = 0U; row < 2U; ++row) {
+        for (std::uint32_t column = 0U; column < 3U; ++column) {
+            std::uint32_t actual = 0U;
+            check(bus.readGsLocalMemoryPsmct32(
+                      0x3FFFU, 2U, 62U + column, 31U + row, actual) &&
+                      actual == expected[row * 3U + column],
+                  "PSMCT32 image upload preserves pixel order across page and VRAM wrap");
+        }
+    }
+    check(bus.gsImageTransferPixelsRemaining() == 0U &&
+              bus.gifUnit().path2Format() == GifUnit::Path2Format::Idle,
+          "IMAGE completes six transfer pixels and consumes padded payload words");
+}
+
+void testGifImageUploadPath3DmaPsmct32() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    configureGsPsmct32Transfer(bus, 11U, 1U, 5U, 7U, 2U, 2U);
+
+    constexpr std::uint32_t source = 0x00012000U;
+    constexpr std::uint64_t imageTag =
+        1ULL | (1ULL << 15U) | (2ULL << 58U);
+    constexpr std::uint64_t payloadLow = 0x2222222211111111ULL;
+    constexpr std::uint64_t payloadHigh = 0x4444444433333333ULL;
+    writeDmaTestQword(
+        memory, source, imageTag, 0U, "seed a Path-3 IMAGE tag");
+    writeDmaTestQword(
+        memory, source + 16U, payloadLow, payloadHigh,
+        "seed the Path-3 IMAGE payload qword");
+
+    check(bus.write32(0xB000E000U, 1U).succeeded() &&
+              bus.write32(0xB000A010U, source).succeeded() &&
+              bus.write32(0xB000A020U, 2U).succeeded() &&
+              bus.write32(0xB000A000U, 0x101U).succeeded(),
+          "start normal channel-2 DMA for a Path-3 IMAGE packet");
+
+    const std::uint32_t expected[4] = {
+        0x11111111U, 0x22222222U, 0x33333333U, 0x44444444U
+    };
+    for (std::uint32_t row = 0U; row < 2U; ++row) {
+        for (std::uint32_t column = 0U; column < 2U; ++column) {
+            std::uint32_t actual = 0U;
+            check(bus.readGsLocalMemoryPsmct32(
+                      11U, 1U, 5U + column, 7U + row, actual) &&
+                      actual == expected[row * 2U + column],
+                  "DMAC Path-3 IMAGE data reaches the corresponding GS local-memory pixels");
+        }
+    }
+    check(!bus.dmacUnit().gifTransferActive() &&
+              bus.gsImageTransferPixelsRemaining() == 0U,
+          "Path-3 DMA and the four-pixel GS transfer both complete");
+}
+
 void testGifDmaChainScratchpadSourceWrap() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -1137,6 +1252,8 @@ int main() {
     testBootstrapMmioAndEeRootCounters();
     testGifDmaChannel2NormalTransfer();
     testGifDmaRegListDispatchesGsRegisters();
+    testGifImageUploadPath2Psmct32PageWrap();
+    testGifImageUploadPath3DmaPsmct32();
     testGifDmaPhysicalAddressAliasMask();
     testGifDmaInvalidSourceRaisesBusError();
     testGifDmaPathArbitrationAndFifoBackpressure();

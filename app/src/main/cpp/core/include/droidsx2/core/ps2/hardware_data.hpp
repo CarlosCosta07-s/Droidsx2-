@@ -721,6 +721,12 @@ inline constexpr std::uint8_t kAdRegisterFinish = 0x61U;
 inline constexpr std::uint8_t kAdRegisterLabel = 0x62U;
 inline constexpr std::uint32_t kImrWritableMask = 0x00001F00U;
 inline constexpr std::uint32_t kImrUndefinedOneMask = 0x00006000U;
+inline constexpr std::uint32_t kLocalMemoryBytes = 0x00400000U;
+inline constexpr std::uint8_t kRegisterBitbltbuf = 0x50U;
+inline constexpr std::uint8_t kRegisterTrxpos = 0x51U;
+inline constexpr std::uint8_t kRegisterTrxreg = 0x52U;
+inline constexpr std::uint8_t kRegisterTrxdir = 0x53U;
+inline constexpr std::uint8_t kPsmct32 = 0x00U;
 
 inline constexpr RegisterOffset kRegisterOffsets[] = {
     {"PMODE", 0x0000U}, {"SMODE1", 0x0010U},

@@ -35,6 +35,9 @@ public:
     using AdWriteCallback = void (*)(void* context,
                                      std::uint8_t gsRegister,
                                      std::uint64_t value) noexcept;
+    using ImageWriteCallback = void (*)(void* context,
+                                        std::uint64_t low,
+                                        std::uint64_t high) noexcept;
 
     enum class Path2Format : std::uint8_t {
         Idle = 0,
@@ -57,18 +60,21 @@ public:
         std::uint8_t width,
         std::uint64_t value,
         void* callbackContext = nullptr,
-        AdWriteCallback callback = nullptr) noexcept;
+        AdWriteCallback callback = nullptr,
+        ImageWriteCallback imageCallback = nullptr) noexcept;
 
     bool writePath2Qword(
         std::uint64_t low,
         std::uint64_t high,
         void* callbackContext = nullptr,
-        AdWriteCallback callback = nullptr) noexcept;
+        AdWriteCallback callback = nullptr,
+        ImageWriteCallback imageCallback = nullptr) noexcept;
     bool writePath3Qword(
         std::uint64_t low,
         std::uint64_t high,
         void* callbackContext = nullptr,
-        AdWriteCallback callback = nullptr) noexcept;
+        AdWriteCallback callback = nullptr,
+        ImageWriteCallback imageCallback = nullptr) noexcept;
 
     void setBusDirectionToEe(bool enabled) noexcept;
 
@@ -105,12 +111,16 @@ private:
                         std::uint64_t low,
                         std::uint64_t high,
                         void* callbackContext,
-                        AdWriteCallback callback) noexcept;
-    void drainFifo(void* callbackContext, AdWriteCallback callback) noexcept;
+                        AdWriteCallback callback,
+                        ImageWriteCallback imageCallback) noexcept;
+    void drainFifo(void* callbackContext,
+                   AdWriteCallback callback,
+                   ImageWriteCallback imageCallback) noexcept;
     void consumeQword(
         const Qword& qword,
         void* callbackContext,
-        AdWriteCallback callback) noexcept;
+        AdWriteCallback callback,
+        ImageWriteCallback imageCallback) noexcept;
     void beginTag(const Qword& qword) noexcept;
     void consumePackedQword(
         const Qword& qword,

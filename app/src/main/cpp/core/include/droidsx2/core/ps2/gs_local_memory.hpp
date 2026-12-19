@@ -1,0 +1,40 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+namespace droidsx2::core::ps2 {
+
+class GsLocalMemory final {
+public:
+    static constexpr std::uint32_t kSizeBytes = 0x00400000U;
+    static constexpr std::uint32_t kWordCount = kSizeBytes / sizeof(std::uint32_t);
+
+    GsLocalMemory();
+
+    void reset() noexcept;
+
+    bool writePsmct32Pixel(std::uint32_t basePointer,
+                           std::uint32_t bufferWidthPages,
+                           std::uint32_t x,
+                           std::uint32_t y,
+                           std::uint32_t pixel) noexcept;
+
+    bool readPsmct32Pixel(std::uint32_t basePointer,
+                          std::uint32_t bufferWidthPages,
+                          std::uint32_t x,
+                          std::uint32_t y,
+                          std::uint32_t& pixel) const noexcept;
+
+private:
+    static bool pixelWordAddress(std::uint32_t basePointer,
+                                 std::uint32_t bufferWidthPages,
+                                 std::uint32_t x,
+                                 std::uint32_t y,
+                                 std::size_t& wordAddress) noexcept;
+
+    std::vector<std::uint32_t> words_;
+};
+
+} // namespace droidsx2::core::ps2

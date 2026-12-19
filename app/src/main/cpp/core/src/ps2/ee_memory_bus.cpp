@@ -33,6 +33,8 @@ constexpr std::uint32_t kGifFifoEnd = hardware_data::gif::kFifoEnd;
 constexpr bool isSupportedWidth(std::uint8_t width) noexcept {
     return width == 1U || width == 2U || width == 4U || width == 8U || width == 16U;
 }
+static_assert(GsLocalMemory::kSizeBytes == hardware_data::gs::kLocalMemoryBytes,
+              "GS local-memory backing size must match the hardware data table");
 } // namespace
 
 
@@ -239,6 +241,13 @@ bool EeMemoryBus::writeGsRegister128(
         bytes[byte] = static_cast<std::uint8_t>((low >> (byte * 8U)) & 0xFFU);
         bytes[byte + 8U] = static_cast<std::uint8_t>((high >> (byte * 8U)) & 0xFFU);
     }
+    if (page0) {
+        const std::uint32_t offset = physicalAddress - kGsRegisterPage0Start;
+        const std::uint32_t registerIndex = offset >> 4U;
+        if (registerIndex <= hardware_data::gs::kRegisterTrxdir) {
+            applyGsRegisterValue(static_cast<std::uint8_t>(registerIndex), low);
+        }
+    }
     return true;
 }
 
@@ -247,6 +256,18 @@ void EeMemoryBus::resetGsRegisters() noexcept {
     gsPrivilegedPage1_.fill(0U);
     gsCsrStatus_ = kGsCsrResetReadback;
     gsImr_ = hardware_data::gs::kImrResetValue;
+    gsTransferBaseBlock_ = 0U;
+    gsTransferBufferWidthPages_ = 0U;
+    gsTransferPixelStorageMode_ = 0U;
+    gsTransferDestinationX_ = 0U;
+    gsTransferDestinationY_ = 0U;
+    gsTransferPixelOrder_ = 0U;
+    gsTransferWidth_ = 0U;
+    gsTransferHeight_ = 0U;
+    gsTransferDirection_ = 3U;
+    gsTransferPixelsTotal_ = 0U;
+    gsTransferPixelsWritten_ = 0U;
+    gsHostToLocalTransferActive_ = false;
     gif_.setBusDirectionToEe(false);
 }
 
@@ -309,6 +330,20 @@ bool EeMemoryBus::writeGsRegister(
             gsRegisterPage0_[offset + byte] = static_cast<std::uint8_t>(
                 (value >> (static_cast<std::uint32_t>(byte) * 8U)) & 0xFFU);
         }
+        if ((offset & 0x0FU) < 8U) {
+            const std::uint32_t registerBase = offset & ~0x0FU;
+            const std::uint32_t registerIndex = registerBase >> 4U;
+            if (registerIndex <= hardware_data::gs::kRegisterTrxdir) {
+                std::uint64_t registerValue = 0U;
+                for (std::uint32_t byte = 0U; byte < 8U; ++byte) {
+                    registerValue |=
+                        static_cast<std::uint64_t>(gsRegisterPage0_[registerBase + byte]) <<
+                        (byte * 8U);
+                }
+                applyGsRegisterValue(
+                    static_cast<std::uint8_t>(registerIndex), registerValue);
+            }
+        }
         return true;
     }
 
@@ -355,6 +390,15 @@ void EeMemoryBus::dispatchGifAdWrite(
     std::uint64_t value) noexcept {
     if (context != nullptr) {
         static_cast<EeMemoryBus*>(context)->applyGifAdWrite(gsRegister, value);
+    }
+}
+
+void EeMemoryBus::dispatchGifImageWrite(
+    void* context,
+    std::uint64_t low,
+    std::uint64_t high) noexcept {
+    if (context != nullptr) {
+        static_cast<EeMemoryBus*>(context)->applyGifImageWrite(low, high);
     }
 }
 
@@ -434,7 +478,8 @@ bool EeMemoryBus::writeGifPath3Qword(
     }
     auto& bus = *static_cast<EeMemoryBus*>(context);
     return bus.gif_.writePath3Qword(
-        low, high, &bus, &EeMemoryBus::dispatchGifAdWrite);
+        low, high, &bus, &EeMemoryBus::dispatchGifAdWrite,
+        &EeMemoryBus::dispatchGifImageWrite);
 }
 
 void EeMemoryBus::serviceDmac() noexcept {
@@ -448,13 +493,7 @@ void EeMemoryBus::applyGifAdWrite(
     std::uint8_t gsRegister,
     std::uint64_t value) noexcept {
     if (gsRegister <= 0x54U) {
-        const std::uint32_t offset = static_cast<std::uint32_t>(gsRegister) * 0x10U;
-        if (offset + 8U <= gsRegisterPage0_.size()) {
-            for (std::uint32_t byte = 0U; byte < 8U; ++byte) {
-                gsRegisterPage0_[offset + byte] = static_cast<std::uint8_t>(
-                    (value >> (byte * 8U)) & 0xFFU);
-            }
-        }
+        applyGsRegisterValue(gsRegister, value);
         return;
     }
 
@@ -478,6 +517,116 @@ void EeMemoryBus::applyGifAdWrite(
     // SIGNAL/FINISH are observable immediately in this diagnostic GS model.
     // The GS IMR mask gates the source before it is latched by the INTC.
     refreshGsInterrupt();
+}
+
+void EeMemoryBus::applyGsRegisterValue(
+    std::uint8_t gsRegister,
+    std::uint64_t value) noexcept {
+    if (gsRegister > 0x54U) {
+        return;
+    }
+
+    const std::uint32_t offset = static_cast<std::uint32_t>(gsRegister) * 0x10U;
+    for (std::uint32_t byte = 0U; byte < 8U; ++byte) {
+        gsRegisterPage0_[offset + byte] = static_cast<std::uint8_t>(
+            (value >> (byte * 8U)) & 0xFFU);
+    }
+
+    switch (gsRegister) {
+    case hardware_data::gs::kRegisterBitbltbuf:
+        gsTransferBaseBlock_ =
+            static_cast<std::uint32_t>((value >> 32U) & 0x3FFFU);
+        gsTransferBufferWidthPages_ =
+            static_cast<std::uint32_t>((value >> 48U) & 0x3FU);
+        gsTransferPixelStorageMode_ =
+            static_cast<std::uint32_t>((value >> 56U) & 0x3FU);
+        break;
+    case hardware_data::gs::kRegisterTrxpos:
+        gsTransferDestinationX_ =
+            static_cast<std::uint32_t>((value >> 32U) & 0x7FFU);
+        gsTransferDestinationY_ =
+            static_cast<std::uint32_t>((value >> 48U) & 0x7FFU);
+        gsTransferPixelOrder_ =
+            static_cast<std::uint32_t>((value >> 59U) & 0x03U);
+        break;
+    case hardware_data::gs::kRegisterTrxreg:
+        gsTransferWidth_ = static_cast<std::uint32_t>(value & 0x0FFFU);
+        gsTransferHeight_ =
+            static_cast<std::uint32_t>((value >> 32U) & 0x0FFFU);
+        break;
+    case hardware_data::gs::kRegisterTrxdir:
+        gsTransferDirection_ = static_cast<std::uint32_t>(value & 0x03U);
+        gsTransferPixelsWritten_ = 0U;
+        gsTransferPixelsTotal_ =
+            static_cast<std::uint64_t>(gsTransferWidth_) * gsTransferHeight_;
+        gsHostToLocalTransferActive_ =
+            gsTransferDirection_ == 0U &&
+            gsTransferPixelStorageMode_ == hardware_data::gs::kPsmct32 &&
+            gsTransferBufferWidthPages_ != 0U &&
+            gsTransferWidth_ != 0U && gsTransferHeight_ != 0U &&
+            gsTransferPixelOrder_ == 0U;
+        break;
+    default:
+        break;
+    }
+}
+
+void EeMemoryBus::applyGifImageWrite(
+    std::uint64_t low,
+    std::uint64_t high) noexcept {
+    if (!gsHostToLocalTransferActive_) {
+        return;
+    }
+
+    const std::uint32_t pixels[4] = {
+        static_cast<std::uint32_t>(low),
+        static_cast<std::uint32_t>(low >> 32U),
+        static_cast<std::uint32_t>(high),
+        static_cast<std::uint32_t>(high >> 32U)
+    };
+
+    for (const std::uint32_t pixel : pixels) {
+        if (gsTransferPixelsWritten_ >= gsTransferPixelsTotal_) {
+            gsHostToLocalTransferActive_ = false;
+            break;
+        }
+
+        const std::uint32_t row =
+            static_cast<std::uint32_t>(gsTransferPixelsWritten_ / gsTransferWidth_);
+        const std::uint32_t column =
+            static_cast<std::uint32_t>(gsTransferPixelsWritten_ % gsTransferWidth_);
+        const std::uint32_t x = (gsTransferDestinationX_ + column) & 0x7FFU;
+        const std::uint32_t y = (gsTransferDestinationY_ + row) & 0x7FFU;
+
+        if (!gsLocalMemory_.writePsmct32Pixel(
+                gsTransferBaseBlock_, gsTransferBufferWidthPages_, x, y, pixel)) {
+            gsHostToLocalTransferActive_ = false;
+            break;
+        }
+        ++gsTransferPixelsWritten_;
+    }
+
+    if (gsTransferPixelsWritten_ >= gsTransferPixelsTotal_) {
+        gsHostToLocalTransferActive_ = false;
+    }
+}
+
+bool EeMemoryBus::readGsLocalMemoryPsmct32(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthPages,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::uint32_t& pixel) const noexcept {
+    return gsLocalMemory_.readPsmct32Pixel(
+        basePointer, bufferWidthPages, x, y, pixel);
+}
+
+std::uint64_t EeMemoryBus::gsImageTransferPixelsRemaining() const noexcept {
+    if (!gsHostToLocalTransferActive_ ||
+        gsTransferPixelsWritten_ >= gsTransferPixelsTotal_) {
+        return 0U;
+    }
+    return gsTransferPixelsTotal_ - gsTransferPixelsWritten_;
 }
 
 bool EeMemoryBus::readDevice(
@@ -563,7 +712,8 @@ bool EeMemoryBus::writeDevice(
             width,
             value,
             this,
-            &EeMemoryBus::dispatchGifAdWrite);
+            &EeMemoryBus::dispatchGifAdWrite,
+            &EeMemoryBus::dispatchGifImageWrite);
         if (written) {
             serviceDmac();
         }
@@ -913,7 +1063,8 @@ EeMemoryAccessResult EeMemoryBus::write128(
         result.physicalAddress < kGifFifoEnd) {
         if ((result.physicalAddress & 0x0FU) != 0U ||
             !gif_.writePath2Qword(
-                low, high, this, &EeMemoryBus::dispatchGifAdWrite)) {
+                low, high, this, &EeMemoryBus::dispatchGifAdWrite,
+                &EeMemoryBus::dispatchGifImageWrite)) {
             result.fault = EeMemoryFault::BusError;
         } else {
             serviceDmac();

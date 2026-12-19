@@ -151,7 +151,8 @@ bool GifUnit::writeRegister(
     std::uint8_t width,
     std::uint64_t value,
     void* callbackContext,
-    AdWriteCallback callback) noexcept {
+    AdWriteCallback callback,
+    ImageWriteCallback imageCallback) noexcept {
     if ((width != 1U && width != 2U && width != 4U) ||
         offset >= 0x100U) {
         return false;
@@ -171,7 +172,7 @@ bool GifUnit::writeRegister(
 
     if (base == kRegisterControl &&
         (previousControl & kControlPause) != 0U && !paused()) {
-        drainFifo(callbackContext, callback);
+        drainFifo(callbackContext, callback, imageCallback);
     }
     return true;
 }
@@ -180,16 +181,20 @@ bool GifUnit::writePath2Qword(
     std::uint64_t low,
     std::uint64_t high,
     void* callbackContext,
-    AdWriteCallback callback) noexcept {
-    return writePathQword(PathOwner::Path2, low, high, callbackContext, callback);
+    AdWriteCallback callback,
+    ImageWriteCallback imageCallback) noexcept {
+    return writePathQword(
+        PathOwner::Path2, low, high, callbackContext, callback, imageCallback);
 }
 
 bool GifUnit::writePath3Qword(
     std::uint64_t low,
     std::uint64_t high,
     void* callbackContext,
-    AdWriteCallback callback) noexcept {
-    return writePathQword(PathOwner::Path3, low, high, callbackContext, callback);
+    AdWriteCallback callback,
+    ImageWriteCallback imageCallback) noexcept {
+    return writePathQword(
+        PathOwner::Path3, low, high, callbackContext, callback, imageCallback);
 }
 
 bool GifUnit::writePathQword(
@@ -197,7 +202,8 @@ bool GifUnit::writePathQword(
     std::uint64_t low,
     std::uint64_t high,
     void* callbackContext,
-    AdWriteCallback callback) noexcept {
+    AdWriteCallback callback,
+    ImageWriteCallback imageCallback) noexcept {
     if (busDirectionToEe_ || fifoCount_ >= kFifoCapacityQwords ||
         (activePath_ != PathOwner::None && activePath_ != path) ||
         (fifoPath_ != PathOwner::None && fifoPath_ != path)) {
@@ -210,7 +216,7 @@ bool GifUnit::writePathQword(
     fifo_[fifoWrite_] = Qword{low, high};
     fifoWrite_ = (fifoWrite_ + 1U) % kFifoCapacityQwords;
     ++fifoCount_;
-    drainFifo(callbackContext, callback);
+    drainFifo(callbackContext, callback, imageCallback);
     return true;
 }
 
@@ -221,7 +227,8 @@ void GifUnit::setBusDirectionToEe(bool enabled) noexcept {
 
 void GifUnit::drainFifo(
     void* callbackContext,
-    AdWriteCallback callback) noexcept {
+    AdWriteCallback callback,
+    ImageWriteCallback imageCallback) noexcept {
     if (paused() || busDirectionToEe_) {
         return;
     }
@@ -234,7 +241,7 @@ void GifUnit::drainFifo(
         fifo_[fifoRead_] = {};
         fifoRead_ = (fifoRead_ + 1U) % kFifoCapacityQwords;
         --fifoCount_;
-        consumeQword(qword, callbackContext, callback);
+        consumeQword(qword, callbackContext, callback, imageCallback);
     }
     if (fifoCount_ == 0U && activePath_ == PathOwner::None) {
         fifoPath_ = PathOwner::None;
@@ -383,7 +390,8 @@ void GifUnit::consumeRegListQword(
 void GifUnit::consumeQword(
     const Qword& qword,
     void* callbackContext,
-    AdWriteCallback callback) noexcept {
+    AdWriteCallback callback,
+    ImageWriteCallback imageCallback) noexcept {
     ++processedQwords_;
     if (path2Format_ == Path2Format::Idle) {
         beginTag(qword);
@@ -398,6 +406,9 @@ void GifUnit::consumeQword(
         consumeRegListQword(qword, callbackContext, callback);
         break;
     case Path2Format::Image:
+        if (imageCallback != nullptr) {
+            imageCallback(callbackContext, qword.low, qword.high);
+        }
         if (qwordsRemaining_ != 0U) {
             --qwordsRemaining_;
         }

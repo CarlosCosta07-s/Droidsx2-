@@ -36,6 +36,25 @@ struct RegisterWriteLog final {
     std::uint8_t count = 0U;
 };
 
+struct ImageWriteLog final {
+    std::uint64_t low[4]{};
+    std::uint64_t high[4]{};
+    std::uint8_t count = 0U;
+};
+
+void captureImageWrite(
+    void* context, std::uint64_t low, std::uint64_t high) noexcept {
+    if (context == nullptr) {
+        return;
+    }
+    auto& log = *static_cast<ImageWriteLog*>(context);
+    if (log.count < 4U) {
+        log.low[log.count] = low;
+        log.high[log.count] = high;
+        ++log.count;
+    }
+}
+
 void captureRegisterWrite(
     void* context, std::uint8_t reg, std::uint64_t value) noexcept {
     if (context == nullptr) {
@@ -164,17 +183,46 @@ void testRegListAndImagePacketLengths() {
 
     const std::uint64_t imageTag =
         2ULL | (1ULL << 15U) | (2ULL << 58U);
-    check(gif.writePath2Qword(imageTag, 0U),
+    ImageWriteLog imageWrites{};
+    check(gif.writePath2Qword(
+              imageTag, 0U, &imageWrites, nullptr, captureImageWrite),
           "Path-2 accepts an IMAGE GIFtag");
     check(gif.path2Format() == GifUnit::Path2Format::Image,
           "IMAGE tag selects image payload state");
-    check(gif.writePath2Qword(0xAAU, 0xBBU) &&
+    check(gif.writePath2Qword(
+              0xAAU, 0xBBU, &imageWrites, nullptr, captureImageWrite) &&
               gif.path2Format() == GifUnit::Path2Format::Image,
           "IMAGE parser retains state until NLOOP qwords are consumed");
-    check(gif.writePath2Qword(0xCCU, 0xDDU) &&
+    check(imageWrites.count == 1U &&
+              imageWrites.low[0] == 0xAAU &&
+              imageWrites.high[0] == 0xBBU,
+          "IMAGE forwards the first complete 128-bit payload qword");
+    check(gif.writePath2Qword(
+              0xCCU, 0xDDU, &imageWrites, nullptr, captureImageWrite) &&
               gif.path2Format() == GifUnit::Path2Format::Idle &&
               !gif.path2Active(),
           "IMAGE packet completes after its declared qword count");
+    check(imageWrites.count == 2U &&
+              imageWrites.low[1] == 0xCCU &&
+              imageWrites.high[1] == 0xDDU,
+          "IMAGE forwards the final qword before releasing the GIF path");
+
+    gif.reset();
+    imageWrites = {};
+    const std::uint64_t image2Tag =
+        1ULL | (1ULL << 15U) | (3ULL << 58U);
+    check(gif.writePath2Qword(
+              image2Tag, 0U, &imageWrites, nullptr, captureImageWrite) &&
+              gif.path2Format() == GifUnit::Path2Format::Image,
+          "Path-2 IMAGE2 tag selects the shared image payload state");
+    check(gif.writePath2Qword(
+              0x123456789ABCDEF0ULL, 0x0FEDCBA987654321ULL,
+              &imageWrites, nullptr, captureImageWrite) &&
+              imageWrites.count == 1U &&
+              imageWrites.low[0] == 0x123456789ABCDEF0ULL &&
+              imageWrites.high[0] == 0x0FEDCBA987654321ULL &&
+              gif.path2Format() == GifUnit::Path2Format::Idle,
+          "IMAGE2 forwards its payload qword through the same callback");
 }
 
 void testPath3InputAndPathArbitration() {
