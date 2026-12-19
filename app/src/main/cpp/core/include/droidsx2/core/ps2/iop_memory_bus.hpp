@@ -4,6 +4,7 @@
 #include "droidsx2/core/ps2/iop_intc.hpp"
 #include "droidsx2/core/ps2/iop_timers.hpp"
 #include "droidsx2/core/ps2/iop_sif.hpp"
+#include "droidsx2/core/ps2/iop_sif_dma.hpp"
 
 #include <array>
 #include <cstdint>
@@ -25,7 +26,8 @@ public:
         kHardwarePage3End - kHardwarePage3Base;
 
     explicit IopMemoryBus(IopMemory& memory) noexcept
-        : memory_(memory), timers_(interruptController_) {}
+        : memory_(memory), timers_(interruptController_),
+          sifDma_(memory_, sif_, interruptController_) {}
 
     void reset() noexcept;
     bool readEeSifRegister(std::uint32_t physicalAddress, std::uint8_t width,
@@ -61,11 +63,13 @@ public:
     const IopMemory& memory() const noexcept { return memory_; }
     void raiseInterrupt(std::uint8_t source) noexcept { interruptController_.raise(source); }
     bool interruptPending() const noexcept { return interruptController_.interruptPending(); }
-    void advanceIopCycles(std::uint64_t cycles) noexcept { timers_.advanceSystemCycles(cycles); }
+    void advanceIopCycles(std::uint64_t cycles) noexcept;
     bool advanceExternalTimerTicks(std::uint8_t timerIndex, std::uint64_t ticks) noexcept {
         return timers_.advanceExternalTicks(timerIndex, ticks);
     }
     const IopTimers& timers() const noexcept { return timers_; }
+    IopSifDma& sifDmaUnit() noexcept { return sifDma_; }
+    const IopSifDma& sifDmaUnit() const noexcept { return sifDma_; }
     const IopInterruptController& interruptController() const noexcept { return interruptController_; }
 
 private:
@@ -79,6 +83,7 @@ private:
     IopInterruptController interruptController_{};
     IopTimers timers_;
     IopSif sif_{};
+    IopSifDma sifDma_;
     std::array<std::uint8_t, kHardwarePage3Bytes> hardwarePage3_{};
 };
 

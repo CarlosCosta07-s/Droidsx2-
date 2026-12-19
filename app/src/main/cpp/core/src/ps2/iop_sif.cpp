@@ -37,7 +37,17 @@ void IopSif::WordFifo::reset() noexcept {
 
 std::size_t IopSif::pushSif0FromIop(const std::uint32_t* words,
                                     std::size_t count) noexcept {
-    return sif0Fifo_.write(words, count);
+    if (words == nullptr || count == 0U) return 0U;
+    const std::size_t written = sif0Fifo_.write(words, count);
+    for (std::size_t i = 0U; i < written; ++i) {
+        sif0PendingQuadword_[sif0PendingWordCount_++] = words[i];
+        if (sif0PendingWordCount_ == 4U) {
+            sif0LastCompleteQuadword_ = sif0PendingQuadword_;
+            sif0PendingWordCount_ = 0U;
+            sif0HasCompleteQuadword_ = true;
+        }
+    }
+    return written;
 }
 
 std::size_t IopSif::popSif0ForEe(std::uint32_t* words,
@@ -62,6 +72,26 @@ std::size_t IopSif::sif0WordsAvailable() const noexcept {
 std::size_t IopSif::sif0WordsFree() const noexcept {
     return sif0Fifo_.free();
 }
+std::size_t IopSif::sif0PaddingWordsNeeded() const noexcept {
+    return sif0PendingWordCount_ == 0U ? 0U : 4U - sif0PendingWordCount_;
+}
+bool IopSif::appendSif0PaddingFromLastQuadword(std::size_t missingWords) noexcept {
+    if (missingWords == 0U) return true;
+    if (missingWords > 3U || !sif0HasCompleteQuadword_ ||
+        missingWords != sif0PaddingWordsNeeded() ||
+        sif0Fifo_.free() < missingWords) return false;
+    for (std::size_t i = 0U; i < missingWords; ++i) {
+        const std::uint32_t word = sif0LastCompleteQuadword_[4U - missingWords + i];
+        if (sif0Fifo_.write(&word, 1U) != 1U) return false;
+        sif0PendingQuadword_[sif0PendingWordCount_++] = word;
+    }
+    if (sif0PendingWordCount_ == 4U) {
+        sif0LastCompleteQuadword_ = sif0PendingQuadword_;
+        sif0PendingWordCount_ = 0U;
+        sif0HasCompleteQuadword_ = true;
+    }
+    return true;
+}
 
 std::size_t IopSif::sif1WordsAvailable() const noexcept {
     return sif1Fifo_.available();
@@ -74,6 +104,10 @@ std::size_t IopSif::sif1WordsFree() const noexcept {
 void IopSif::reset() noexcept {
     sif0Fifo_.reset();
     sif1Fifo_.reset();
+    sif0LastCompleteQuadword_.fill(0U);
+    sif0PendingQuadword_.fill(0U);
+    sif0PendingWordCount_ = 0U;
+    sif0HasCompleteQuadword_ = false;
     mscom_ = 0U;
     smcom_ = 0U;
     msflag_ = 0U;

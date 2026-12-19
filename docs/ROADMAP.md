@@ -109,7 +109,9 @@ Critério de saída: interpretador EE validado por testes determinísticos, com 
 - [x] Criar FIFOs circulares independentes de 128 palavras para SIF0 (IOP → EE) e SIF1 (EE → IOP), com transferência parcial, backpressure, wrap circular, isolamento entre filas e reset.
 - [x] Integrar o canal EE D6 (SIF1) em modo normal à FIFO SIF1: leitura de QWs da RAM EE, serialização little-endian em quatro palavras, avanço de MADR/QWC, conclusão/CIS, erro BEIS para fonte inválida e stall/retomada sem consumir dados quando a FIFO está cheia.
 - [x] Integrar o canal EE D5 (SIF0) em modo normal à FIFO SIF0: consumir quatro palavras por QW, gravar na RAM/scratchpad EE, atualizar MADR/QWC, concluir com CIS, preservar a FIFO em destino inválido com BEIS e aguardar/retomar quando a FIFO ainda não contém um QW completo.
-- [ ] Implementar SIF1 source-chain/TTE e DMA9/DMA10 do IOP para alimentar/drenar as filas; depois ligar SIF2, SIF_CTRL, arbitragem e temporização real.
+- [x] Implementar a primeira transferência IOP DMA9/SIF0: descritor de RAM IOP, quadword de tag, payload em palavras, atualização TADR/MADR, padding SIF0, backpressure e conclusão/IRQ.
+- [x] Implementar a primeira transferência IOP DMA10/SIF1: tag de quatro palavras, cópia retomável do payload para RAM IOP, validação de destino e conclusão/IRQ.
+- [ ] Completar variantes de descritor, estados de erro, temporização, SIF2, SIF_CTRL e arbitragem global.
 - [ ] Validar sincronização entre EE, IOP, VUs e dispositivos.
 
 ## M4 — Vídeo, áudio e mídia

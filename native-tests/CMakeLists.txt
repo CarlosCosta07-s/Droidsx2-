@@ -16,6 +16,12 @@ target_compile_features(droidsx2_iop_interpreter_tests PRIVATE cxx_std_17)
 target_compile_options(droidsx2_iop_interpreter_tests PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME droidsx2_iop_interpreter_tests COMMAND droidsx2_iop_interpreter_tests)
 
+add_executable(droidsx2_iop_sif_dma_tests iop_sif_dma_tests.cpp)
+target_link_libraries(droidsx2_iop_sif_dma_tests PRIVATE droidsx2_engine)
+target_compile_features(droidsx2_iop_sif_dma_tests PRIVATE cxx_std_17)
+target_compile_options(droidsx2_iop_sif_dma_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME droidsx2_iop_sif_dma_tests COMMAND droidsx2_iop_sif_dma_tests)
+
 add_executable(droidsx2_iop_memory_tests iop_memory_tests.cpp)
 target_link_libraries(droidsx2_iop_memory_tests PRIVATE droidsx2_engine)
 target_compile_features(droidsx2_iop_memory_tests PRIVATE cxx_std_17)

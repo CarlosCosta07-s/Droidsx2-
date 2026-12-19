@@ -48,6 +48,8 @@ public:
 
     std::size_t sif0WordsAvailable() const noexcept;
     std::size_t sif0WordsFree() const noexcept;
+    std::size_t sif0PaddingWordsNeeded() const noexcept;
+    bool appendSif0PaddingFromLastQuadword(std::size_t missingWords) noexcept;
     std::size_t sif1WordsAvailable() const noexcept;
     std::size_t sif1WordsFree() const noexcept;
 
@@ -92,6 +94,10 @@ private:
     };
 
     WordFifo sif0Fifo_{};
+    std::array<std::uint32_t, 4U> sif0LastCompleteQuadword_{};
+    std::array<std::uint32_t, 4U> sif0PendingQuadword_{};
+    std::size_t sif0PendingWordCount_ = 0U;
+    bool sif0HasCompleteQuadword_ = false;
     WordFifo sif1Fifo_{};
 
     std::uint32_t mscom_ = 0U;

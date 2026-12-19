@@ -13,9 +13,14 @@ void IopMemoryBus::reset() noexcept {
     hardwarePage3_.fill(0U);
     interruptController_.reset();
     timers_.reset();
+    sifDma_.reset();
     sif_.reset();
 }
 
+void IopMemoryBus::advanceIopCycles(std::uint64_t cycles) noexcept {
+    timers_.advanceSystemCycles(cycles);
+    if(cycles!=0U)sifDma_.service();
+}
 std::uint32_t IopMemoryBus::normalizeAddress(std::uint32_t address) noexcept {
     if (address >= kKseg0Base && address < kKsegEnd) {
         return address & kPhysicalAddressMask;
@@ -78,6 +83,7 @@ bool IopMemoryBus::read(
     std::uint32_t address, std::uint8_t width,
     std::uint64_t& value) const noexcept {
     const std::uint32_t physicalAddress = normalizeAddress(address);
+    if (sifDma_.readRegister(physicalAddress, width, value)) return true;
     if (sif_.readIopRegister(physicalAddress, width, value)) return true;
     if (timers_.readRegister(physicalAddress, width, value)) return true;
     if (interruptController_.readRegister(physicalAddress, width, value)) return true;
@@ -110,6 +116,7 @@ bool IopMemoryBus::write(
     std::uint32_t address, std::uint8_t width,
     std::uint64_t value) noexcept {
     const std::uint32_t physicalAddress = normalizeAddress(address);
+    if (sifDma_.writeRegister(physicalAddress, width, value)) { sifDma_.service(); return true; }
     if (sif_.writeIopRegister(physicalAddress, width, value)) return true;
     if (timers_.writeRegister(physicalAddress, width, value)) return true;
     if (interruptController_.writeRegister(physicalAddress, width, value)) return true;

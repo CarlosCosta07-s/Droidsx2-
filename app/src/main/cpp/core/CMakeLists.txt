@@ -3,6 +3,7 @@ add_library(droidsx2_engine STATIC
     src/ps2/iop_memory.cpp
     src/ps2/iop_memory_bus.cpp
     src/ps2/iop_sif.cpp
+    src/ps2/iop_sif_dma.cpp
     src/ps2/iop_intc.cpp
     src/ps2/iop_timers.cpp
     src/ps2/iop_interpreter.cpp
