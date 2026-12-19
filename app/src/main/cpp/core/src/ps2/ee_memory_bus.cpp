@@ -356,10 +356,22 @@ void EeMemoryBus::dispatchGifAdWrite(
 }
 
 void EeMemoryBus::advanceCycles(std::uint32_t cycles) noexcept {
-    timers_.advanceCycles(cycles);
     constexpr std::uint32_t kTimerInterruptFlags = (1U << 10U) | (1U << 11U);
+    std::uint32_t previousTimerFlags[4]{};
     for (std::uint8_t timer = 0U; timer < 4U; ++timer) {
-        if ((timers_.mode(timer) & kTimerInterruptFlags) != 0U) {
+        previousTimerFlags[timer] = timers_.mode(timer) & kTimerInterruptFlags;
+    }
+
+    timers_.advanceCycles(cycles);
+
+    // Root-counter mode flags stay latched until software clears them. Raise
+    // INTC only on the 0->1 transition, not on every later EE cycle batch.
+    for (std::uint8_t timer = 0U; timer < 4U; ++timer) {
+        const std::uint32_t currentFlags =
+            timers_.mode(timer) & kTimerInterruptFlags;
+        const std::uint32_t newlyRaisedFlags =
+            currentFlags & ~previousTimerFlags[timer];
+        if (newlyRaisedFlags != 0U) {
             intc_.raise(static_cast<std::uint8_t>(9U + timer));
         }
     }

@@ -79,6 +79,21 @@ void testTimerEventsFeedIntc() {
           "unmask Timer 0 in INTC_MASK");
     check(bus.pendingCpuInterruptMask() == EeCop0::kStatusIntcEnable,
           "unmasked Timer 0 event asserts the INTC CPU input");
+
+    check(bus.write32(0xB000F000U, 1U << 9U).succeeded(),
+          "acknowledge Timer 0 at the INTC while its local mode flag remains set");
+    bus.advanceCycles(4U);
+    check((bus.intcUnit().status() & (1U << 9U)) == 0U &&
+              (bus.timers().mode(0U) & (1U << 10U)) != 0U,
+          "a latched TargetReached mode flag does not re-raise INTC every cycle batch");
+
+    check(bus.write32(timer0Mode, 0x580U).succeeded() &&
+              bus.write32(timer0Count, 0U).succeeded() &&
+              bus.write32(timer0Target, 2U).succeeded(),
+          "clear the local target flag and re-arm the root counter");
+    bus.advanceCycles(4U);
+    check((bus.intcUnit().status() & (1U << 9U)) != 0U,
+          "a new TargetReached transition raises Timer 0 again after re-arming");
 }
 
 void testDmacInterruptIsSeparateAndGated() {

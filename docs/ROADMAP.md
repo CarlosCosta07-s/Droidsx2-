@@ -55,6 +55,7 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [x] Implementar banco inicial INTC com INTC_STAT write-one-to-clear, INTC_MASK toggle-on-write e quinze fontes EE catalogadas.
 - [x] Separar as linhas externas INTC/DMAC no COP0: Status.IE/EIE e gates 0x400/0x800, Cause.IP, vetor de interrupção e amostragem na fronteira de instruções sem interromper branch delay slot.
 - [x] Encaminhar eventos de target/overflow dos quatro timers ao INTC; manter a interrupção DMAC independente, condicionada aos masks CIS/BEIS, DMAE e master enable.
+- [x] Gerar IRQ dos timers apenas na transição 0→1 de TargetReached/OverflowReached; flags latched não reapresentam interrupções a cada lote de ciclos.
 - [ ] Implementar MMIO completo, registradores DMA e semântica real de todos os dispositivos.
 
 Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o subconjunto inicial do interpretador EE estão integrados em `Ps2System` e cobertos por testes host. A ponte JNI também registra falhas de execução no Logcat Android com o contexto COP0 para facilitar a validação no aparelho. O interpretador ainda não é completo, as fontes especiais ERL, caches funcionais e controladora de interrupções continuam pendentes. A cache de código ARM64 já publica páginas RW→RX no alvo Android, mas essas páginas ainda não são executadas; a validação em aparelho e a comparação diferencial continuam pendentes. RCNT, PADDUW, HI1/LO1 e POR cobrem parte do trecho de reset com sincronismo provisório; a BIOS real ainda não foi executada ponta a ponta.
