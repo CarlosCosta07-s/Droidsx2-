@@ -1603,7 +1603,7 @@ void testVif1D1DestinationChainIgnoresTagIrqWhenTieDisabled() {
     constexpr std::uint32_t vif1Qwc = 0xB0009020U;
     constexpr std::uint32_t vif1Chcr = 0xB0009000U;
     constexpr std::uint32_t sourceBlock = 0x4A0U;
-    constexpr std::uint32_t destination = 0xA000U
+    constexpr std::uint32_t destination = 0xA000U;
     constexpr std::uint64_t firstTag =
         1ULL | (1ULL << 31U) |
         (static_cast<std::uint64_t>(destination) << 32U);
@@ -1661,19 +1661,27 @@ void testVif1D1DestinationChainIgnoresTagIrqWhenTieDisabled() {
     std::uint64_t actualHigh = 0U;
     check(bus.read128(0x80000000U | destination, actualLow, actualHigh).succeeded() &&
               actualLow == firstPayloadLow && actualHigh == firstPayloadHigh,
-          "D1 writes the tagged payload before honoring IRQ without TIE");
+          "D1 writes the first tagged payload while TIE is disabled");
     check(bus.read128(0x80000000U | (destination + 0x100U),
                       actualLow, actualHigh).succeeded() &&
               actualLow == secondPayloadLow && actualHigh == secondPayloadHigh,
-          "D1 does not process the following END payload after IRQ without TIE");
+          "IRQ without TIE allows the following END payload to be transferred");
     std::uint32_t value = 0U;
     check(bus.read32(vif1Chcr, value).succeeded() &&
               (value & EeDmac::kChcrStartMask) == 0U,
           "D1 ends only after the later END tag when TIE is disabled");
+    check(bus.read32(vif1Madr, value).succeeded() &&
+              value == destination + 0x110U,
+          "D1 MADR advances through the second tag payload before END completion");
+    check(bus.read32(vif1Qwc, value).succeeded() && value == 0U,
+          "D1 QWC reaches zero only after the END-tag payload");
+    check(bus.read32(vif1Chcr, value).succeeded() &&
+              (value & EeDmac::kChcrTagInterruptMask) == 0U,
+          "the regression keeps CHCR.TIE disabled for both tags");
     check(bus.read32(vif1Stat, value).succeeded() &&
               ((value & hardware_data::ee::kVif1StatusFields[12].mask) >>
                hardware_data::ee::kVif1StatusFields[12].shift) == 0U,
-          "IRQ without TIE leaves the following tag and payload QWs in the VIF1 FIFO");
+          "IRQ without TIE allows the chain to drain both tags and payloads");
     check(bus.read32(dmacStat, value).succeeded() &&
               (value & (1U << hardware_data::ee::kEeDmaChannels[1].number)) != 0U,
           "IRQ without TIE latches the VIF1 DMA completion flag");
