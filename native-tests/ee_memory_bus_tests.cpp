@@ -32,6 +32,13 @@ void installMapping(droidsx2::core::ps2::EeCop0& cop0,
     check(cop0.tlbWriteIndexed(), "install a virtual-to-physical TLB mapping");
 }
 
+void writeDmaTestQword(
+    droidsx2::core::ps2::EeMemory& memory,
+    std::uint32_t address,
+    std::uint64_t low,
+    std::uint64_t high,
+    const char* description);
+
 void testDirectMappedKernelSegments() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
