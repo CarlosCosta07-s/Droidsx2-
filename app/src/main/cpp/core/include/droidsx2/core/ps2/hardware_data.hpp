@@ -727,6 +727,7 @@ inline constexpr std::uint8_t kRegisterTex0_2 = 0x07U;
 inline constexpr std::uint8_t kRegisterTex2_1 = 0x16U;
 inline constexpr std::uint8_t kRegisterTex2_2 = 0x17U;
 inline constexpr std::uint8_t kRegisterTexclut = 0x1CU;
+inline constexpr std::uint8_t kRegisterTexa = 0x3BU;
 inline constexpr std::uint8_t kRegisterTexflush = 0x3FU;
 inline constexpr std::uint64_t kTex2RegisterUpdateMask =
     (0x3FULL << 20U) | (0x3FFFULL << 37U) | (0x0FULL << 51U) |

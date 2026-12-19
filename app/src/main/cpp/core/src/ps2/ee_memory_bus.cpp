@@ -889,6 +889,30 @@ bool EeMemoryBus::readGsIndexedTexel(
         textureBufferWidthUnits64, x, y, entry);
 }
 
+bool EeMemoryBus::readGsIndexedTexelRgba(
+    std::uint64_t tex0,
+    std::uint32_t textureBasePointer,
+    std::uint32_t textureBufferWidthUnits64,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::uint32_t& rgba8888) const noexcept {
+    GsClutEntry entry{};
+    if (!gsClut_.resolveIndexedTexel(
+            gsLocalMemory_, tex0, textureBasePointer,
+            textureBufferWidthUnits64, x, y, entry)) {
+        return false;
+    }
+
+    std::uint64_t texa = 0U;
+    const std::uint32_t texaOffset =
+        static_cast<std::uint32_t>(hardware_data::gs::kRegisterTexa) * 0x10U;
+    for (std::uint32_t byte = 0U; byte < 8U; ++byte) {
+        texa |= static_cast<std::uint64_t>(
+                    gsRegisterPage0_[texaOffset + byte]) << (byte * 8U);
+    }
+    return GsClut::expandEntryToRgba(entry, texa, rgba8888);
+}
+
 std::uint64_t EeMemoryBus::gsImageTransferPixelsRemaining() const noexcept {
     if (!gsHostToLocalTransferActive_ ||
         gsTransferPixelsWritten_ >= gsTransferPixelsTotal_) {

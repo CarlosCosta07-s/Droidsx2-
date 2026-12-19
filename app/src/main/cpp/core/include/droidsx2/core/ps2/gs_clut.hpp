@@ -32,9 +32,16 @@ public:
     bool readEntry(std::uint32_t index, GsClutEntry& entry) const noexcept;
 
     /**
+     * Expands one raw CLUT word to 0xAABBGGRR. TEXA is the raw GS TEXA
+     * register value; PSMCT16/24 apply TA0/TA1 and AEM as appropriate.
+     */
+    static bool expandEntryToRgba(const GsClutEntry& entry,
+                                  std::uint64_t texa,
+                                  std::uint32_t& rgba8888) noexcept;
+
+    /**
      * Reads a PSMT8/PSMT4 index from GS VRAM and resolves CSM2 CPSM16/32/24
-     * entries. Thirty-two/24-bit entries use the GS 16-color block swizzle;
-     * returned words remain raw until the texture pipeline applies TEXA.
+     * entries. Thirty-two/24-bit entries use the GS 16-color block swizzle.
      */
     bool resolveIndexedTexel(const GsLocalMemory& localMemory,
                              std::uint64_t tex0,

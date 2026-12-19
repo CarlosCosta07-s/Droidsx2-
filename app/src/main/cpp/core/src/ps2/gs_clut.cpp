@@ -117,6 +117,55 @@ bool GsClut::readEntry(std::uint32_t index, GsClutEntry& entry) const noexcept {
     return true;
 }
 
+bool GsClut::expandEntryToRgba(
+    const GsClutEntry& entry,
+    std::uint64_t texa,
+    std::uint32_t& rgba8888) noexcept {
+    if (!entry.valid) {
+        return false;
+    }
+
+    const std::uint32_t ta0 = static_cast<std::uint32_t>(texa & 0xFFU);
+    const bool alphaExpansionMode = ((texa >> 15U) & 1U) != 0U;
+    const std::uint32_t ta1 =
+        static_cast<std::uint32_t>((texa >> 32U) & 0xFFU);
+    std::uint32_t expanded = 0U;
+
+    switch (entry.colorStorageMode) {
+    case hardware_data::gs::kClutPsmct32:
+        expanded = entry.rawValue;
+        break;
+    case hardware_data::gs::kClutPsmct24:
+        // CSM2 CPSM24 is a compatibility path: the GS CLUT is fetched and
+        // cached in 32-bit lanes, with the upper source byte preserved.
+        // TEXA's TA0/AEM expansion applies to direct 24-bit texture texels,
+        // not to this already-loaded CLUT word.
+        expanded = entry.rawValue;
+        break;
+    case hardware_data::gs::kClutPsmct16: {
+        const std::uint16_t color =
+            static_cast<std::uint16_t>(entry.rawValue & 0xFFFFU);
+        const std::uint32_t red =
+            (static_cast<std::uint32_t>(color) & 0x001FU) << 3U;
+        const std::uint32_t green =
+            (static_cast<std::uint32_t>(color) & 0x03E0U) << 6U;
+        const std::uint32_t blue =
+            (static_cast<std::uint32_t>(color) & 0x7C00U) << 9U;
+        const std::uint32_t alpha =
+            alphaExpansionMode && color == 0U
+                ? 0U
+                : ((color & 0x8000U) != 0U ? ta1 : ta0);
+        expanded = red | green | blue | (alpha << 24U);
+        break;
+    }
+    default:
+        return false;
+    }
+
+    rgba8888 = expanded;
+    return true;
+}
+
 bool GsClut::resolveIndexedTexel(
     const GsLocalMemory& localMemory,
     std::uint64_t tex0,

@@ -144,6 +144,12 @@ public:
                             std::uint32_t x,
                             std::uint32_t y,
                             GsClutEntry& entry) const noexcept;
+    bool readGsIndexedTexelRgba(std::uint64_t tex0,
+                                std::uint32_t textureBasePointer,
+                                std::uint32_t textureBufferWidthUnits64,
+                                std::uint32_t x,
+                                std::uint32_t y,
+                                std::uint32_t& rgba8888) const noexcept;
     std::uint64_t gsImageTransferPixelsRemaining() const noexcept;
 
     /** Converts a failed bus access into the corresponding R5900 exception. */

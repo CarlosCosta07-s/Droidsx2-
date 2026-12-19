@@ -460,15 +460,62 @@ void uploadPaletteRow(EeMemoryBus& bus,
     }
 }
 
+void testTexaExpandsCpsm16AndCpsm24AndPreservesCpsm32() {
+    const std::uint64_t texa =
+        0x35ULL | (1ULL << 15U) | (0xD0ULL << 32U);
+    std::uint32_t rgba = 0U;
+
+    check(GsClut::expandEntryToRgba(
+              GsClutEntry{0x801FU, hardware_data::gs::kClutPsmct16, true},
+              texa, rgba) &&
+              rgba == 0xD00000F8U,
+          "TEXA chooses TA1 for a PSMCT16 texel with its alpha bit set");
+    check(GsClut::expandEntryToRgba(
+              GsClutEntry{0x03E0U, hardware_data::gs::kClutPsmct16, true},
+              texa, rgba) &&
+              rgba == 0x3500F800U,
+          "TEXA chooses TA0 for a PSMCT16 texel with its alpha bit clear");
+    check(GsClut::expandEntryToRgba(
+              GsClutEntry{0x0000U, hardware_data::gs::kClutPsmct16, true},
+              texa, rgba) &&
+              rgba == 0U,
+          "AEM makes the all-zero PSMCT16 texel transparent");
+
+    check(GsClut::expandEntryToRgba(
+              GsClutEntry{0xAB112233U, hardware_data::gs::kClutPsmct24, true},
+              texa, rgba) &&
+              rgba == 0xAB112233U,
+          "CPSM24 CSM2 preserves the complete cached 32-bit CLUT lane");
+    check(GsClut::expandEntryToRgba(
+              GsClutEntry{0xAB000000U, hardware_data::gs::kClutPsmct24, true},
+              texa, rgba) &&
+              rgba == 0xAB000000U,
+          "CPSM24 CSM2 does not overwrite the cached high byte using TEXA");
+
+    check(GsClut::expandEntryToRgba(
+              GsClutEntry{0xA1B2C3D4U, hardware_data::gs::kClutPsmct32, true},
+              texa, rgba) &&
+              rgba == 0xA1B2C3D4U,
+          "PSMCT32 preserves its native RGBA value without TEXA replacement");
+    check(!GsClut::expandEntryToRgba(
+              GsClutEntry{0U, hardware_data::gs::kClutPsmct16s, true},
+              texa, rgba),
+          "PSMCT16S color expansion remains unsupported with its swizzled source");
+    check(!GsClut::expandEntryToRgba(
+              GsClutEntry{}, texa, rgba),
+          "invalid CLUT entries cannot be expanded");
+}
+
 void testEeMemoryBusResolvesIndexedTexelsFromTheLoadedClut() {
     EeMemory memory;
     EeCop0 cop0;
     cop0.reset();
     EeMemoryBus bus(memory, cop0);
     std::array<std::uint16_t, 16U> palette{};
-    for (std::uint32_t i = 0U; i < palette.size(); ++i) {
-        palette[i] = static_cast<std::uint16_t>(0xC100U + i);
-    }
+    palette[0] = 0x801FU; // red, alpha bit set
+    palette[1] = 0x03E0U; // green, alpha bit clear
+    palette[14] = 0x7C00U; // blue, alpha bit clear
+    palette[15] = 0x0000U; // zero texel for AEM
     uploadPaletteRow(bus, 0x24U, palette);
 
     // Upload an 8x1 PSMT4 texture whose first nibbles are 0, 1, 14, 15.
@@ -493,17 +540,27 @@ void testEeMemoryBusResolvesIndexedTexelsFromTheLoadedClut() {
     const std::uint64_t tex0 = makeTex0(
         hardware_data::gs::kPsmt4, 0x24U,
         hardware_data::gs::kClutPsmct16, 1U, 0U, 1U);
-    check(bus.write64(0xB20001C0U, makeTexclut(1U, 1U, 7U)).succeeded() &&
+    constexpr std::uint64_t texa =
+        0x40ULL | (1ULL << 15U) | (0xC0ULL << 32U);
+    check(bus.write64(0xB20003B0U, texa).succeeded() &&
+              bus.write64(0xB20001C0U, makeTexclut(1U, 1U, 7U)).succeeded() &&
               bus.write64(0xB2000060U, tex0).succeeded(),
-          "load the CSM2 PSMT4 palette through TEXCLUT and TEX0");
+          "write TEXA and load the CSM2 PSMT4 palette through TEXCLUT/TEX0");
 
     constexpr std::uint32_t expectedIndices[4] = {0U, 1U, 14U, 15U};
+    constexpr std::uint32_t expectedRgba[4] = {
+        0xC00000F8U, 0x4000F800U, 0x40F80000U, 0x00000000U};
     for (std::uint32_t x = 0U; x < 4U; ++x) {
         GsClutEntry resolved{};
         check(bus.readGsIndexedTexel(
                   tex0, 0x100U, 2U, x, 0U, resolved) &&
                   resolved.rawValue == palette[expectedIndices[x]],
               "EE memory bus resolves a PSMT4 texel through the loaded CLUT");
+        std::uint32_t rgba8888 = 0xDEADBEEFU;
+        check(bus.readGsIndexedTexelRgba(
+                  tex0, 0x100U, 2U, x, 0U, rgba8888) &&
+                  rgba8888 == expectedRgba[x],
+              "TEXA expands PSMCT16 CLUT entries to RGBA and applies AEM");
     }
 }
 
@@ -568,6 +625,7 @@ int main() {
     testPsmt8Csm2CsaWrapsTheTemporaryClutAndResolvesIndices();
     testPsmt4Csm2HonorsCsaAndResolvesNibbleIndices();
     testCsm2SupportsPsmct32AndPsmct24Palettes();
+    testTexaExpandsCpsm16AndCpsm24AndPreservesCpsm32();
     testCldReloadAndBasePointerCacheRules();
     testUnsupportedCsm2InputsFailWithoutCacheMutation();
     testEeMemoryBusResolvesIndexedTexelsFromTheLoadedClut();
