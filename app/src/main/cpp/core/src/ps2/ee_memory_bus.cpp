@@ -23,6 +23,10 @@ constexpr std::uint64_t kGsCsrResetReadback = 0x00000000551B4000ULL;
 constexpr std::uint32_t kGsBusDirOffset = 0x040U;
 constexpr std::uint32_t kGsCsrOffset = 0x000U;
 constexpr std::uint32_t kGsImrOffset = 0x010U;
+constexpr std::uint32_t kGifRegistersStart = 0x10003000U;
+constexpr std::uint32_t kGifRegistersEnd = 0x10003800U;
+constexpr std::uint32_t kGifFifoStart = 0x10006000U;
+constexpr std::uint32_t kGifFifoEnd = 0x10007000U;
 
 constexpr bool isSupportedWidth(std::uint8_t width) noexcept {
     return width == 1U || width == 2U || width == 4U || width == 8U || width == 16U;
@@ -238,8 +242,7 @@ void EeMemoryBus::resetGsRegisters() noexcept {
     gsPrivilegedPage1_.fill(0U);
     gsCsrStatus_ = kGsCsrResetReadback;
     gsImr_ = 0x00007F00U;
-    gsBusDirectionToEe_ = false;
-    gsOperationHeld_ = false;
+    gif_.setBusDirectionToEe(false);
 }
 
 void EeMemoryBus::writeGsCsr(std::uint32_t value) noexcept {
@@ -288,12 +291,7 @@ bool EeMemoryBus::writeGsRegister(
     const std::uint32_t offset = physicalAddress - kGsPrivilegedPage1Start;
     // BUSDIR is a side-effecting 64-bit write in the PCSX2 GS page-1 handler.
     if (offset == kGsBusDirOffset && width == 8U) {
-        gsBusDirectionToEe_ = (value & 1U) != 0U;
-        if (gsBusDirectionToEe_) {
-            // The hardware requests a GIF flush and marks the operation held.
-            // Keep only the control state until the Droidsx2 GIF path is connected.
-            gsOperationHeld_ = true;
-        }
+        gif_.setBusDirectionToEe((value & 1U) != 0U);
         for (std::uint8_t byte = 0U; byte < width; ++byte) {
             gsPrivilegedPage1_[offset + byte] = static_cast<std::uint8_t>(
                 (value >> (static_cast<std::uint32_t>(byte) * 8U)) & 0xFFU);
@@ -326,12 +324,57 @@ bool EeMemoryBus::writeGsRegister(
     return true;
 }
 
+void EeMemoryBus::dispatchGifAdWrite(
+    void* context,
+    std::uint8_t gsRegister,
+    std::uint64_t value) noexcept {
+    if (context != nullptr) {
+        static_cast<EeMemoryBus*>(context)->applyGifAdWrite(gsRegister, value);
+    }
+}
+
+void EeMemoryBus::applyGifAdWrite(
+    std::uint8_t gsRegister,
+    std::uint64_t value) noexcept {
+    if (gsRegister <= 0x54U) {
+        const std::uint32_t offset = static_cast<std::uint32_t>(gsRegister) * 0x10U;
+        if (offset + 8U <= gsRegisterPage0_.size()) {
+            for (std::uint32_t byte = 0U; byte < 8U; ++byte) {
+                gsRegisterPage0_[offset + byte] = static_cast<std::uint8_t>(
+                    (value >> (byte * 8U)) & 0xFFU);
+            }
+        }
+        return;
+    }
+
+    if (gsRegister == 0x60U) { // SIGNAL
+        const std::uint32_t signalId = static_cast<std::uint32_t>(value);
+        for (std::uint32_t byte = 0U; byte < 4U; ++byte) {
+            gsPrivilegedPage1_[0x80U + byte] = static_cast<std::uint8_t>(
+                (signalId >> (byte * 8U)) & 0xFFU);
+        }
+        gsCsrStatus_ |= 1U << 0U;
+    } else if (gsRegister == 0x61U) { // FINISH
+        gsCsrStatus_ |= 1U << 1U;
+    } else if (gsRegister == 0x62U) { // LABEL
+        const std::uint32_t label = static_cast<std::uint32_t>(value);
+        for (std::uint32_t byte = 0U; byte < 4U; ++byte) {
+            gsPrivilegedPage1_[0x84U + byte] = static_cast<std::uint8_t>(
+                (label >> (byte * 8U)) & 0xFFU);
+        }
+    }
+}
+
 bool EeMemoryBus::readDevice(
     std::uint32_t physicalAddress,
     std::uint8_t width,
     std::uint64_t& value) const noexcept {
     if (timers_.read(physicalAddress, width, value)) {
         return true;
+    }
+
+    if (physicalAddress >= kGifRegistersStart && physicalAddress < kGifRegistersEnd) {
+        return gif_.readRegister(physicalAddress - kGifRegistersStart, width, value);
     }
 
     if ((physicalAddress >= kGsRegisterPage0Start &&
@@ -384,6 +427,15 @@ bool EeMemoryBus::writeDevice(
     std::uint64_t value) noexcept {
     if (timers_.write(physicalAddress, width, value)) {
         return true;
+    }
+
+    if (physicalAddress >= kGifRegistersStart && physicalAddress < kGifRegistersEnd) {
+        return gif_.writeRegister(
+            physicalAddress - kGifRegistersStart,
+            width,
+            value,
+            this,
+            &EeMemoryBus::dispatchGifAdWrite);
     }
 
     if ((physicalAddress >= kGsRegisterPage0Start &&
@@ -724,6 +776,16 @@ EeMemoryAccessResult EeMemoryBus::write128(
     std::uint64_t high) noexcept {
     auto result = translate(virtualAddress, 16U, EeTlbAccess::Write);
     if (!result.succeeded()) return result;
+
+    if (result.physicalAddress >= kGifFifoStart &&
+        result.physicalAddress < kGifFifoEnd) {
+        if ((result.physicalAddress & 0x0FU) != 0U ||
+            !gif_.writePath2Qword(
+                low, high, this, &EeMemoryBus::dispatchGifAdWrite)) {
+            result.fault = EeMemoryFault::BusError;
+        }
+        return result;
+    }
 
     if (result.physicalAddress > 0xFFFFFFF7U) {
         result.fault = EeMemoryFault::BusError;

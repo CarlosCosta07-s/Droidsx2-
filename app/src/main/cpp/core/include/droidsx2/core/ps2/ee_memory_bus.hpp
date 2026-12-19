@@ -1,6 +1,7 @@
 #pragma once
 
 #include "droidsx2/core/ps2/ee_cop0.hpp"
+#include "droidsx2/core/ps2/gif_unit.hpp"
 #include "droidsx2/core/ps2/ee_memory.hpp"
 #include "droidsx2/core/ps2/ee_timers.hpp"
 
@@ -99,8 +100,9 @@ public:
     /** Advances the provisional EE clock and its root counters. */
     void advanceCycles(std::uint32_t cycles) noexcept { timers_.advanceCycles(cycles); }
     const EeTimers& timers() const noexcept { return timers_; }
-    bool gsBusDirectionToEe() const noexcept { return gsBusDirectionToEe_; }
-    bool gsOperationHeld() const noexcept { return gsOperationHeld_; }
+    const GifUnit& gifUnit() const noexcept { return gif_; }
+    bool gsBusDirectionToEe() const noexcept { return gif_.busDirectionToEe(); }
+    bool gsOperationHeld() const noexcept { return gif_.operationHeld(); }
 
     /** Converts a failed bus access into the corresponding R5900 exception. */
     EeExceptionResult enterExceptionForFault(
@@ -144,6 +146,10 @@ private:
     void writeGsCsr(std::uint32_t value) noexcept;
     void writeGsImr(std::uint32_t value) noexcept;
     void resetGsRegisters() noexcept;
+    static void dispatchGifAdWrite(void* context,
+                                   std::uint8_t gsRegister,
+                                   std::uint64_t value) noexcept;
+    void applyGifAdWrite(std::uint8_t gsRegister, std::uint64_t value) noexcept;
 
     EeMemory& memory_;
     EeCop0& cop0_;
@@ -154,8 +160,7 @@ private:
     std::array<std::uint8_t, 0x1000U> gsPrivilegedPage1_{};
     std::uint64_t gsCsrStatus_ = 0x00000000551B4000ULL;
     std::uint32_t gsImr_ = 0x00007F00U;
-    bool gsBusDirectionToEe_ = false;
-    bool gsOperationHeld_ = false;
+    GifUnit gif_{};
 
 };
 

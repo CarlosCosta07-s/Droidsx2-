@@ -1,0 +1,170 @@
+#include "droidsx2/core/ps2/gif_unit.hpp"
+
+#include <cstdint>
+#include <iostream>
+
+namespace {
+using droidsx2::core::ps2::GifUnit;
+
+int failures = 0;
+std::uint32_t callbackCount = 0U;
+std::uint8_t callbackRegister = 0xFFU;
+std::uint64_t callbackValue = 0U;
+
+void check(bool condition, const char* message) {
+    if (!condition) {
+        ++failures;
+        std::cerr << "[FAIL] " << message << '\n';
+    }
+}
+
+void captureAdWrite(void*, std::uint8_t reg, std::uint64_t value) noexcept {
+    ++callbackCount;
+    callbackRegister = reg;
+    callbackValue = value;
+}
+
+void resetCallback() {
+    callbackCount = 0U;
+    callbackRegister = 0xFFU;
+    callbackValue = 0U;
+}
+
+void testGifControlRegisters() {
+    GifUnit gif;
+    std::uint64_t value = 0U;
+
+    check(gif.readRegister(GifUnit::kRegisterStatus, 4U, value) && value == 0U,
+          "GIF STAT starts clear after reset");
+
+    check(gif.writeRegister(GifUnit::kRegisterMode, 4U, 0xFFFFFFFFU),
+          "GIF MODE write is accepted");
+    check(gif.readRegister(GifUnit::kRegisterMode, 4U, value) && value == 0x5U,
+          "GIF MODE retains only M3R and IMT bits");
+    check(gif.readRegister(GifUnit::kRegisterStatus, 4U, value) &&
+              (value & 0x5U) == 0x5U,
+          "GIF STAT reflects the selected mode bits");
+
+    check(gif.writeRegister(GifUnit::kRegisterControl, 4U, 1U << 3U),
+          "GIF CTRL PSE pause bit is accepted");
+    check(gif.readRegister(GifUnit::kRegisterControl, 4U, value) &&
+              value == (1U << 3U),
+          "GIF CTRL reports the retained PSE bit");
+
+    check(gif.writeRegister(GifUnit::kRegisterControl, 4U, 1U),
+          "GIF CTRL reset command is accepted");
+    check(gif.readRegister(GifUnit::kRegisterMode, 4U, value) && value == 0U,
+          "GIF CTRL reset restores MODE");
+    check(gif.readRegister(GifUnit::kRegisterControl, 4U, value) && value == 0U,
+          "GIF CTRL reset self-clears");
+}
+
+void testPackedAdTagAndCallback() {
+    GifUnit gif;
+    resetCallback();
+
+    constexpr std::uint64_t tag =
+        1ULL | (1ULL << 15U) | (1ULL << 60U);
+    constexpr std::uint64_t payload = 0x8877665544332211ULL;
+
+    check(gif.writePath2Qword(tag, 0xEU, nullptr, captureAdWrite),
+          "Path-2 accepts a packed A+D GIFtag");
+    check(gif.path2Format() == GifUnit::Path2Format::Packed &&
+              gif.path2Active(),
+          "GIFtag starts the packed transfer state");
+
+    check(gif.writePath2Qword(payload, 0x00U, nullptr, captureAdWrite),
+          "Path-2 accepts its A+D payload qword");
+    check(callbackCount == 1U && callbackRegister == 0U &&
+              callbackValue == payload,
+          "packed A+D item dispatches the GS register index and 64-bit payload");
+    check(gif.adWriteCount() == 1U && gif.lastAdRegister() == 0U &&
+              gif.lastAdValue() == payload,
+          "GIF records the latest A+D write for diagnostics");
+    check(gif.path2Format() == GifUnit::Path2Format::Idle &&
+              !gif.path2Active() && gif.fifoQwordCount() == 0U,
+          "EOP completes the Path-2 packet and clears its active state");
+    check(gif.processedQwords() == 2U,
+          "GIF processed both the tag and its payload qword");
+}
+
+void testRegListAndImagePacketLengths() {
+    GifUnit gif;
+    const std::uint64_t regListTag =
+        1ULL | (1ULL << 15U) | (1ULL << 58U) | (3ULL << 60U);
+    check(gif.writePath2Qword(regListTag, 0x321U),
+          "Path-2 accepts a REGLIST tag with three registers");
+    check(gif.path2Format() == GifUnit::Path2Format::RegList,
+          "REGLIST tag selects the register-list parser state");
+    check(gif.writePath2Qword(0x1111U, 0x2222U) &&
+              gif.writePath2Qword(0x3333U, 0x4444U),
+          "REGLIST parser consumes two 64-bit values per qword");
+    check(gif.path2Format() == GifUnit::Path2Format::Idle &&
+              !gif.path2Active(),
+          "odd-sized REGLIST packet ends after its padded final qword");
+
+    const std::uint64_t imageTag =
+        2ULL | (1ULL << 15U) | (2ULL << 58U);
+    check(gif.writePath2Qword(imageTag, 0U),
+          "Path-2 accepts an IMAGE GIFtag");
+    check(gif.path2Format() == GifUnit::Path2Format::Image,
+          "IMAGE tag selects image payload state");
+    check(gif.writePath2Qword(0xAAU, 0xBBU) &&
+              gif.path2Format() == GifUnit::Path2Format::Image,
+          "IMAGE parser retains state until NLOOP qwords are consumed");
+    check(gif.writePath2Qword(0xCCU, 0xDDU) &&
+              gif.path2Format() == GifUnit::Path2Format::Idle &&
+              !gif.path2Active(),
+          "IMAGE packet completes after its declared qword count");
+}
+
+void testFifoBackpressureAndBusDirection() {
+    GifUnit gif;
+    resetCallback();
+    check(gif.writeRegister(GifUnit::kRegisterControl, 4U, 1U << 3U),
+          "GIF FIFO test pauses packet consumption");
+    for (std::size_t i = 0U; i < GifUnit::kFifoCapacityQwords; ++i) {
+        check(gif.writePath2Qword(i, i + 1U, nullptr, captureAdWrite),
+              "GIF FIFO accepts data up to its 16-QW capacity while paused");
+    }
+    check(!gif.writePath2Qword(0xAAU, 0xBBU, nullptr, captureAdWrite),
+          "GIF FIFO rejects a seventeenth queued qword while full");
+    check(gif.fifoQwordCount() == GifUnit::kFifoCapacityQwords,
+          "GIF FIFO count is capped at 16 QW");
+
+    std::uint64_t status = 0U;
+    check(gif.readRegister(GifUnit::kRegisterStatus, 4U, status) &&
+              ((status >> 24U) & 0x1FU) == 16U &&
+              (status & (1U << 7U)) != 0U,
+          "GIF STAT reports full FIFO occupancy and P2Q");
+
+    check(gif.writeRegister(GifUnit::kRegisterControl, 4U, 1U),
+          "GIF CTRL reset clears a full paused FIFO");
+    check(gif.fifoQwordCount() == 0U,
+          "GIF reset clears the FIFO count");
+
+    gif.setBusDirectionToEe(true);
+    check(gif.busDirectionToEe() && gif.operationHeld(),
+          "BUSDIR GS-to-EE direction sets GIF DIR and OPH");
+    check(!gif.writePath2Qword(1U, 2U),
+          "Path-2 upload is rejected while GIF direction is GS-to-EE");
+    gif.setBusDirectionToEe(false);
+    check(!gif.busDirectionToEe() && !gif.operationHeld(),
+          "BUSDIR EE-to-GS direction clears the output-held state");
+}
+
+} // namespace
+
+int main() {
+    testGifControlRegisters();
+    testPackedAdTagAndCallback();
+    testRegListAndImagePacketLengths();
+    testFifoBackpressureAndBusDirection();
+
+    if (failures != 0) {
+        std::cerr << failures << " GIF unit test(s) failed.\n";
+        return 1;
+    }
+    std::cout << "All Droidsx2 GIF unit tests passed.\n";
+    return 0;
+}

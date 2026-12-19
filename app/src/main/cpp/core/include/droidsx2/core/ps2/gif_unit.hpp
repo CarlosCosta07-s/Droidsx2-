@@ -1,0 +1,138 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
+namespace droidsx2::core::ps2 {
+
+/**
+ * First-stage PlayStation 2 GIF front end.
+ *
+ * This unit models the GIF control/status registers, the 16-QW path-2 FIFO,
+ * and incremental GIFtag accounting. It recognizes packed A+D payloads and
+ * reports them to the caller. It does not implement VIF paths, DMA path 3,
+ * image uploads to GS local memory, or rasterization.
+ */
+class GifUnit final {
+public:
+    static constexpr std::uint32_t kRegisterControl = 0x000U;
+    static constexpr std::uint32_t kRegisterMode = 0x010U;
+    static constexpr std::uint32_t kRegisterStatus = 0x020U;
+    static constexpr std::uint32_t kRegisterTag0 = 0x040U;
+    static constexpr std::uint32_t kRegisterTag1 = 0x050U;
+    static constexpr std::uint32_t kRegisterTag2 = 0x060U;
+    static constexpr std::uint32_t kRegisterTag3 = 0x070U;
+    static constexpr std::uint32_t kRegisterCount = 0x080U;
+    static constexpr std::uint32_t kRegisterPath3Count = 0x090U;
+    static constexpr std::uint32_t kRegisterPath3Tag = 0x0A0U;
+
+    static constexpr std::size_t kFifoCapacityQwords = 16U;
+
+    using AdWriteCallback = void (*)(void* context,
+                                     std::uint8_t gsRegister,
+                                     std::uint64_t value) noexcept;
+
+    enum class Path2Format : std::uint8_t {
+        Idle = 0,
+        Packed = 1,
+        RegList = 2,
+        Image = 3
+    };
+
+    GifUnit() noexcept = default;
+
+    void reset() noexcept;
+
+    bool readRegister(
+        std::uint32_t offset,
+        std::uint8_t width,
+        std::uint64_t& value) const noexcept;
+
+    bool writeRegister(
+        std::uint32_t offset,
+        std::uint8_t width,
+        std::uint64_t value,
+        void* callbackContext = nullptr,
+        AdWriteCallback callback = nullptr) noexcept;
+
+    bool writePath2Qword(
+        std::uint64_t low,
+        std::uint64_t high,
+        void* callbackContext = nullptr,
+        AdWriteCallback callback = nullptr) noexcept;
+
+    void setBusDirectionToEe(bool enabled) noexcept;
+
+    bool busDirectionToEe() const noexcept { return busDirectionToEe_; }
+    bool operationHeld() const noexcept { return operationHeld_; }
+    std::uint8_t fifoQwordCount() const noexcept {
+        return static_cast<std::uint8_t>(fifoCount_);
+    }
+    bool path2Active() const noexcept { return path2Active_; }
+    Path2Format path2Format() const noexcept { return path2Format_; }
+    std::uint64_t processedQwords() const noexcept { return processedQwords_; }
+    std::uint64_t adWriteCount() const noexcept { return adWriteCount_; }
+    std::uint8_t lastAdRegister() const noexcept { return lastAdRegister_; }
+    std::uint64_t lastAdValue() const noexcept { return lastAdValue_; }
+
+private:
+    struct Qword final {
+        std::uint64_t low = 0U;
+        std::uint64_t high = 0U;
+    };
+
+    bool paused() const noexcept { return (control_ & (1U << 3U)) != 0U; }
+    void drainFifo(void* callbackContext, AdWriteCallback callback) noexcept;
+    void consumeQword(
+        const Qword& qword,
+        void* callbackContext,
+        AdWriteCallback callback) noexcept;
+    void beginTag(const Qword& qword) noexcept;
+    void consumePackedQword(
+        const Qword& qword,
+        void* callbackContext,
+        AdWriteCallback callback) noexcept;
+    void consumeRegListQword(const Qword& qword) noexcept;
+    void finishTag() noexcept;
+    std::uint32_t statusRegister() const noexcept;
+    std::uint32_t registerValue(std::uint32_t registerOffset) const noexcept;
+    bool mergeRegisterWrite(std::uint32_t registerOffset,
+                            std::uint8_t lane,
+                            std::uint8_t width,
+                            std::uint32_t value) noexcept;
+
+    std::array<Qword, kFifoCapacityQwords> fifo_{};
+    std::size_t fifoRead_ = 0U;
+    std::size_t fifoWrite_ = 0U;
+    std::size_t fifoCount_ = 0U;
+
+    std::uint32_t control_ = 0U;
+    std::uint32_t mode_ = 0U;
+    std::uint32_t tag0_ = 0U;
+    std::uint32_t tag1_ = 0U;
+    std::uint32_t tag2_ = 0U;
+    std::uint32_t tag3_ = 0U;
+    std::uint32_t path3Count_ = 0U;
+    std::uint32_t path3Tag_ = 0U;
+
+    Path2Format path2Format_ = Path2Format::Idle;
+    std::uint64_t registerDescriptors_ = 0U;
+    std::uint32_t loopsRemaining_ = 0U;
+    std::uint32_t valuesRemaining_ = 0U;
+    std::uint32_t qwordsRemaining_ = 0U;
+    std::uint8_t registerCount_ = 0U;
+    std::uint8_t registerIndex_ = 0U;
+    bool tagEndOfPacket_ = false;
+    bool path2Active_ = false;
+
+    bool busDirectionToEe_ = false;
+    bool operationHeld_ = false;
+
+    std::uint64_t processedQwords_ = 0U;
+    std::uint64_t adWriteCount_ = 0U;
+    std::uint64_t lastAdValue_ = 0U;
+    std::uint8_t lastAdRegister_ = 0xFFU;
+};
+
+} // namespace droidsx2::core::ps2

@@ -498,6 +498,66 @@ void testPcsx2IopHardwarePage3ToolRegisters() {
           "IOP page-3 generic hardware byte round-trips through private backing storage");
 }
 
+void testGifRegistersAndPath2Fifo() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    std::uint32_t mode = 0U;
+    check(bus.write32(0xB0003010U, 0x5U).succeeded(),
+          "GIF MODE accepts M3R and IMT mode bits");
+    check(bus.read32(0xB0003010U, mode).succeeded() && mode == 0x5U,
+          "GIF MODE readback retains supported mode bits");
+
+    std::uint32_t status = 0U;
+    check(bus.read32(0xB0003020U, status).succeeded() &&
+              (status & 0x5U) == 0x5U,
+          "GIF STAT reflects M3R and IMT mode state");
+
+    check(bus.write32(0xB0003000U, 1U << 3U).succeeded(),
+          "GIF CTRL pauses Path-2 packet consumption");
+    constexpr std::uint64_t packedAdTag =
+        1ULL | (1ULL << 15U) | (1ULL << 60U); // NLOOP=1, EOP=1, NREG=1.
+    check(bus.write128(0xB0006000U, packedAdTag, 0xEU).succeeded(),
+          "GIF FIFO accepts a 128-bit packed A+D tag");
+    constexpr std::uint64_t gsRegisterValue = 0x1122334455667788ULL;
+    check(bus.write128(0xB0006000U, gsRegisterValue, 0x00U).succeeded(),
+          "GIF FIFO queues a packed A+D payload qword");
+    check(bus.gifUnit().fifoQwordCount() == 2U &&
+              bus.gifUnit().adWriteCount() == 0U,
+          "paused GIF retains two qwords without consuming the packet");
+
+    check(bus.read32(0xB0003020U, status).succeeded() &&
+              ((status >> 24U) & 0x1FU) == 2U &&
+              (status & (1U << 7U)) != 0U &&
+              (status & (1U << 3U)) != 0U,
+          "GIF STAT reports Path-2 queued state, pause and FIFO occupancy");
+
+    check(bus.write32(0xB0003000U, 0U).succeeded(),
+          "clearing GIF CTRL PSE resumes Path-2 packet consumption");
+    check(bus.gifUnit().fifoQwordCount() == 0U &&
+              bus.gifUnit().adWriteCount() == 1U &&
+              bus.gifUnit().lastAdRegister() == 0U &&
+              bus.gifUnit().lastAdValue() == gsRegisterValue,
+          "Path-2 parser dispatches the packed A+D GS register write");
+    check(bus.read32(0xB0003020U, status).succeeded() &&
+              ((status >> 24U) & 0x1FU) == 0U &&
+              (status & (1U << 7U)) == 0U,
+          "GIF STAT clears FIFO occupancy when queued packet data is consumed");
+
+    constexpr std::uint64_t gsBusDir = 0xB2001040ULL;
+    check(bus.write64(static_cast<std::uint32_t>(gsBusDir), 1U).succeeded() &&
+              bus.gsBusDirectionToEe() && bus.gsOperationHeld(),
+          "GS BUSDIR changes the integrated GIF unit to GS-to-EE direction");
+    check(!bus.write128(0xB0006000U, packedAdTag, 0xEU).succeeded(),
+          "GIF Path-2 writes are blocked while BUSDIR selects GS-to-EE");
+    check(bus.write64(static_cast<std::uint32_t>(gsBusDir), 0U).succeeded() &&
+              !bus.gsBusDirectionToEe() && !bus.gsOperationHeld(),
+          "GS BUSDIR restores EE-to-GS Path-2 direction");
+}
+
 void testBootstrapMmioAndEeRootCounters() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -552,6 +612,7 @@ int main() {
     testPcsx2GsPrivilegedRegisters();
     testPcsx2Gs128BitRegisterAccessAndBusDirection();
     testPcsx2GsRegisterPage0SMode1Write();
+    testGifRegistersAndPath2Fifo();
     testBootstrapMmioAndEeRootCounters();
     testScratchpadTlbMapping();
 

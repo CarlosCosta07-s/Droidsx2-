@@ -53,3 +53,9 @@ target_link_libraries(droidsx2_ee_arm64_executable_cache_tests PRIVATE droidsx2_
 target_compile_features(droidsx2_ee_arm64_executable_cache_tests PRIVATE cxx_std_17)
 target_compile_options(droidsx2_ee_arm64_executable_cache_tests PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME droidsx2_ee_arm64_executable_cache_tests COMMAND droidsx2_ee_arm64_executable_cache_tests)
+
+add_executable(droidsx2_gif_unit_tests gif_unit_tests.cpp)
+target_link_libraries(droidsx2_gif_unit_tests PRIVATE droidsx2_engine)
+target_compile_features(droidsx2_gif_unit_tests PRIVATE cxx_std_17)
+target_compile_options(droidsx2_gif_unit_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME droidsx2_gif_unit_tests COMMAND droidsx2_gif_unit_tests)
