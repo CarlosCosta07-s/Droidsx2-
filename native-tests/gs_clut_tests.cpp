@@ -761,7 +761,7 @@ void testCsm1Psmct16And16sUseTheirHalfwordPermutationTables() {
     constexpr std::uint32_t cbp16s = 0x320U;
     for (std::uint32_t index = 0U; index < 16U; ++index) {
         check(memory.writeBlockHalfword(
-                  cbp16s, t16i4(index),
+                  cbp16s, t16i4[index],
                   static_cast<std::uint16_t>(0xA100U + index)),
               "seed CSM1 PSMCT16S raw block halfwords");
     }
@@ -860,7 +860,7 @@ void testCsm1Psmct32And24UseTheirWordPermutationTables() {
     constexpr std::uint32_t cbp24 = 0x370U;
     for (std::uint32_t index = 0U; index < 16U; ++index) {
         check(memory.writeBlockWord(
-                  cbp24, t32i4(index), 0x5A000000U + index),
+                  cbp24, t32i4[index], 0x5A000000U + index),
               "seed CSM1 CPSM24 PSMT4 source words");
     }
     GsClut clut24;
