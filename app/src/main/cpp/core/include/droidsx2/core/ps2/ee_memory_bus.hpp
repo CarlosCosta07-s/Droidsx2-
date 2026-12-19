@@ -206,6 +206,7 @@ private:
     void applyGifImageWrite(std::uint64_t low, std::uint64_t high) noexcept;
     void applyGsTransferWord64(std::uint64_t value) noexcept;
     void applyGsTransferPixel(std::uint32_t pixel) noexcept;
+    bool performGsLocalToLocalTransfer() noexcept;
     static bool readDmaQword(void* context,
                              std::uint32_t physicalAddress,
                              std::uint64_t& low,
@@ -227,6 +228,11 @@ private:
     GsClut gsClut_{};
     std::array<std::uint64_t, 2U> gsTextureRegisters_{};
     std::uint64_t gsTexclutRegister_ = 0U;
+    std::uint32_t gsTransferSourceBaseBlock_ = 0U;
+    std::uint32_t gsTransferSourceBufferWidth_ = 0U;
+    std::uint32_t gsTransferSourcePixelStorageMode_ = 0U;
+    std::uint32_t gsTransferSourceX_ = 0U;
+    std::uint32_t gsTransferSourceY_ = 0U;
     std::uint32_t gsTransferBaseBlock_ = 0U;
     std::uint32_t gsTransferBufferWidth_ = 0U;
     std::uint32_t gsTransferPixelStorageMode_ = 0U;

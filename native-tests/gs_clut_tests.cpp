@@ -464,6 +464,149 @@ void uploadPaletteRow(EeMemoryBus& bus,
 
 
 
+void testGsLocalToLocalCopiesPsmct32Rectangle() {
+    EeMemory memory;
+    EeCop0 cop0;
+    EeMemoryBus bus(memory, cop0);
+
+    const auto writeGs = [&bus](std::uint32_t address, std::uint64_t value) {
+        return bus.write64(address, value).succeeded();
+    };
+    constexpr std::uint32_t hwreg = 0xB2000540U;
+    constexpr std::uint32_t bitbltbuf = 0xB2000500U;
+    constexpr std::uint32_t trxpos = 0xB2000510U;
+    constexpr std::uint32_t trxreg = 0xB2000520U;
+    constexpr std::uint32_t trxdir = 0xB2000530U;
+    constexpr std::uint32_t sourceBlock = 0x40U;
+    constexpr std::uint32_t destinationBlock = 0x80U;
+    constexpr std::array<std::uint32_t, 8U> pixels{{
+        0x10203040U, 0x21314151U, 0x32425262U, 0x43536373U,
+        0x54647484U, 0x65758595U, 0x768696A6U, 0x8797A7B7U
+    }};
+
+    const std::uint64_t uploadConfig =
+        (static_cast<std::uint64_t>(sourceBlock) << 32U) |
+        (1ULL << 48U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 56U);
+    check(writeGs(bitbltbuf, uploadConfig),
+          "local-copy setup accepts the source surface upload configuration");
+    check(writeGs(trxpos, 0U),
+          "local-copy setup accepts the host-upload origin");
+    check(writeGs(trxreg, 4U | (2ULL << 32U)),
+          "local-copy setup accepts a 4x2 source rectangle");
+    check(writeGs(trxdir, 0U),
+          "local-copy setup enters host-to-local transfer mode");
+    for (std::size_t index = 0U; index < pixels.size(); index += 2U) {
+        const std::uint64_t packed = pixels[index] |
+            (static_cast<std::uint64_t>(pixels[index + 1U]) << 32U);
+        check(writeGs(hwreg, packed),
+              "HWREG seeds two PSMCT32 source pixels");
+    }
+
+    const std::uint64_t copyConfig =
+        (static_cast<std::uint64_t>(sourceBlock) << 0U) |
+        (1ULL << 16U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 24U) |
+        (static_cast<std::uint64_t>(destinationBlock) << 32U) |
+        (1ULL << 48U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 56U);
+    check(writeGs(bitbltbuf, copyConfig),
+          "BITBLTBUF selects same-format PSMCT32 source and destination");
+    check(writeGs(trxpos, 0U),
+          "TRXPOS selects the upper-left corners of both surfaces");
+    check(writeGs(trxreg, 4U | (2ULL << 32U)),
+          "TRXREG selects the local-copy rectangle");
+    check(writeGs(trxdir, 2U),
+          "TRXDIR starts a local-to-local transfer");
+
+    bool allPixelsMatch = true;
+    for (std::uint32_t y = 0U; y < 2U; ++y) {
+        for (std::uint32_t x = 0U; x < 4U; ++x) {
+            std::uint32_t actual = 0U;
+            allPixelsMatch = bus.readGsLocalMemoryPsmct32(
+                destinationBlock, 1U, x, y, actual) &&
+                actual == pixels[y * 4U + x] && allPixelsMatch;
+        }
+    }
+    check(allPixelsMatch,
+          "local-to-local PSMCT32 copy preserves every pixel in the rectangle");
+}
+
+void testGsLocalToLocalReverseXPreservesOverlappingCopy() {
+    EeMemory memory;
+    EeCop0 cop0;
+    EeMemoryBus bus(memory, cop0);
+
+    const auto writeGs = [&bus](std::uint32_t address, std::uint64_t value) {
+        return bus.write64(address, value).succeeded();
+    };
+    constexpr std::uint32_t hwreg = 0xB2000540U;
+    constexpr std::uint32_t bitbltbuf = 0xB2000500U;
+    constexpr std::uint32_t trxpos = 0xB2000510U;
+    constexpr std::uint32_t trxreg = 0xB2000520U;
+    constexpr std::uint32_t trxdir = 0xB2000530U;
+    constexpr std::uint32_t baseBlock = 0x100U;
+    constexpr std::array<std::uint32_t, 6U> initial{{
+        0x11111111U, 0x22222222U, 0x33333333U,
+        0x44444444U, 0x55555555U, 0x66666666U
+    }};
+
+    const std::uint64_t uploadConfig =
+        (static_cast<std::uint64_t>(baseBlock) << 32U) |
+        (1ULL << 48U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 56U);
+    check(writeGs(bitbltbuf, uploadConfig),
+          "overlap test selects its PSMCT32 surface");
+    check(writeGs(trxpos, 0U), "overlap test sets the upload origin");
+    check(writeGs(trxreg, 6U | (1ULL << 32U)),
+          "overlap test uploads six pixels");
+    check(writeGs(trxdir, 0U), "overlap test enters host-to-local mode");
+    for (std::size_t index = 0U; index < initial.size(); index += 2U) {
+        const std::uint64_t packed = initial[index] |
+            (static_cast<std::uint64_t>(initial[index + 1U]) << 32U);
+        check(writeGs(hwreg, packed), "overlap test seeds two pixels");
+    }
+
+    const std::uint64_t sameSurface =
+        static_cast<std::uint64_t>(baseBlock) |
+        (1ULL << 16U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 24U) |
+        (static_cast<std::uint64_t>(baseBlock) << 32U) |
+        (1ULL << 48U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 56U);
+    check(writeGs(bitbltbuf, sameSurface),
+          "overlap test configures one surface as source and destination");
+
+    // DIR=2 scans from the upper-right toward the lower-left. With the
+    // same rectangle shifted one pixel right, this is the safe copy order.
+    const std::uint64_t reverseCopy =
+        (static_cast<std::uint64_t>(0U) << 0U) |
+        (static_cast<std::uint64_t>(0U) << 16U) |
+        (static_cast<std::uint64_t>(1U) << 32U) |
+        (static_cast<std::uint64_t>(0U) << 48U) |
+        (2ULL << 59U);
+    check(writeGs(trxpos, reverseCopy),
+          "overlap test selects a one-pixel-right destination and reverse-X order");
+    check(writeGs(trxreg, 5U | (1ULL << 32U)),
+          "overlap test selects five source pixels");
+    check(writeGs(trxdir, 2U),
+          "overlap test executes local-to-local reverse-X copy");
+
+    constexpr std::array<std::uint32_t, 6U> expected{{
+        0x11111111U, 0x11111111U, 0x22222222U,
+        0x33333333U, 0x44444444U, 0x55555555U
+    }};
+    bool allPixelsMatch = true;
+    for (std::uint32_t x = 0U; x < expected.size(); ++x) {
+        std::uint32_t actual = 0U;
+        allPixelsMatch = bus.readGsLocalMemoryPsmct32(
+            baseBlock, 1U, x, 0U, actual) &&
+            actual == expected[x] && allPixelsMatch;
+    }
+    check(allPixelsMatch,
+          "reverse-X local copy preserves the original source for overlapping rectangles");
+}
+
 void testDirectEeHwregWritesFeedPsmct16sTransfer() {
     EeMemory memory;
     EeCop0 cop0;
@@ -1333,6 +1476,8 @@ int main() {
     testPsmt8Csm2CsaUsesExtendedTemporaryClutAndResolvesIndices();
     testPsmt4Csm2HonorsCsaAndResolvesNibbleIndices();
     testCsm2SupportsPsmct32AndPsmct24Palettes();
+    testGsLocalToLocalCopiesPsmct32Rectangle();
+    testGsLocalToLocalReverseXPreservesOverlappingCopy();
     testDirectEeHwregWritesFeedPsmct16sTransfer();
     testGifAdHwregStreamsPsmct16sIntoSwizzledLocalMemory();
     testGifImageUploadsPsmct16sThroughItsSwizzledAddressPath();

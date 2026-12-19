@@ -145,7 +145,8 @@ Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte 
 - [x] Implementar carregamento CSM1 a partir do bloco CBP, sem TEXCLUT, usando as permutações T16I4/T16I8 para CPSM16/16S e T32I4/T32I8 para CPSM32/24; aplicar CSA e a política CLD transacional.
 - [x] Implementar escrita host→local GIF IMAGE para PSMT8H/PSMT4HL/PSMT4HH, preservando bits adjacentes dos pixels PSMCT32 e permitindo resolução pela CLUT CSM2.
 - [x] Implementar escrita host→local pelo registrador HWREG em GIF PACKED/A+D, compartilhando o caminho tipado de PSMCT32/24/16/16S e PSMT8/4 com IMAGE/IMAGE2; validar PSMCT16S por CLUT CSM2.
-- [ ] Validar CSM1 com capturas/traços reais e completar outros formatos indexados, outras direções TRXPOS, transferências local→host/local→local e temporização real. O rasterizador de texturas ainda não está implementado.
+- [x] Implementar a primeira fatia de transferências local→local TRXDIR=2 para cópia sem conversão entre formatos iguais (PSMCT32/24/16/16S e PSMT8/4/8H/4HL/4HH), respeitando a ordem DIR de TRXPOS e validando cópia PSMCT32 com regiões sobrepostas.
+- [ ] Validar CSM1 com capturas/traços reais, implementar conversão entre formatos, validar outras combinações de direção/retângulo, transferências local→host e temporização real. O rasterizador de texturas ainda não está implementado.
 
 ## DMAC — estado de implementação
 - [x] Implementar DMAC canal 2 (GIF) nos modos normal e encadeado EE→GIF, com Path 3, avanço MADR/QWC, tags REFE/CNT/NEXT/REF/REFS/CALL/RET/END, pilha ASR0/ASR1, CHCR.TAG, TIE+IRQ, bloqueio master, arbitragem/FIFO e gate inicial STADR para REFS.
