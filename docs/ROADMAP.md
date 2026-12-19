@@ -111,6 +111,7 @@ Critério de saída: interpretador EE validado por testes determinísticos, com 
 - [x] Integrar o canal EE D5 (SIF0) em modo normal à FIFO SIF0: consumir quatro palavras por QW, gravar na RAM/scratchpad EE, atualizar MADR/QWC, concluir com CIS, preservar a FIFO em destino inválido com BEIS e aguardar/retomar quando a FIFO ainda não contém um QW completo.
 - [x] Implementar a primeira transferência IOP DMA9/SIF0: descritor de RAM IOP, quadword de tag, payload em palavras, atualização TADR/MADR, padding SIF0, backpressure e conclusão/IRQ.
 - [x] Implementar a primeira transferência IOP DMA10/SIF1: tag de quatro palavras, cópia retomável do payload para RAM IOP, validação de destino e conclusão/IRQ.
+- [ ] Validar em CI a pausa e retomada ponta a ponta IOP DMA9 → FIFO SIF0 → EE D5 com payload maior que a FIFO, sem perda ou duplicação.
 - [ ] Completar variantes de descritor, estados de erro, temporização, SIF2, SIF_CTRL e arbitragem global.
 - [ ] Validar sincronização entre EE, IOP, VUs e dispositivos.
 

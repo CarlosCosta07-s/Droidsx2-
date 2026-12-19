@@ -3370,6 +3370,94 @@ void testSif0DmaDestinationChainStallsAndResumesAfterFifoUnderflow() {
           "D5 writes resumed QW exactly once");
 }
 
+void testIopDma9Sif0EeD5EndToEndUnderflowResume() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t descriptor = 0x00004000U;
+    constexpr std::uint32_t iopPayload = 0x00008000U;
+    constexpr std::uint32_t eeDestination = 0x00020000U;
+    constexpr std::uint32_t dmacBase = 0xA0000000U;
+    constexpr std::size_t payloadWords = 132U;
+    constexpr std::uint32_t payloadQwords =
+        static_cast<std::uint32_t>(payloadWords / 4U);
+    constexpr std::uint32_t endHeader = payloadQwords | (7U << 28U);
+
+    const std::array<std::uint32_t, 6U> descriptorWords{
+        0xC0000000U | iopPayload, static_cast<std::uint32_t>(payloadWords),
+        endHeader, eeDestination, 0U, 0U
+    };
+    for (std::size_t i = 0U; i < descriptorWords.size(); ++i) {
+        check(bus.iopBus().memory().write32(
+                  descriptor + static_cast<std::uint32_t>(i * 4U),
+                  descriptorWords[i]),
+              "seed DMA9 descriptor for SIF0 end-to-end backpressure");
+    }
+
+    std::array<std::uint32_t, payloadWords> expected{};
+    for (std::size_t i = 0U; i < expected.size(); ++i) {
+        expected[i] = 0xA5000000U + static_cast<std::uint32_t>(i);
+        check(bus.iopBus().memory().write32(
+                  iopPayload + static_cast<std::uint32_t>(i * 4U),
+                  expected[i]),
+              "seed DMA9 payload for SIF0 end-to-end backpressure");
+    }
+
+    check(bus.write32(dmacBase | EeDmac::kControl, 1U).succeeded() &&
+              bus.write32(dmacBase | EeDmac::kSif0Qwc, 0U).succeeded() &&
+              bus.write32(dmacBase | EeDmac::kSif0Chcr,
+                          EeDmac::kChcrStartMask | (1U << 2U)).succeeded(),
+          "start EE D5 destination-chain before the IOP producer");
+
+    check(bus.iopBus().write32(IopSifDma::kDma9Tadr, descriptor) &&
+              bus.iopBus().write32(IopSifDma::kDma9Chcr,
+                                   IopSifDma::kStartMask),
+          "start IOP DMA9 with a payload larger than the SIF0 FIFO");
+    check(bus.iopBus().sifDmaUnit().channel9Active() &&
+              bus.iopBus().sif().sif0WordsAvailable() ==
+                  IopSif::kFifoWordCapacity,
+          "DMA9 fills SIF0 and remains active under FIFO backpressure");
+
+    bus.advanceCycles(1U);
+    check(bus.dmacUnit().sif0TransferActive() &&
+              bus.dmacUnit().sif0Qwc() == 2U &&
+              bus.dmacUnit().sif0Madr() ==
+                  eeDestination + 31U * 16U &&
+              bus.iopBus().sif().sif0WordsAvailable() == 0U,
+          "D5 consumes the available 31 payload QWs and stalls on underflow");
+    check(bus.iopBus().sifDmaUnit().channel9Active(),
+          "DMA9 remains pending while D5 drains the first FIFO window");
+
+    bus.iopBus().advanceIopCycles(1U);
+    check(!bus.iopBus().sifDmaUnit().channel9Active() &&
+              !bus.iopBus().sifDmaUnit().channel9BusError() &&
+              bus.iopBus().sif().sif0WordsAvailable() == 8U,
+          "DMA9 resumes and publishes the final two payload QWs");
+
+    bus.advanceCycles(1U);
+    check(!bus.dmacUnit().sif0TransferActive() &&
+              bus.dmacUnit().sif0Madr() ==
+                  eeDestination + static_cast<std::uint32_t>(payloadWords * 4U) &&
+              bus.dmacUnit().sif0Qwc() == 0U &&
+              bus.iopBus().sif().sif0WordsAvailable() == 0U,
+          "D5 resumes after refill and completes the END tag payload");
+
+    bool allWordsMatch = true;
+    for (std::size_t i = 0U; i < expected.size(); ++i) {
+        std::uint32_t actual = 0U;
+        allWordsMatch = memory.read32(
+            eeDestination + static_cast<std::uint32_t>(i * 4U), actual) &&
+            actual == expected[i] && allWordsMatch;
+    }
+    check(allWordsMatch,
+          "end-to-end SIF0 backpressure preserves all 132 payload words in order");
+    check((bus.iopBus().interruptController().status() & (1U << 3U)) != 0U,
+          "resumed DMA9 completion raises its DMA interrupt source");
+}
+
 void testIopDma9Sif0EeD5EndToEndTransfer() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -3753,15 +3841,6 @@ void testSif1EeDmaSourceChainFeedsIopDma10() {
           "IOP DMA10 destination addresses are readable after completion");
     check(received == expected,
           "IOP DMA10 writes the D6 payload words to IOP RAM in order");
-    if (received != expected) {
-        std::cerr << "[D6->DMA10] queued=" << queuedWords
-                  << " remaining=" << bus.iopBus().sif().sif1WordsAvailable()
-                  << " active=" << bus.iopBus().sifDmaUnit().channel10Active()
-                  << " busError=" << bus.iopBus().sifDmaUnit().channel10BusError()
-                  << " values=" << std::hex << received[0] << ','
-                  << received[1] << ',' << received[2] << ',' << received[3]
-                  << std::dec << '\\n';
-    }
 }
 
 void testSif1EeDmaNormalTransferFeedsIopFifo() {
@@ -3949,6 +4028,7 @@ int main() {
     testSif0DmaDestinationChainConsumesEndTagAndWritesPayload();
     testSif0DmaDestinationChainStallsAndResumesAfterFifoUnderflow();
     testIopDma9Sif0EeD5EndToEndTransfer();
+    testIopDma9Sif0EeD5EndToEndUnderflowResume();
     testSif0EeDmaNormalTransferConsumesIopFifo();
     testSif0DmaStallsOnShortFifoAndResumesWithoutLosingData();
     testSif0DmaInvalidDestinationPreservesIopFifo();

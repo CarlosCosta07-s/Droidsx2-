@@ -7,7 +7,7 @@
 namespace {
 using namespace droidsx2::core::ps2;
 int failures=0;
-void check(bool ok,const char* msg){if(!ok){++failures;std::cerr<<"[FAIL] "<<msg<<'\\n';}}
+void check(bool ok,const char* msg){if(!ok){++failures;std::cerr<<"[FAIL] "<<msg<<'\n';}}
 void testDma9(){
  EeMemory ee;IopMemory mem(ee);IopMemoryBus bus(mem);
  constexpr std::uint32_t t=0x1000U,s=0x2000U;

@@ -83,7 +83,7 @@ O módulo `iop_sif_dma` implementa os canais IOP DMA9/SIF0 e DMA10/SIF1 no camin
 
 
 ## EE D5 / SIF0 destination-chain
-A primeira fatia do modo destination-chain consome tags CNT/CNTS/END da FIFO SIF0, transfere quadwords para RAM/scratchpad, encerra por END ou TIE+IRQ e aguarda/retoma quando faltam dados. Os demais IDs de tag, transferências encadeadas completas e temporização ainda estão pendentes.
+A primeira fatia do modo destination-chain consome tags CNT/CNTS/END da FIFO SIF0, transfere quadwords para RAM/scratchpad, encerra por END ou TIE+IRQ e aguarda/retoma quando faltam dados. Os demais IDs de tag, transferências encadeadas completas e temporização ainda estão pendentes. Foi adicionado um teste de integração do caminho completo DMA9 → FIFO SIF0 → D5 com payload maior que a FIFO: o produtor enche a janela, pausa; o D5 drena o que chegou e aguarda; o DMA9 retoma após a drenagem e o D5 deve concluir sem perda nem duplicação.
 
 
 ## EE D6 / SIF1 source-chain

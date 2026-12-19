@@ -50,8 +50,10 @@ bool IopSifDma::writeRegister(std::uint32_t a,std::uint8_t width,std::uint64_t v
  default:return false;
  }
 }
-void IopSifDma::service(std::size_t budget) noexcept{
- if(budget==0U)return;serviceSif0(budget);serviceSif1(budget);
+void IopSifDma::service(std::size_t budget) noexcept {
+    if (budget == 0U) return;
+    serviceSif0(budget);
+    serviceSif1(budget);
 }
 void IopSifDma::serviceSif0(std::size_t budget) noexcept{
  while(channel9_.active&&budget!=0U){
