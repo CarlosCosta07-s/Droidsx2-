@@ -93,7 +93,8 @@ Critério de saída: interpretador EE validado por testes determinísticos, com 
 
 ## M3 — IOP, VUs e comunicação entre processadores
 - [x] Catalogar os endereços/valores documentados dos registradores IOP, timers e canais DMA IOP 0–12 (sem implementar ainda a semântica dos dispositivos).
-- [ ] Implementar memória e R3000A/IOP.
+- [x] Implementar RAM IOP de 2 MiB e mapear a janela física EE de 8 MiB (0x1C000000–0x1C7FFFFF) com quatro espelhos para o mesmo armazenamento; compartilhar a ROM0 com o EE.
+- [ ] Implementar CPU R3000A/IOP, exceções, interrupções, cache control e temporização.
 - [ ] Implementar VU0/VU1, microprogramas e estado vetorial.
 - [ ] Implementar VIF0/VIF1 e GIF.
 - [ ] Implementar SIF, DMA e interrupções compartilhadas.

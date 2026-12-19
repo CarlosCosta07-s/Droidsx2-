@@ -1,4 +1,5 @@
 #include "droidsx2/core/ps2/iop_memory.hpp"
+#include "droidsx2/core/ps2/ee_memory_bus.hpp"
 
 #include <cstdint>
 #include <iostream>
@@ -64,10 +65,56 @@ void testSharedBiosRom0() {
           "ROM0 reads retain offsets");
     check(!iop.write32(IopMemory::kBiosBase,0U),"ROM0 is read only");
 }
+
+void testEeBusMirrorsEightMiBApertureToTwoMiBBacking() {
+    EeMemory eeMemory;
+    const auto bios = makeBios();
+    check(eeMemory.loadBiosBytes(bios.data(), bios.size()),
+          "load BIOS for EE/IOP bus integration");
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(eeMemory, cop0);
+
+    std::uint32_t word = 0U;
+    const std::uint32_t mirror0 = 0xBC000040U;
+    const std::uint32_t mirror1 = 0xBC200040U;
+    const std::uint32_t mirror2 = 0xBC400040U;
+    const std::uint32_t mirror3 = 0xBC600040U;
+    check(bus.write32(mirror0, 0xAABBCCDDU).succeeded(),
+          "EE KSEG1 writes to the first IOP RAM mirror");
+    check(bus.read32(mirror1, word).succeeded() && word == 0xAABBCCDDU,
+          "second 2 MiB mirror reads the same IOP RAM bytes");
+    check(bus.write32(mirror2, 0x11223344U).succeeded() &&
+              bus.read32(mirror3, word).succeeded() && word == 0x11223344U,
+          "third and fourth mirrors alias the same 2 MiB backing store");
+    check(bus.iopMemory().read32(0x40U, word) && word == 0x11223344U,
+          "IOP memory object observes EE writes without a shadow copy");
+
+    check(bus.write128(0xBC01FFF0U, 0x0123456789ABCDEFULL,
+                       0xFEDCBA9876543210ULL).succeeded(),
+          "EE writes a quadword to the final aligned word in IOP RAM");
+    std::uint64_t low = 0U, high = 0U;
+    check(bus.read128(0xBC61FFF0U, low, high).succeeded() &&
+              low == 0x0123456789ABCDEFULL &&
+              high == 0xFEDCBA9876543210ULL,
+          "quadword read in fourth mirror returns bytes stored through first mirror");
+
+    check(EeMemoryBus::classifyMmioRegion(0x1C000000U) ==
+              EeMmioRegion::IopRamAlias &&
+              std::string(EeMemoryBus::mmioRegionName(EeMmioRegion::IopRamAlias)) ==
+                  "iop_ram_alias",
+          "EE bus identifies the IOP RAM aperture in MMIO classification");
+    check(bus.read32(0xBC7FFFFCU, word).succeeded(),
+          "last word of the 8 MiB aperture remains mapped");
+    check(bus.read32(0xBC800000U, word).fault == EeMemoryFault::BusError,
+          "first address beyond the 8 MiB aperture is unmapped");
+}
+
 }
 int main() {
     testRamAliasesAndWidths();
     testSharedBiosRom0();
+    testEeBusMirrorsEightMiBApertureToTwoMiBBacking();
     if(failures) {
         std::cerr<<failures<<" IOP memory test(s) failed.\n";
         return 1;

@@ -7,6 +7,7 @@
 #include "droidsx2/core/ps2/gs_local_memory.hpp"
 #include "droidsx2/core/ps2/gs_clut.hpp"
 #include "droidsx2/core/ps2/ee_memory.hpp"
+#include "droidsx2/core/ps2/iop_memory.hpp"
 #include "droidsx2/core/ps2/ee_timers.hpp"
 
 #include <array>
@@ -37,7 +38,7 @@ enum class EeMmioRegion : std::uint8_t {
     Vif0Dma, Vif1Dma, GifDma, FromIpuDma, ToIpuDma,
     Sif0Dma, Sif1Dma, Sif2Dma, FromScratchpadDma, ToScratchpadDma,
     Dmac, Intc, Sio, Sbus, SbusPs1, MemoryController, DmacExtension,
-    IopHardwarePage3, GsRegisterPage0, GsPrivilegedPage1
+    IopRamAlias, IopHardwarePage3, GsRegisterPage0, GsPrivilegedPage1
 };
 
 struct EeMemoryAccessResult final {
@@ -65,7 +66,7 @@ struct EeMemoryAccessResult final {
 class EeMemoryBus final {
 public:
     EeMemoryBus(EeMemory& memory, EeCop0& cop0)
-        : memory_(memory), cop0_(cop0) {}
+        : memory_(memory), cop0_(cop0), iopMemory_(memory) {}
 
     static EeMmioRegion classifyMmioRegion(std::uint32_t physicalAddress) noexcept;
     static const char* mmioRegionName(EeMmioRegion region) noexcept;
@@ -106,6 +107,8 @@ public:
     const EeTimers& timers() const noexcept { return timers_; }
     const EeIntc& intcUnit() const noexcept { return intc_; }
     const EeDmac& dmacUnit() const noexcept { return dmac_; }
+    IopMemory& iopMemory() noexcept { return iopMemory_; }
+    const IopMemory& iopMemory() const noexcept { return iopMemory_; }
     void raiseIntcInterrupt(std::uint8_t source) noexcept { intc_.raise(source); }
     std::uint32_t pendingCpuInterruptMask() const noexcept;
     const GifUnit& gifUnit() const noexcept { return gif_; }
@@ -178,6 +181,13 @@ private:
         EeTlbAccess access,
         EeMemoryFault fault) noexcept;
     static bool isDeviceRegion(std::uint32_t physicalAddress) noexcept;
+    static bool isIopMemoryAlias(std::uint32_t physicalAddress) noexcept;
+    bool readIopMemoryAlias(std::uint32_t physicalAddress,
+                            std::uint8_t width,
+                            std::uint64_t& value) const noexcept;
+    bool writeIopMemoryAlias(std::uint32_t physicalAddress,
+                             std::uint8_t width,
+                             std::uint64_t value) noexcept;
     bool readVif1Register(std::uint32_t physicalAddress,
                           std::uint8_t width,
                           std::uint64_t& value) const noexcept;
@@ -248,6 +258,7 @@ private:
 
     EeMemory& memory_;
     EeCop0& cop0_;
+    IopMemory iopMemory_;
     EeTimers timers_{};
     EeIntc intc_{};
     std::array<std::uint8_t, 0x100U> dmacExtension_{};

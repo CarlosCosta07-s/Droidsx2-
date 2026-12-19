@@ -100,7 +100,7 @@ inline constexpr std::uint32_t kRom1Bytes = 0x00400000U;
 inline constexpr std::uint32_t kRom2Base = 0x1E400000U;
 inline constexpr std::uint32_t kRom2Bytes = 0x00400000U;
 inline constexpr std::uint32_t kIopMemoryAliasBase = 0x1C000000U;
-inline constexpr std::uint32_t kIopMemoryAliasBytes = 0x00200000U;
+inline constexpr std::uint32_t kIopMemoryAliasBytes = 0x00800000U;
 inline constexpr std::uint32_t kIopRamBytes = 0x00200000U;
 inline constexpr std::uint32_t kIopRamPhysicalMask = kIopRamBytes - 1U;
 inline constexpr std::uint32_t kGsLocalMemoryBytes = 0x00400000U;
@@ -168,7 +168,7 @@ inline constexpr AddressRange kEePhysicalWindows[] = {
     {"DMAC extension",        0x1000F500U, 0x1000F600U},
     {"GS page 0",             0x12000000U, 0x12001000U},
     {"GS privileged page 1",  0x12001000U, 0x12002000U},
-    {"IOP RAM alias",         0x1C000000U, 0x1C200000U},
+    {"IOP memory alias",      0x1C000000U, 0x1C800000U},
     {"IOP hardware page 1",   0x1F801000U, 0x1F802000U},
     {"IOP hardware page 3",   0x1F803000U, 0x1F804000U},
     {"IOP hardware page 8",   0x1F808000U, 0x1F809000U}

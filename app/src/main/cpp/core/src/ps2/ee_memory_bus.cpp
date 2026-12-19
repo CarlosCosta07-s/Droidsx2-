@@ -13,6 +13,11 @@ constexpr std::uint32_t kKsegEnd = 0xC0000000U;
 constexpr std::uint32_t kPhysicalAddressMask = 0x1FFFFFFFU;
 constexpr std::uint8_t kKseg0Cached = 3U;
 constexpr std::uint8_t kKseg1Uncached = 2U;
+constexpr std::uint32_t kIopRamAliasStart = hardware_data::memory::kIopMemoryAliasBase;
+constexpr std::uint32_t kIopRamAliasEnd =
+    kIopRamAliasStart + hardware_data::memory::kIopMemoryAliasBytes;
+constexpr std::uint32_t kIopRamPhysicalMask =
+    hardware_data::memory::kIopRamPhysicalMask;
 constexpr std::uint32_t kDmacExtensionStart = hardware_data::memory::kDmacExtensionBase;
 constexpr std::uint32_t kDmacExtensionEnd = hardware_data::memory::kDmacExtensionEnd;
 constexpr std::uint32_t kIopHardwarePage3Start = hardware_data::iop::kHardwarePage3Base;
@@ -71,6 +76,7 @@ EeMmioRegion EeMemoryBus::classifyMmioRegion(std::uint32_t address) noexcept {
     if (address >= 0x1000F300U && address < 0x1000F400U) return EeMmioRegion::SbusPs1;
     if (address >= 0x1000F400U && address < 0x1000F500U) return EeMmioRegion::MemoryController;
     if (address >= 0x1000F500U && address < 0x1000F600U) return EeMmioRegion::DmacExtension;
+    if (address >= kIopRamAliasStart && address < kIopRamAliasEnd) return EeMmioRegion::IopRamAlias;
     if (address >= kIopHardwarePage3Start && address < kIopHardwarePage3End)
         return EeMmioRegion::IopHardwarePage3;
     if (address >= kGsRegisterPage0Start && address < kGsRegisterPage0End)
@@ -109,6 +115,7 @@ const char* EeMemoryBus::mmioRegionName(EeMmioRegion region) noexcept {
     case EeMmioRegion::SbusPs1: return "sbus_ps1";
     case EeMmioRegion::MemoryController: return "mch";
     case EeMmioRegion::DmacExtension: return "dmac_extension";
+    case EeMmioRegion::IopRamAlias: return "iop_ram_alias";
     case EeMmioRegion::IopHardwarePage3: return "iop_hw_page3";
     case EeMmioRegion::GsRegisterPage0: return "gs_register_page0";
     case EeMmioRegion::GsPrivilegedPage1: return "gs_privileged_page1";
@@ -120,10 +127,76 @@ bool EeMemoryBus::isDeviceRegion(std::uint32_t physicalAddress) noexcept {
     // Keep per-device classification out of the hot RAM path. The three
     // mapped device windows are checked with fixed range comparisons.
     return (physicalAddress >= 0x10000000U && physicalAddress < 0x1000F600U) ||
+           (physicalAddress >= kIopRamAliasStart && physicalAddress < kIopRamAliasEnd) ||
            (physicalAddress >= kIopHardwarePage3Start &&
             physicalAddress < kIopHardwarePage3End) ||
            (physicalAddress >= kGsRegisterPage0Start &&
             physicalAddress < kGsPrivilegedPage1End);
+}
+
+bool EeMemoryBus::isIopMemoryAlias(std::uint32_t physicalAddress) noexcept {
+    return physicalAddress >= kIopRamAliasStart &&
+           physicalAddress < kIopRamAliasEnd;
+}
+
+bool EeMemoryBus::readIopMemoryAlias(std::uint32_t physicalAddress,
+                                     std::uint8_t width,
+                                     std::uint64_t& value) const noexcept {
+    if (!isIopMemoryAlias(physicalAddress) ||
+        width == 0U || width > 8U ||
+        static_cast<std::uint64_t>(physicalAddress) + width > kIopRamAliasEnd) {
+        return false;
+    }
+    const std::uint32_t offset =
+        (physicalAddress - kIopRamAliasStart) & kIopRamPhysicalMask;
+    switch (width) {
+    case 1U: {
+        std::uint8_t result = 0U;
+        if (!iopMemory_.read8(offset, result)) return false;
+        value = result;
+        return true;
+    }
+    case 2U: {
+        std::uint16_t result = 0U;
+        if (!iopMemory_.read16(offset, result)) return false;
+        value = result;
+        return true;
+    }
+    case 4U: {
+        std::uint32_t result = 0U;
+        if (!iopMemory_.read32(offset, result)) return false;
+        value = result;
+        return true;
+    }
+    case 8U:
+        return iopMemory_.read64(offset, value);
+    default:
+        return false;
+    }
+}
+
+bool EeMemoryBus::writeIopMemoryAlias(std::uint32_t physicalAddress,
+                                      std::uint8_t width,
+                                      std::uint64_t value) noexcept {
+    if (!isIopMemoryAlias(physicalAddress) ||
+        width == 0U || width > 8U ||
+        static_cast<std::uint64_t>(physicalAddress) + width > kIopRamAliasEnd) {
+        return false;
+    }
+    const std::uint32_t offset =
+        (physicalAddress - kIopRamAliasStart) & kIopRamPhysicalMask;
+    switch (width) {
+    case 1U:
+        return iopMemory_.write8(offset, static_cast<std::uint8_t>(value));
+    case 2U:
+        return iopMemory_.write16(offset, static_cast<std::uint16_t>(value));
+    case 4U:
+        return iopMemory_.write32(offset, static_cast<std::uint32_t>(value));
+    case 8U:
+        return iopMemory_.write64(offset, value);
+    default:
+        return false;
+    }
 }
 
 bool EeMemoryBus::readGsRegister(
@@ -1553,6 +1626,9 @@ bool EeMemoryBus::readDevice(
     std::uint32_t physicalAddress,
     std::uint8_t width,
     std::uint64_t& value) const noexcept {
+    if (isIopMemoryAlias(physicalAddress)) {
+        return readIopMemoryAlias(physicalAddress, width, value);
+    }
     if (intc_.readRegister(physicalAddress, width, value)) {
         return true;
     }
@@ -1619,6 +1695,9 @@ bool EeMemoryBus::writeDevice(
     std::uint32_t physicalAddress,
     std::uint8_t width,
     std::uint64_t value) noexcept {
+    if (isIopMemoryAlias(physicalAddress)) {
+        return writeIopMemoryAlias(physicalAddress, width, value);
+    }
     if (intc_.writeRegister(physicalAddress, width, value)) {
         return true;
     }
@@ -1835,8 +1914,14 @@ EeMemoryAccessResult EeMemoryBus::fetch32(
     std::uint32_t& value) const noexcept {
     auto result = translate(virtualAddress, 4U, EeTlbAccess::Execute);
     if (!result.succeeded()) return result;
-    if (isDeviceRegion(result.physicalAddress) ||
-        !memory_.read32(result.physicalAddress, value)) {
+    if (isIopMemoryAlias(result.physicalAddress)) {
+        std::uint64_t opcode = 0U;
+        if (!readIopMemoryAlias(result.physicalAddress, 4U, opcode))
+            result.fault = EeMemoryFault::BusError;
+        else
+            value = static_cast<std::uint32_t>(opcode);
+    } else if (isDeviceRegion(result.physicalAddress) ||
+               !memory_.read32(result.physicalAddress, value)) {
         result.fault = EeMemoryFault::BusError;
     }
     return result;
@@ -1912,6 +1997,13 @@ EeMemoryAccessResult EeMemoryBus::read128(
         return result;
     }
 
+    if (isIopMemoryAlias(result.physicalAddress)) {
+        const std::uint32_t offset =
+            (result.physicalAddress - kIopRamAliasStart) & kIopRamPhysicalMask;
+        if (!iopMemory_.read128(offset, low, high))
+            result.fault = EeMemoryFault::BusError;
+        return result;
+    }
     if (isDeviceRegion(result.physicalAddress) ||
         isDeviceRegion(result.physicalAddress + 8U)) {
         if (readGsRegister128(result.physicalAddress, low, high)) {
@@ -2006,6 +2098,13 @@ EeMemoryAccessResult EeMemoryBus::write128(
 
     if (result.physicalAddress > 0xFFFFFFF7U) {
         result.fault = EeMemoryFault::BusError;
+        return result;
+    }
+    if (isIopMemoryAlias(result.physicalAddress)) {
+        const std::uint32_t offset =
+            (result.physicalAddress - kIopRamAliasStart) & kIopRamPhysicalMask;
+        if (!iopMemory_.write128(offset, low, high))
+            result.fault = EeMemoryFault::BusError;
         return result;
     }
     if (isDeviceRegion(result.physicalAddress) ||
