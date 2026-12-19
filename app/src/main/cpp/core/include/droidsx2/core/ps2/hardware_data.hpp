@@ -67,6 +67,19 @@ struct EnumValue final {
     std::uint32_t value;
 };
 
+struct VifCommandCode final {
+    std::string_view name;
+    std::uint8_t code;
+    bool vif0Supported;
+    bool vif1Supported;
+};
+
+struct VifUnpackFormat final {
+    std::string_view name;
+    std::uint8_t code;
+    std::uint8_t bytesPerVector;
+};
+
 namespace memory {
 inline constexpr std::uint32_t kEeRamBase = 0x00000000U;
 inline constexpr std::uint32_t kEeRamBytes = 0x02000000U;
@@ -184,11 +197,145 @@ inline constexpr RegisterAddress kVif1Registers[] = {
     {"VIF1_CODE", 0x10003C80U}, {"VIF1_ITOPS", 0x10003C90U},
     {"VIF1_BASE", 0x10003CA0U}, {"VIF1_OFST", 0x10003CB0U},
     {"VIF1_TOPS", 0x10003CC0U}, {"VIF1_ITOP", 0x10003CD0U},
-    {"VIF1_TOP", 0x10003CE0U}, {"VIF1_ROW0", 0x10003D00U},
+    {"VIF1_TOP", 0x10003CE0U}, {"VIF1_MSKPATH3", 0x10003CF0U},
+    {"VIF1_ROW0", 0x10003D00U},
     {"VIF1_ROW1", 0x10003D10U}, {"VIF1_ROW2", 0x10003D20U},
     {"VIF1_ROW3", 0x10003D30U}, {"VIF1_COL0", 0x10003D40U},
     {"VIF1_COL1", 0x10003D50U}, {"VIF1_COL2", 0x10003D60U},
     {"VIF1_COL3", 0x10003D70U}
+};
+
+inline constexpr std::uint32_t kVif0FifoQwordCapacity = 8U;
+inline constexpr std::uint32_t kVif1FifoQwordCapacity = 16U;
+inline constexpr std::uint32_t kVifUnpackNumWhenZero = 256U;
+inline constexpr std::uint32_t kVif0UnpackAddressMask = 0x000000FFU;
+inline constexpr std::uint32_t kVif1UnpackAddressMask = 0x000003FFU;
+inline constexpr std::uint32_t kVif1CodeFlagMask = 0x00008000U;
+inline constexpr std::uint32_t kVifUnpackUnsignedMask = 0x00004000U;
+
+inline constexpr BitField kVifCodeFields[] = {
+    {"IMM", 0U, 16U, 0x0000FFFFU},
+    {"NUM", 16U, 8U, 0x00FF0000U},
+    {"CMD", 24U, 7U, 0x7F000000U},
+    {"IRQ", 31U, 1U, 0x80000000U}
+};
+
+inline constexpr BitField kVifUnpackFields[] = {
+    {"VL", 0U, 2U, 0x00000003U},
+    {"VN", 2U, 2U, 0x0000000CU},
+    {"MASK", 4U, 1U, 0x00000010U},
+    {"USN", 14U, 1U, 0x00004000U},
+    {"FLG", 15U, 1U, 0x00008000U},
+    {"NUM", 16U, 8U, 0x00FF0000U},
+    {"CMD", 24U, 7U, 0x7F000000U},
+    {"IRQ", 31U, 1U, 0x80000000U}
+};
+
+inline constexpr BitField kVif0StatusFields[] = {
+    {"VPS", 0U, 2U, 0x00000003U},
+    {"VEW", 2U, 1U, 0x00000004U},
+    {"MRK", 6U, 1U, 0x00000040U},
+    {"DBF", 7U, 1U, 0x00000080U},
+    {"VSS", 8U, 1U, 0x00000100U},
+    {"VFS", 9U, 1U, 0x00000200U},
+    {"VIS", 10U, 1U, 0x00000400U},
+    {"INT", 11U, 1U, 0x00000800U},
+    {"ER0", 12U, 1U, 0x00001000U},
+    {"ER1", 13U, 1U, 0x00002000U},
+    {"FQC", 24U, 4U, 0x0F000000U}
+};
+
+inline constexpr BitField kVif1StatusFields[] = {
+    {"VPS", 0U, 2U, 0x00000003U},
+    {"VEW", 2U, 1U, 0x00000004U},
+    {"VGW", 3U, 1U, 0x00000008U},
+    {"MRK", 6U, 1U, 0x00000040U},
+    {"DBF", 7U, 1U, 0x00000080U},
+    {"VSS", 8U, 1U, 0x00000100U},
+    {"VFS", 9U, 1U, 0x00000200U},
+    {"VIS", 10U, 1U, 0x00000400U},
+    {"INT", 11U, 1U, 0x00000800U},
+    {"ER0", 12U, 1U, 0x00001000U},
+    {"ER1", 13U, 1U, 0x00002000U},
+    {"FDR", 23U, 1U, 0x00800000U},
+    {"FQC", 24U, 5U, 0x1F000000U}
+};
+
+inline constexpr BitField kVifFbrstFields[] = {
+    {"RST", 0U, 1U, 0x00000001U},
+    {"FBK", 1U, 1U, 0x00000002U},
+    {"STP", 2U, 1U, 0x00000004U},
+    {"STC", 3U, 1U, 0x00000008U}
+};
+
+inline constexpr BitField kVifErrorFields[] = {
+    {"MII", 0U, 1U, 0x00000001U},
+    {"ME0", 1U, 1U, 0x00000002U},
+    {"ME1", 2U, 1U, 0x00000004U}
+};
+
+inline constexpr BitField kVifCycleFields[] = {
+    {"CL", 0U, 8U, 0x000000FFU},
+    {"WL", 8U, 8U, 0x0000FF00U}
+};
+
+inline constexpr EnumValue kVifStatusModes[] = {
+    {"IDLE", 0U}, {"WAITING", 1U}, {"DECODING", 2U}, {"TRANSFERRING", 3U}
+};
+inline constexpr EnumValue kVifStallReasons[] = {
+    {"TIMING_BREAK", 1U}, {"IRQ_STALL", 2U}
+};
+// ARMSX2 exposes the two-bit STMOD value; names are kept numeric here
+// because the consulted register source does not define symbolic labels.
+inline constexpr EnumValue kVifStModeValues[] = {
+    {"MODE_0", 0U}, {"MODE_1", 1U}, {"MODE_2", 2U}, {"MODE_3", 3U}
+};
+
+inline constexpr VifCommandCode kVifCommandCodes[] = {
+    {"NOP", 0x00U, true, true},
+    {"STCYCL", 0x01U, true, true},
+    {"OFFSET", 0x02U, false, true},
+    {"BASE", 0x03U, false, true},
+    {"ITOP", 0x04U, true, true},
+    {"STMOD", 0x05U, true, true},
+    {"MSKPATH3", 0x06U, false, true},
+    {"MARK", 0x07U, true, true},
+    {"FLUSHE", 0x10U, true, true},
+    {"FLUSH", 0x11U, false, true},
+    {"FLUSHA", 0x13U, false, true},
+    {"MSCAL", 0x14U, true, true},
+    {"MSCALF", 0x15U, true, true},
+    {"MSCNT", 0x17U, true, true},
+    {"STMASK", 0x20U, true, true},
+    {"STROW", 0x30U, true, true},
+    {"STCOL", 0x31U, true, true},
+    {"MPG", 0x4AU, true, true},
+    {"DIRECT", 0x50U, false, true},
+    {"DIRECTHL", 0x51U, false, true}
+};
+
+inline constexpr AddressRange kVifUnpackCommandRanges[] = {
+    {"UNPACK", 0x60U, 0x67U},
+    {"UNPACK_V3", 0x68U, 0x6CU},
+    {"UNPACK", 0x6CU, 0x77U},
+    {"UNPACK_V3", 0x78U, 0x7BU},
+    {"UNPACK", 0x7CU, 0x80U}
+};
+inline constexpr EnumValue kVifUnpackReservedCodes[] = {
+    {"UNPACK_RESERVED_67", 0x67U},
+    {"UNPACK_RESERVED_77", 0x77U},
+    {"UNPACK_RESERVED_7B", 0x7BU}
+};
+
+inline constexpr VifUnpackFormat kVifUnpackFormats[] = {
+    {"S_32", 0x0U, 4U}, {"S_16", 0x1U, 2U},
+    {"S_8", 0x2U, 1U}, {"INVALID_3", 0x3U, 0U},
+    {"V2_32", 0x4U, 8U}, {"V2_16", 0x5U, 4U},
+    {"V2_8", 0x6U, 2U}, {"INVALID_7", 0x7U, 0U},
+    {"V3_32", 0x8U, 12U}, {"V3_16", 0x9U, 6U},
+    {"V3_8", 0xAU, 3U}, {"INVALID_B", 0xBU, 0U},
+    {"V4_32", 0xCU, 16U}, {"V4_16", 0xDU, 8U},
+    {"V4_8", 0xEU, 4U}, {"V4_5", 0xFU, 2U}
 };
 
 inline constexpr DmaChannel kEeDmaChannels[] = {

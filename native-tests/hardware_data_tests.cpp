@@ -78,6 +78,27 @@ void testDmaTables() {
     check(iop::kIopDmaChannels[12].chcr == 0x1F801558U &&
               iop::kIopDmaChannels[12].tadr == 0x1F80155CU,
           "IOP DMA channel 12 register table is present");
+    check(ee::kVif1Registers[15].address == 0x10003CF0U,
+          "VIF1 MSKPATH3 register address is included");
+    check(ee::kVif0FifoQwordCapacity == 8U &&
+              ee::kVif1FifoQwordCapacity == 16U,
+          "VIF0 and VIF1 FIFO depths are distinguished");
+    check(ee::kVifCommandCodes[2].name == std::string_view("OFFSET") &&
+              !ee::kVifCommandCodes[2].vif0Supported &&
+              ee::kVifCommandCodes[2].vif1Supported,
+          "VIF command support table distinguishes VIF1-only OFFSET");
+    check(ee::kVifUnpackFormats[8].bytesPerVector == 12U &&
+              ee::kVifUnpackFormats[15].bytesPerVector == 2U,
+          "VIF UNPACK format table includes V3-32 and V4-5 sizes");
+    check(ee::kVifUnpackReservedCodes[2].value == 0x7BU &&
+              ee::kVifUnpackNumWhenZero == 256U,
+          "VIF reserved codes and zero-NUM convention are recorded");
+    check(ee::kVif1StatusFields[11].mask == 0x00800000U &&
+              ee::kVif0StatusFields[10].mask == 0x0F000000U,
+          "VIF1 FDR and distinct VIF0 FIFO count widths are represented");
+    check(ee::kVifFbrstFields[3].mask == 0x00000008U &&
+              ee::kVifErrorFields[2].mask == 0x00000004U,
+          "VIF force-break and error registers have their bit masks");
 }
 
 void testGifAndGsTables() {
