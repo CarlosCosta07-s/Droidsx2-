@@ -3794,9 +3794,11 @@ void testSif1RefsStallsAtStadrAndResumes() {
     constexpr std::uint32_t payloadAddress = 0x0001E000U;
     constexpr std::uint32_t dmacBase = 0xA0000000U;
     constexpr std::uint32_t refsTag = 2U | (4U << 28U);
+    constexpr std::uint64_t refsTagLow =
+        static_cast<std::uint64_t>(refsTag) |
+        (static_cast<std::uint64_t>(payloadAddress) << 32U);
     writeDmaTestQword(
-        memory, tagAddress, refsTag,
-        static_cast<std::uint64_t>(payloadAddress) << 32U,
+        memory, tagAddress, refsTagLow, 0U,
         "seed D6 REFS tag with external payload address");
     writeDmaTestQword(memory, tagAddress + 16U, 7U << 28U, 0U,
                       "seed D6 END tag after REFS payload");
@@ -3816,28 +3818,6 @@ void testSif1RefsStallsAtStadrAndResumes() {
               bus.write32(dmacBase | EeDmac::kSif1Chcr,
                           EeDmac::kChcrStartMask | (1U << 2U)).succeeded(),
           "start D6 with REFS stall control selected for SIF1");
-
-    if (!(bus.dmacUnit().sif1TransferActive() &&
-          bus.dmacUnit().sif1Madr() == payloadAddress + 16U &&
-          bus.dmacUnit().sif1Qwc() == 1U &&
-          bus.iopBus().sif().sif1WordsAvailable() == 4U)) {
-        std::uint32_t dctrl = 0U;
-        std::uint32_t stadr = 0U;
-        std::uint32_t dstat = 0U;
-        (void)bus.read32(dmacBase | EeDmac::kControl, dctrl);
-        (void)bus.read32(dmacBase | EeDmac::kStallAddress, stadr);
-        (void)bus.read32(dmacBase | EeDmac::kStatus, dstat);
-        std::cerr << "[REFS DEBUG] active=" << bus.dmacUnit().sif1TransferActive()
-                  << " madr=0x" << std::hex << bus.dmacUnit().sif1Madr()
-                  << " qwc=" << bus.dmacUnit().sif1Qwc()
-                  << " fifo=" << std::dec << bus.iopBus().sif().sif1WordsAvailable()
-                  << " dctrl=0x" << std::hex << dctrl
-                  << " stadr=0x" << stadr
-                  << " dstat=0x" << dstat
-                  << " chcr=0x" << bus.dmacUnit().sif1Chcr()
-                  << " pending=" << std::dec << bus.dmacUnit().interruptPending()
-                  << std::endl;
-    }
 
     check(bus.dmacUnit().sif1TransferActive() &&
               bus.dmacUnit().sif1Madr() == payloadAddress + 16U &&
@@ -3899,9 +3879,11 @@ void testSif1RefsIgnoresStadrWithoutSif1StallSelection() {
     constexpr std::uint32_t payloadAddress = 0x00021000U;
     constexpr std::uint32_t dmacBase = 0xA0000000U;
     constexpr std::uint32_t refsTag = 1U | (4U << 28U);
+    constexpr std::uint64_t refsTagLow =
+        static_cast<std::uint64_t>(refsTag) |
+        (static_cast<std::uint64_t>(payloadAddress) << 32U);
     writeDmaTestQword(
-        memory, tagAddress, refsTag,
-        static_cast<std::uint64_t>(payloadAddress) << 32U,
+        memory, tagAddress, refsTagLow, 0U,
         "seed REFS tag without SIF1 stall selection");
     writeDmaTestQword(memory, tagAddress + 16U, 7U << 28U, 0U,
                       "seed END tag following REFS when stall control is off");
