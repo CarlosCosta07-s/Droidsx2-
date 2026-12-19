@@ -3333,6 +3333,62 @@ void testGifDmaChainRefeAndTagInterrupt() {
 
 
 
+
+void testSif0CntsUpdatesStadrOnlyWhenSif0StallControlIsSelected() {
+    using namespace droidsx2::core::ps2;
+    constexpr std::uint32_t dmacBase = 0xA0000000U;
+    constexpr std::uint32_t destination = 0x00026000U;
+    constexpr std::uint32_t qwc = 3U;
+    const std::array<std::uint32_t, 4U> cntsTag{
+        qwc | (1U << 28U), destination, 0U, 0U
+    };
+
+    {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        EeMemoryBus bus(memory, cop0);
+        check(bus.iopBus().sif().pushSif0FromIop(
+                  cntsTag.data(), cntsTag.size()) == cntsTag.size(),
+              "seed SIF0 CNTS destination tag");
+        check(bus.write32(dmacBase | EeDmac::kControl, 1U).succeeded() &&
+                  bus.write32(dmacBase | EeDmac::kSif0Qwc, 0U).succeeded() &&
+                  bus.write32(dmacBase | EeDmac::kSif0Chcr,
+                              EeDmac::kChcrStartMask | (1U << 2U)).succeeded(),
+              "start SIF0 CNTS without selecting SIF0 stall control");
+        std::uint32_t stadr = 0xFFFFFFFFU;
+        check(bus.read32(dmacBase | EeDmac::kStallAddress, stadr).succeeded() &&
+                  stadr == 0U,
+              "CNTS leaves STADR unchanged when D_CTRL.STS is not SIF0");
+        check(bus.dmacUnit().sif0TransferActive() &&
+                  bus.iopBus().sif().sif0WordsAvailable() == 0U,
+              "CNTS descriptor is consumed and the destination waits for payload");
+    }
+
+    {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        EeMemoryBus bus(memory, cop0);
+        check(bus.iopBus().sif().pushSif0FromIop(
+                  cntsTag.data(), cntsTag.size()) == cntsTag.size(),
+              "seed SIF0 CNTS tag with stall control selected");
+        check(bus.write32(dmacBase | EeDmac::kControl,
+                          1U | (1U << 4U)).succeeded() &&
+                  bus.write32(dmacBase | EeDmac::kSif0Qwc, 0U).succeeded() &&
+                  bus.write32(dmacBase | EeDmac::kSif0Chcr,
+                              EeDmac::kChcrStartMask | (1U << 2U)).succeeded(),
+              "start SIF0 CNTS with D_CTRL.STS selecting SIF0");
+        std::uint32_t stadr = 0U;
+        check(bus.read32(dmacBase | EeDmac::kStallAddress, stadr).succeeded() &&
+                  stadr == destination + qwc * 16U,
+              "CNTS advances STADR to the end of the SIF0 destination window");
+        check(bus.dmacUnit().sif0TransferActive() &&
+                  bus.iopBus().sif().sif0WordsAvailable() == 0U,
+              "SIF0 CNTS keeps the receiver active while payload is unavailable");
+    }
+}
+
 void testSif0DmaDestinationChainConsumesEndTagAndWritesPayload() {
     using namespace droidsx2::core::ps2;
     EeMemory memory; EeCop0 cop0; cop0.reset(); EeMemoryBus bus(memory,cop0);
@@ -4322,6 +4378,7 @@ int main() {
     testPcsx2GsRegisterPage0SMode1Write();
     testGifRegistersAndPath2Fifo();
     testBootstrapMmioAndEeRootCounters();
+    testSif0CntsUpdatesStadrOnlyWhenSif0StallControlIsSelected();
     testSif0DmaDestinationChainConsumesEndTagAndWritesPayload();
     testSif0DmaDestinationChainStallsAndResumesAfterFifoUnderflow();
     testIopDma9Sif0EeD5EndToEndTransfer();
