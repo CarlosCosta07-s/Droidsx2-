@@ -59,12 +59,13 @@ private:
     void raiseDmaTagInterrupt(std::uint32_t tagEnableMask) noexcept;
     bool updateDmaMasterFlag() noexcept;
     void raiseIopDmaInterrupt() noexcept;
-    void serviceSif0(std::size_t budget) noexcept;
-    void serviceSif1(std::size_t budget) noexcept;
+    std::size_t serviceSif0(std::size_t budget) noexcept;
+    std::size_t serviceSif1(std::size_t budget) noexcept;
     IopMemory& memory_;
     IopSif& sif_;
     IopInterruptController& interruptController_;
     std::uint32_t dicr_=0U,dicr2_=0U,dmacInten_=0U;
     Channel channel9_{},channel10_{};
+    bool sif1FirstThisCycle_ = false;
 };
 } // namespace droidsx2::core::ps2

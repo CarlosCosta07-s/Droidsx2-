@@ -249,5 +249,41 @@ void testDma10InvalidDestination(){
        (dicr2&IopSifDma::kDma2Channel10FlagMask)==0U,
        "failed DMA10 transfer does not set its DICR2 completion flag");
 }
+void testSif2SharedFifoFoundation(){
+ EeMemory ee;IopMemory mem(ee);IopMemoryBus bus(mem);
+ const std::array<std::uint32_t,5> a{10U,11U,12U,13U,14U};
+ const std::array<std::uint32_t,3> b{20U,21U,22U};
+ check(bus.sif().pushSif2FromIop(a.data(),a.size())==a.size(),"SIF2 IOP pushes into the shared FIFO");
+ std::array<std::uint32_t,2> first{};
+ check(bus.sif().popSif2ForEe(first.data(),first.size())==2U&&first[0]==10U&&first[1]==11U,"SIF2 EE consumes oldest shared words");
+ check(bus.sif().pushSif2FromEe(b.data(),b.size())==b.size()&&bus.sif().sif2WordsAvailable()==6U,"SIF2 EE appends to the same queue");
+ std::array<std::uint32_t,6> rest{};
+ check(bus.sif().popSif2ForIop(rest.data(),rest.size())==6U&&rest==std::array<std::uint32_t,6>{12U,13U,14U,20U,21U,22U},"SIF2 IOP observes ordered words from both endpoints");
+ bus.reset();
+ check(bus.sif().sif2WordsAvailable()==0U&&bus.sif().sif2WordsFree()==IopSif::kFifoWordCapacity,"SIF2 queue resets with IOP bus");
 }
-int main(){testDma9();testDma10();testDma10StallResume();testDma10TagInterruptDoesNotEndChannel();testDmacIntenSeparatesMasterFlagFromIopIrqDelivery();testDmacMasterFlagOnlyRaisesIrqOnRisingEdge();testCompletionInterruptRequiresEnabledChannelFlags();testDma10InvalidDestination();if(failures){std::cerr<<failures<<" IOP SIF DMA tests failed.\\n";return 1;}std::cout<<"All Droidsx2 IOP SIF DMA tests passed.\\n";}
+void testSifDmaRoundRobinSharesIopCycleBudget(){
+ EeMemory ee;IopMemory mem(ee);IopMemoryBus bus(mem);
+ constexpr std::uint32_t tag=0x1000U,source=0x2000U,destination=0x3000U;
+ const std::array<std::uint32_t,8> payload{0x11111111U,0x22222222U,0x33333333U,0x44444444U,0x55555555U,0x66666666U,0x77777777U,0x88888888U};
+ for(std::size_t i=0;i<payload.size();++i)check(mem.write32(source+static_cast<std::uint32_t>(i*4U),payload[i]),"seed DMA9 payload for fair scheduling");
+ check(mem.write32(tag,0xC0000000U|source)&&mem.write32(tag+4U,8U)&&mem.write32(tag+8U,0U)&&mem.write32(tag+12U,0U)&&mem.write32(tag+16U,0U)&&mem.write32(tag+20U,0U),"seed DMA9 descriptor for fair scheduling");
+ const std::array<std::uint32_t,8> packet{0xC0000000U|destination,4U,0U,0U,0xA1A2A3A4U,0xB1B2B3B4U,0xC1C2C3C4U,0xD1D2D3D4U};
+ check(bus.sif().pushSif1FromEe(packet.data(),packet.size())==packet.size(),"seed concurrent DMA10 packet");
+ check(bus.write32(IopSifDma::kDma9Tadr,tag)&&bus.write32(IopSifDma::kDma9Chcr,IopSifDma::kStartMask)&&bus.write32(IopSifDma::kDma10Chcr,IopSifDma::kStartMask),"start DMA9 and DMA10 together");
+ bus.advanceIopCycles(1U);
+ check(bus.sif().sif0WordsAvailable()==4U&&bus.sifDmaUnit().channel9Tadr()==tag+16U&&bus.sif().sif1WordsAvailable()==8U,"cycle one spends its four-word budget on DMA9 tag only");
+ bus.advanceIopCycles(1U);
+ check(bus.sif().sif0WordsAvailable()==4U&&bus.sifDmaUnit().channel9Madr()==source&&bus.sifDmaUnit().channel10Madr()==destination&&bus.sif().sif1WordsAvailable()==4U,"cycle two gives DMA10 the first four-word slot");
+ bus.advanceIopCycles(1U);
+ check(bus.sif().sif0WordsAvailable()==8U&&bus.sifDmaUnit().channel9Madr()==source+16U&&bus.sifDmaUnit().channel10Madr()==destination,"cycle three returns first access to DMA9");
+ bus.advanceIopCycles(1U);
+ check(!bus.sifDmaUnit().channel10Active()&&bus.sif().sif1WordsAvailable()==0U&&bus.sifDmaUnit().channel9Madr()==source+16U,"cycle four lets DMA10 complete while DMA9 waits");
+ const std::array<std::uint32_t,4> expected{0xA1A2A3A4U,0xB1B2B3B4U,0xC1C2C3C4U,0xD1D2D3D4U};
+ for(std::size_t i=0;i<4U;++i){std::uint32_t v=0U;check(mem.read32(destination+static_cast<std::uint32_t>(i*4U),v)&&v==expected[i],"DMA10 payload survives fair arbitration");}
+ bus.advanceIopCycles(1U);
+ check(!bus.sifDmaUnit().channel9Active()&&bus.sifDmaUnit().channel9Madr()==source+32U&&bus.sif().sif0WordsAvailable()==12U,"cycle five resumes and completes DMA9");
+}
+
+}
+int main(){testSif2SharedFifoFoundation();testSifDmaRoundRobinSharesIopCycleBudget();testDma9();testDma10();testDma10StallResume();testDma10TagInterruptDoesNotEndChannel();testDmacIntenSeparatesMasterFlagFromIopIrqDelivery();testDmacMasterFlagOnlyRaisesIrqOnRisingEdge();testCompletionInterruptRequiresEnabledChannelFlags();testDma10InvalidDestination();if(failures){std::cerr<<failures<<" IOP SIF DMA tests failed.\\n";return 1;}std::cout<<"All Droidsx2 IOP SIF DMA tests passed.\\n";}

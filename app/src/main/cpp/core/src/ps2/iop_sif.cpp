@@ -65,6 +65,22 @@ std::size_t IopSif::popSif1ForIop(std::uint32_t* words,
     return sif1Fifo_.read(words, count);
 }
 
+std::size_t IopSif::pushSif2FromIop(const std::uint32_t* words,
+                                    std::size_t count) noexcept {
+    return sif2Fifo_.write(words, count);
+}
+std::size_t IopSif::popSif2ForEe(std::uint32_t* words,
+                                 std::size_t count) noexcept {
+    return sif2Fifo_.read(words, count);
+}
+std::size_t IopSif::pushSif2FromEe(const std::uint32_t* words,
+                                   std::size_t count) noexcept {
+    return sif2Fifo_.write(words, count);
+}
+std::size_t IopSif::popSif2ForIop(std::uint32_t* words,
+                                  std::size_t count) noexcept {
+    return sif2Fifo_.read(words, count);
+}
 std::size_t IopSif::sif0WordsAvailable() const noexcept {
     return sif0Fifo_.available();
 }
@@ -100,10 +116,17 @@ std::size_t IopSif::sif1WordsAvailable() const noexcept {
 std::size_t IopSif::sif1WordsFree() const noexcept {
     return sif1Fifo_.free();
 }
+std::size_t IopSif::sif2WordsAvailable() const noexcept {
+    return sif2Fifo_.available();
+}
+std::size_t IopSif::sif2WordsFree() const noexcept {
+    return sif2Fifo_.free();
+}
 
 void IopSif::reset() noexcept {
     sif0Fifo_.reset();
     sif1Fifo_.reset();
+    sif2Fifo_.reset();
     sif0LastCompleteQuadword_.fill(0U);
     sif0PendingQuadword_.fill(0U);
     sif0PendingWordCount_ = 0U;
@@ -113,6 +136,7 @@ void IopSif::reset() noexcept {
     msflag_ = 0U;
     smflag_ = 0U;
     control_ = 0U;
+    bd6_ = 0U;
 }
 
 bool IopSif::decode(std::uint32_t address, std::uint32_t base,
@@ -125,6 +149,7 @@ bool IopSif::decode(std::uint32_t address, std::uint32_t base,
     case kMsflagOffset: reg = Register::Msflag; return true;
     case kSmflagOffset: reg = Register::Smflag; return true;
     case kControlOffset: reg = Register::Control; return true;
+    case kBd6Offset: reg = Register::Bd6; return true;
     default: return false;
     }
 }
@@ -136,6 +161,7 @@ std::uint32_t IopSif::read(Register reg) const noexcept {
     case Register::Msflag: return msflag_;
     case Register::Smflag: return smflag_;
     case Register::Control: return control_;
+    case Register::Bd6: return bd6_;
     }
     return 0U;
 }
@@ -174,6 +200,9 @@ bool IopSif::writeEeRegister(std::uint32_t physicalAddress,
     case Register::Control:
         control_ = word & kControlStoredMask;
         return true;
+    case Register::Bd6:
+        bd6_ = word; // Opaque state only; no inferred side effects.
+        return true;
     }
     return false;
 }
@@ -211,6 +240,9 @@ bool IopSif::writeIopRegister(std::uint32_t physicalAddress,
         return true;
     case Register::Control:
         control_ = word & kControlStoredMask;
+        return true;
+    case Register::Bd6:
+        bd6_ = word; // Opaque state only; no inferred side effects.
         return true;
     }
     return false;

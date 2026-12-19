@@ -74,6 +74,9 @@ void EeDmac::reset() noexcept {
     sif1Qwc_ = 0U;
     sif1Tadr_ = 0U;
     sif1TransferRemaining_ = 0U;
+    sif2Chcr_ = 0U;
+    sif2Madr_ = 0U;
+    sif2Qwc_ = 0U;
     sif1TransferActive_ = false;
     sif1ChainModeActive_ = false;
     sif1TagLoaded_ = false;
@@ -133,6 +136,9 @@ bool EeDmac::registerValue(
     case kSif1Madr: value = sif1Madr_; return true;
     case kSif1Qwc: value = sif1Qwc_; return true;
     case kSif1Tadr: value = sif1Tadr_; return true;
+    case kSif2Chcr: value = sif2Chcr_; return true;
+    case kSif2Madr: value = sif2Madr_; return true;
+    case kSif2Qwc: value = sif2Qwc_; return true;
     case kGifChcr: value = gifChcr_; return true;
     case kGifMadr: value = gifMadr_; return true;
     case kGifQwc: value = gifQwc_; return true;
@@ -297,6 +303,17 @@ bool EeDmac::writeFullRegister(
             return true;
         default:
             return false;
+        }
+    }
+
+    if (address >= kSif2Chcr && address <= kSif2Qwc) {
+        // Register visibility only: SIF2 direction, handshakes and IOP/PGIF
+        // ownership are not modeled, so CHCR.STR is retained passively.
+        switch (address) {
+        case kSif2Chcr: sif2Chcr_ = value; return true;
+        case kSif2Madr: sif2Madr_ = value & (kDmaAddressMask | kDmaScratchpadFlag); return true;
+        case kSif2Qwc: sif2Qwc_ = value & 0x0000FFFFU; return true;
+        default: return false;
         }
     }
 

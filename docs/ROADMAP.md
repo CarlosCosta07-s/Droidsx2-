@@ -115,7 +115,10 @@ Critério de saída: interpretador EE validado por testes determinísticos, com 
 - [x] Validar em CI a pausa e retomada ponta a ponta IOP DMA9 → FIFO SIF0 → EE D5 com payload maior que a FIFO, sem perda ou duplicação.
 - [x] Validar em CI o gate D_CTRL.STD=SIF1 para normal/REFS, bloqueio por janela da FIFO em D_STADR, latch SIS, máscara SIM e retomada automática.
 - [x] Validar ponta a ponta EE D6 → FIFO SIF1 → IOP DMA10 com 132 palavras, backpressure e retomada sem perda/duplicação.
-- [ ] Completar variantes de descritor, estados de erro, temporização, SIF2, SIF_CTRL e arbitragem global.
+- [x] Mapear SIF_BD6 (0x1000F260/0x1D000060) como registrador compartilhado opaco, sem atribuir semântica não confirmada; cobrir leitura, escrita e reset pelas duas vistas.
+- [x] Expor o banco EE D7/SIF2 (CHCR/MADR/QWC) como estado passivo e criar a primitiva de FIFO única compartilhada entre EE/IOP; DMA bidirecional, DMA2/PGIF e handshakes permanecem pendentes.
+- [x] Limitar o orçamento conjunto de IOP DMA9/DMA10 a quatro palavras por ciclo e alternar a prioridade inicial por ciclo; cobrir a concorrência com teste determinístico.
+- [ ] Completar a máquina de estados SIF2/IOP DMA2+PGIF, variantes de descritor, estados de erro detalhados, temporização calibrada e arbitragem global EE/IOP.
 - [x] Validar DMA9/DMA10 → I_STAT IRQ3 → exceção CP0 do R3000A; testar gates de DICR/DICR2, DMACINTEN, IRQ de tag, W1C e acknowledge de I_STAT independente dos flags do DMAC.
 - [ ] Validar sincronização entre EE, IOP, VUs e dispositivos.
 
@@ -195,10 +198,10 @@ Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte 
 - [ ] Completar TTE no caminho VIF1, temporização/arbitragem entre canais, interleave e MFIFO.
 
 - [x] Implementar a primeira fatia EE D5/SIF0 destination-chain: tags CNT/CNTS/END, transferência de QWs, conclusão END/TIE+IRQ e retomada após FIFO underflow.
-- [ ] Completar IDs de tag restantes, SIF2, SIF_CTRL, arbitragem e temporização real.
+- [ ] Completar IDs de tag restantes, efeitos colaterais verificados de SIF_CTRL, DMA SIF2 bidirecional/PGIF, arbitragem e temporização real.
 
 - [x] Implementar a primeira fatia EE D6/SIF1 source-chain: REFE/CNT/NEXT/REF/END, atualização de TADR/MADR, TTE, TIE+IRQ e backpressure com retomada; testar também a entrega de um pacote à IOP DMA10.
-- [ ] Completar REFS/CALL/RET, gate STADR, arbitragem EE↔IOP, SIF2 e temporização real do SIF.
+- [ ] Completar REFS/CALL/RET, gate STADR, integração DMA2/PGIF, arbitragem global EE↔IOP e temporização real do SIF.
 
 - [x] Cobrir ponta a ponta IOP DMA9 → FIFO SIF0 → EE D5 → RAM EE com descritor em RAM IOP, tag END, dois QWs de payload e IRQ DMA9.
 - [ ] Expandir o teste integrado para retomada por backpressure entre os processadores e validar arbitragem/ciclos reais.

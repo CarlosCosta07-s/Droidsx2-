@@ -16,6 +16,7 @@ constexpr std::uint32_t kDma2ChannelCount=6U;
 }
 void IopSifDma::reset() noexcept{
  channel9_={};channel10_={};dicr_=0U;dicr2_=0U;dmacInten_=0U;
+ sif1FirstThisCycle_=false;
 }
 bool IopSifDma::validRamWord(std::uint32_t a) noexcept{
  return (a&3U)==0U&&a<=IopMemory::kRamSize-sizeof(std::uint32_t);
@@ -117,77 +118,143 @@ bool IopSifDma::writeRegister(std::uint32_t a,std::uint8_t width,std::uint64_t v
 }
 void IopSifDma::service(std::size_t budget) noexcept {
     if (budget == 0U) return;
-    serviceSif0(budget);
-    serviceSif1(budget);
+    // Both engines share one word budget; alternate the first opportunity each tick.
+    while (budget != 0U) {
+        const std::size_t before = budget;
+        if (sif1FirstThisCycle_) {
+            const std::size_t used = serviceSif1(budget);
+            budget -= used;
+            if (budget != 0U) budget -= serviceSif0(budget);
+        } else {
+            const std::size_t used = serviceSif0(budget);
+            budget -= used;
+            if (budget != 0U) budget -= serviceSif1(budget);
+        }
+        if (budget == before) break;
+        sif1FirstThisCycle_ = !sif1FirstThisCycle_;
+    }
 }
-void IopSifDma::serviceSif0(std::size_t budget) noexcept{
- while(channel9_.active&&budget!=0U){
-  if(!channel9_.tagLoaded){
-   if((channel9_.tadr&0x0FU)!=0U||!validRamRange(channel9_.tadr,24U)){fail(channel9_);return;}
-   if(sif_.sif0WordsFree()<4U)return;
-   std::uint32_t data=0U,count=0U,tag[4]{};
-   if(!memory_.read32(channel9_.tadr,data)||!memory_.read32(channel9_.tadr+4U,count)){fail(channel9_);return;}
-   for(std::uint32_t i=0;i<4U;++i)if(!memory_.read32(channel9_.tadr+8U+i*4U,tag[i])){fail(channel9_);return;}
-   if(sif_.pushSif0FromIop(tag,4U)!=4U)return;
-   channel9_.madr=data&0x00FFFFFFU;
-   channel9_.tadr=(channel9_.tadr+16U)&0x00FFFFFFU;
-   channel9_.wordsRemaining=count&kSif0CountMask;
-   channel9_.tagInterruptPending=(data&kTagIrqMask)!=0U;
-   channel9_.stopAfterPayload=(data&kTagEndMask)!=0U;
-   channel9_.tagLoaded=true;budget=budget>4U?budget-4U:0U;
-   if(budget==0U)return;
-  }
-  while(channel9_.wordsRemaining!=0U&&budget!=0U&&sif_.sif0WordsFree()!=0U){
-   if(!validRamWord(channel9_.madr)){fail(channel9_);return;}
-   std::uint32_t word=0U;
-   if(!memory_.read32(channel9_.madr,word)||sif_.pushSif0FromIop(&word,1U)!=1U){fail(channel9_);return;}
-   channel9_.madr=(channel9_.madr+4U)&0x00FFFFFFU;
-   --channel9_.wordsRemaining;--budget;
-  }
-  if(channel9_.wordsRemaining!=0U)return;
-  const std::size_t pad=sif_.sif0PaddingWordsNeeded();
-  if(pad!=0U){
-   if(sif_.sif0WordsFree()<pad)return;
-   if(!sif_.appendSif0PaddingFromLastQuadword(pad)){fail(channel9_);return;}
-   budget=budget>pad?budget-pad:0U;
-  }
-  if(channel9_.tagInterruptPending){
-   raiseDmaTagInterrupt(kDma2TagInterruptDma9Mask);
-   channel9_.tagInterruptPending=false;
-  }
-  const bool stop=channel9_.stopAfterPayload;
-  channel9_.tagLoaded=false;channel9_.stopAfterPayload=false;
-  if(stop){complete(channel9_,2U);return;}if(budget==0U)return;
- }
+std::size_t IopSifDma::serviceSif0(std::size_t budget) noexcept {
+    const std::size_t initial = budget;
+    while (channel9_.active && budget != 0U) {
+        if (!channel9_.tagLoaded) {
+            if ((channel9_.tadr & 0x0FU) != 0U ||
+                !validRamRange(channel9_.tadr, 24U)) {
+                fail(channel9_);
+                return initial - budget;
+            }
+            if (budget < 4U || sif_.sif0WordsFree() < 4U)
+                return initial - budget;
+            std::uint32_t data = 0U, count = 0U, tag[4]{};
+            if (!memory_.read32(channel9_.tadr, data) ||
+                !memory_.read32(channel9_.tadr + 4U, count)) {
+                fail(channel9_);
+                return initial - budget;
+            }
+            for (std::uint32_t i = 0U; i < 4U; ++i) {
+                if (!memory_.read32(channel9_.tadr + 8U + i * 4U, tag[i])) {
+                    fail(channel9_);
+                    return initial - budget;
+                }
+            }
+            if (sif_.pushSif0FromIop(tag, 4U) != 4U)
+                return initial - budget;
+            channel9_.madr = data & 0x00FFFFFFU;
+            channel9_.tadr = (channel9_.tadr + 16U) & 0x00FFFFFFU;
+            channel9_.wordsRemaining = count & kSif0CountMask;
+            channel9_.tagInterruptPending = (data & kTagIrqMask) != 0U;
+            channel9_.stopAfterPayload = (data & kTagEndMask) != 0U;
+            channel9_.tagLoaded = true;
+            budget -= 4U;
+            if (budget == 0U) return initial - budget;
+        }
+        while (channel9_.wordsRemaining != 0U && budget != 0U &&
+               sif_.sif0WordsFree() != 0U) {
+            if (!validRamWord(channel9_.madr)) {
+                fail(channel9_);
+                return initial - budget;
+            }
+            std::uint32_t word = 0U;
+            if (!memory_.read32(channel9_.madr, word) ||
+                sif_.pushSif0FromIop(&word, 1U) != 1U) {
+                fail(channel9_);
+                return initial - budget;
+            }
+            channel9_.madr = (channel9_.madr + 4U) & 0x00FFFFFFU;
+            --channel9_.wordsRemaining;
+            --budget;
+        }
+        if (channel9_.wordsRemaining != 0U) return initial - budget;
+        const std::size_t padding = sif_.sif0PaddingWordsNeeded();
+        if (padding != 0U) {
+            if (budget < padding || sif_.sif0WordsFree() < padding)
+                return initial - budget;
+            if (!sif_.appendSif0PaddingFromLastQuadword(padding)) {
+                fail(channel9_);
+                return initial - budget;
+            }
+            budget -= padding;
+        }
+        if (channel9_.tagInterruptPending) {
+            raiseDmaTagInterrupt(kDma2TagInterruptDma9Mask);
+            channel9_.tagInterruptPending = false;
+        }
+        const bool stop = channel9_.stopAfterPayload;
+        channel9_.tagLoaded = false;
+        channel9_.stopAfterPayload = false;
+        if (stop) {
+            complete(channel9_, 2U);
+            return initial - budget;
+        }
+    }
+    return initial - budget;
 }
-void IopSifDma::serviceSif1(std::size_t budget) noexcept{
- while(channel10_.active&&budget!=0U){
-  if(!channel10_.tagLoaded){
-   if(sif_.sif1WordsAvailable()<4U)return;
-   std::uint32_t tag[4]{};
-   if(sif_.popSif1ForIop(tag,4U)!=4U)return;
-   channel10_.madr=tag[0]&0x00FFFFFFU;
-   channel10_.wordsRemaining=tag[1]&kSif1CountMask;
-   channel10_.tagInterruptPending=(tag[0]&kTagIrqMask)!=0U;
-   channel10_.stopAfterPayload=(tag[0]&kTagEndMask)!=0U;
-   channel10_.tagLoaded=true;budget=budget>4U?budget-4U:0U;
-   if(budget==0U)return;
-  }
-  while(channel10_.wordsRemaining!=0U&&budget!=0U&&sif_.sif1WordsAvailable()!=0U){
-   if(!validRamWord(channel10_.madr)){fail(channel10_);return;}
-   std::uint32_t word=0U;
-   if(sif_.popSif1ForIop(&word,1U)!=1U||!memory_.write32(channel10_.madr,word)){fail(channel10_);return;}
-   channel10_.madr=(channel10_.madr+4U)&0x00FFFFFFU;
-   --channel10_.wordsRemaining;--budget;
-  }
-  if(channel10_.wordsRemaining!=0U)return;
-  if(channel10_.tagInterruptPending){
-   raiseDmaTagInterrupt(kDma2TagInterruptDma10Mask);
-   channel10_.tagInterruptPending=false;
-  }
-  const bool stop=channel10_.stopAfterPayload;
-  channel10_.tagLoaded=false;channel10_.stopAfterPayload=false;
-  if(stop){complete(channel10_,3U);return;}if(budget==0U)return;
- }
+std::size_t IopSifDma::serviceSif1(std::size_t budget) noexcept {
+    const std::size_t initial = budget;
+    while (channel10_.active && budget != 0U) {
+        if (!channel10_.tagLoaded) {
+            if (budget < 4U || sif_.sif1WordsAvailable() < 4U)
+                return initial - budget;
+            std::uint32_t tag[4]{};
+            if (sif_.popSif1ForIop(tag, 4U) != 4U)
+                return initial - budget;
+            channel10_.madr = tag[0] & 0x00FFFFFFU;
+            channel10_.wordsRemaining = tag[1] & kSif1CountMask;
+            channel10_.tagInterruptPending = (tag[0] & kTagIrqMask) != 0U;
+            channel10_.stopAfterPayload = (tag[0] & kTagEndMask) != 0U;
+            channel10_.tagLoaded = true;
+            budget -= 4U;
+            if (budget == 0U) return initial - budget;
+        }
+        while (channel10_.wordsRemaining != 0U && budget != 0U &&
+               sif_.sif1WordsAvailable() != 0U) {
+            if (!validRamWord(channel10_.madr)) {
+                fail(channel10_);
+                return initial - budget;
+            }
+            std::uint32_t word = 0U;
+            if (sif_.popSif1ForIop(&word, 1U) != 1U ||
+                !memory_.write32(channel10_.madr, word)) {
+                fail(channel10_);
+                return initial - budget;
+            }
+            channel10_.madr = (channel10_.madr + 4U) & 0x00FFFFFFU;
+            --channel10_.wordsRemaining;
+            --budget;
+        }
+        if (channel10_.wordsRemaining != 0U) return initial - budget;
+        if (channel10_.tagInterruptPending) {
+            raiseDmaTagInterrupt(kDma2TagInterruptDma10Mask);
+            channel10_.tagInterruptPending = false;
+        }
+        const bool stop = channel10_.stopAfterPayload;
+        channel10_.tagLoaded = false;
+        channel10_.stopAfterPayload = false;
+        if (stop) {
+            complete(channel10_, 3U);
+            return initial - budget;
+        }
+    }
+    return initial - budget;
 }
 } // namespace droidsx2::core::ps2

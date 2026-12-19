@@ -2,6 +2,7 @@
 #include "droidsx2/core/ps2/ee_cop0.hpp"
 #include "droidsx2/core/ps2/ee_memory_bus.hpp"
 #include "droidsx2/core/ps2/iop_sif.hpp"
+#include "droidsx2/core/ps2/ee_dmac.hpp"
 
 #include <cstdint>
 #include <iostream>
@@ -286,6 +287,46 @@ void testSifControlRegisterReadbackViews() {
           "SIF_CTRL control state resets with the SIF mailboxes and FIFOs");
 }
 
+void testSifBd6OpaqueRegisterReadbackViews() {
+    EeMemory eeMemory; EeCop0 cop0; cop0.reset();
+    EeMemoryBus eeBus(eeMemory, cop0);
+    const std::uint32_t eeAddress = 0xB0000000U | IopSif::kEeRegisterBase | IopSif::kBd6Offset;
+    const std::uint32_t iopAddress = IopSif::kIopRegisterBase + IopSif::kBd6Offset;
+    std::uint32_t eeValue = 1U, iopValue = 1U;
+    check(eeBus.read32(eeAddress, eeValue).succeeded() && eeValue == 0U &&
+          eeBus.iopBus().read32(iopAddress, iopValue) && iopValue == 0U,
+          "SIF_BD6 starts as a shared opaque zero register");
+    check(eeBus.write32(eeAddress, 0x12345678U).succeeded() &&
+          eeBus.iopBus().read32(iopAddress, iopValue) && iopValue == 0x12345678U,
+          "EE SIF_BD6 write is visible to IOP");
+    check(eeBus.iopBus().write32(iopAddress, 0xA5A55A5AU) &&
+          eeBus.read32(eeAddress, eeValue).succeeded() && eeValue == 0xA5A55A5AU,
+          "IOP SIF_BD6 write is visible to EE");
+    eeBus.iopBus().reset();
+    check(eeBus.read32(eeAddress, eeValue).succeeded() && eeValue == 0U,
+          "SIF_BD6 resets with shared SIF state");
+}
+void testSif2EeChannelRegisterBankIsPassive() {
+    EeMemory eeMemory; EeCop0 cop0; cop0.reset();
+    EeMemoryBus eeBus(eeMemory, cop0);
+    const std::uint32_t chcr = 0xB0000000U | EeDmac::kSif2Chcr;
+    const std::uint32_t madr = 0xB0000000U | EeDmac::kSif2Madr;
+    const std::uint32_t qwc = 0xB0000000U | EeDmac::kSif2Qwc;
+    check(eeBus.write32(chcr, EeDmac::kChcrStartMask).succeeded() &&
+          eeBus.write32(madr, 0x00012340U).succeeded() &&
+          eeBus.write32(qwc, 7U).succeeded(),
+          "EE channel 7 SIF2 CHCR/MADR/QWC accept register writes");
+    std::uint32_t value = 0U;
+    check(eeBus.read32(chcr, value).succeeded() && value == EeDmac::kChcrStartMask &&
+          eeBus.read32(madr, value).succeeded() && value == 0x00012340U &&
+          eeBus.read32(qwc, value).succeeded() && value == 7U &&
+          !eeBus.dmacUnit().sif0TransferActive() && !eeBus.dmacUnit().sif1TransferActive(),
+          "SIF2 register storage is passive and does not start SIF0/SIF1");
+    EeMemoryBus freshBus(eeMemory, cop0);
+    check(freshBus.read32(chcr, value).succeeded() && value == 0U,
+          "fresh EE bus resets the passive SIF2 register bank");
+}
+
 void testIopInterpreterUsesMmioBusAndReportsUnmappedDeviceFaults() {
     Fixture fixture;
     fixture.program({
@@ -477,6 +518,8 @@ int main() {
     testOverflowAndBranchDelayExceptionState();
     testCop0MovesAndRfe();
     testSifControlRegisterReadbackViews();
+    testSifBd6OpaqueRegisterReadbackViews();
+    testSif2EeChannelRegisterBankIsPassive();
     testIopInterpreterUsesMmioBusAndReportsUnmappedDeviceFaults();
     testIopInterruptControllerDeliversCp0Interrupt();
     testSifDmaInterruptsReachIopCpu();

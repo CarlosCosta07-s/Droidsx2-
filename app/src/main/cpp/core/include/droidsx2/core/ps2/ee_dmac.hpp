@@ -13,7 +13,8 @@ namespace droidsx2::core::ps2 {
  * Channel 2 (GIF) supports normal and chained EE-to-GS transfers. Channel 1
  * (VIF1) supports GS-to-EE readback, channel 5 (SIF0) supports normal and
  * initial destination-chain IOP-to-EE transfers, and channel 6 (SIF1) supports
- * normal and initial source-chain EE-to-IOP FIFO transfers. Other SIF modes,
+ * normal and initial source-chain EE-to-IOP FIFO transfers. Channel 7/SIF2
+ * exposes CHCR/MADR/QWC storage only; bidirectional DMA/PGIF execution,
  * extended chain tags, interleave and MFIFO remain outside.
  */
 class EeDmac final {
@@ -77,6 +78,13 @@ public:
         hardware_data::ee::kEeDmaChannels[6].qwc;
     static constexpr std::uint32_t kSif1Tadr =
         hardware_data::ee::kEeDmaChannels[6].tadr;
+
+    static constexpr std::uint32_t kSif2Chcr =
+        hardware_data::ee::kEeDmaChannels[7].chcr;
+    static constexpr std::uint32_t kSif2Madr =
+        hardware_data::ee::kEeDmaChannels[7].madr;
+    static constexpr std::uint32_t kSif2Qwc =
+        hardware_data::ee::kEeDmaChannels[7].qwc;
 
     static constexpr std::uint32_t kControl =
         hardware_data::ee::kDmacGlobalRegisters[0].address;
@@ -231,6 +239,10 @@ private:
     std::uint32_t sif1Qwc_ = 0U;
     std::uint32_t sif1Tadr_ = 0U;
     std::uint32_t sif1TransferRemaining_ = 0U;
+    // Channel 7 is currently a passive software-visible register bank.
+    std::uint32_t sif2Chcr_ = 0U;
+    std::uint32_t sif2Madr_ = 0U;
+    std::uint32_t sif2Qwc_ = 0U;
     bool sif1TransferActive_ = false;
     bool sif1ChainModeActive_ = false;
     bool sif1TagLoaded_ = false;

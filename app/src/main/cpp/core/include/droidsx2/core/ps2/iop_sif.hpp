@@ -9,22 +9,23 @@ namespace droidsx2::core::ps2 {
 /**
  * Shared EE/IOP Subsystem Interface mailboxes and flag semaphores.
  *
- * Mailboxes, flag semaphores, the conservative SIF_CTRL register view,
- * and bounded SIF0/SIF1 word FIFOs are modeled here. Unknown SIF_CTRL bits
- * are retained as register state but do not trigger unverified side effects.
+ * Mailboxes, flag semaphores, conservative SIF_CTRL/SIF_BD6 register views,
+ * and bounded SIF0/SIF1/SIF2 word FIFOs are modeled here. SIF_BD6 is opaque;
+ * unknown register semantics do not trigger unverified side effects.
  * DMA scheduling lives in the EE/IOP DMAC controllers.
  */
 class IopSif final {
 public:
     static constexpr std::uint32_t kEeRegisterBase = 0x1000F200U;
     static constexpr std::uint32_t kIopRegisterBase = 0x1D000000U;
-    static constexpr std::uint32_t kRegisterWindowEndOffset = 0x50U;
+    static constexpr std::uint32_t kRegisterWindowEndOffset = 0x70U;
 
     static constexpr std::uint32_t kMscomOffset = 0x00U;
     static constexpr std::uint32_t kSmcomOffset = 0x10U;
     static constexpr std::uint32_t kMsflagOffset = 0x20U;
     static constexpr std::uint32_t kSmflagOffset = 0x30U;
     static constexpr std::uint32_t kControlOffset = 0x40U;
+    static constexpr std::uint32_t kBd6Offset = 0x60U;
 
     // SIF_CTRL facts exposed by the PS2SDK register definitions. Bit 8 has
     // processor-dependent readback; bits 28-31 read as ones on both views.
@@ -55,12 +56,25 @@ public:
     std::size_t popSif1ForIop(std::uint32_t* words,
                               std::size_t count) noexcept;
 
+    // All SIF2 endpoint operations use one shared queue. DMA/PGIF sequencing
+    // remains the responsibility of a future SIF2 state machine.
+    std::size_t pushSif2FromIop(const std::uint32_t* words,
+                                std::size_t count) noexcept;
+    std::size_t popSif2ForEe(std::uint32_t* words,
+                             std::size_t count) noexcept;
+    std::size_t pushSif2FromEe(const std::uint32_t* words,
+                               std::size_t count) noexcept;
+    std::size_t popSif2ForIop(std::uint32_t* words,
+                              std::size_t count) noexcept;
+
     std::size_t sif0WordsAvailable() const noexcept;
     std::size_t sif0WordsFree() const noexcept;
     std::size_t sif0PaddingWordsNeeded() const noexcept;
     bool appendSif0PaddingFromLastQuadword(std::size_t missingWords) noexcept;
     std::size_t sif1WordsAvailable() const noexcept;
     std::size_t sif1WordsFree() const noexcept;
+    std::size_t sif2WordsAvailable() const noexcept;
+    std::size_t sif2WordsFree() const noexcept;
 
     bool readEeRegister(std::uint32_t physicalAddress, std::uint8_t width,
                         std::uint64_t& value) const noexcept;
@@ -76,9 +90,10 @@ public:
     std::uint32_t msflag() const noexcept { return msflag_; }
     std::uint32_t smflag() const noexcept { return smflag_; }
     std::uint32_t controlState() const noexcept { return control_; }
+    std::uint32_t bd6State() const noexcept { return bd6_; }
 
 private:
-    enum class Register : std::uint8_t { Mscom, Smcom, Msflag, Smflag, Control };
+    enum class Register : std::uint8_t { Mscom, Smcom, Msflag, Smflag, Control, Bd6 };
 
     static bool decode(std::uint32_t address, std::uint32_t base,
                        std::uint8_t width, Register& reg) noexcept;
@@ -109,12 +124,14 @@ private:
     std::size_t sif0PendingWordCount_ = 0U;
     bool sif0HasCompleteQuadword_ = false;
     WordFifo sif1Fifo_{};
+    WordFifo sif2Fifo_{};
 
     std::uint32_t mscom_ = 0U;
     std::uint32_t smcom_ = 0U;
     std::uint32_t msflag_ = 0U;
     std::uint32_t smflag_ = 0U;
     std::uint32_t control_ = 0U;
+    std::uint32_t bd6_ = 0U;
 };
 
 } // namespace droidsx2::core::ps2
