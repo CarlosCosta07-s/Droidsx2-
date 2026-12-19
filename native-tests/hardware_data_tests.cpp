@@ -116,6 +116,22 @@ void testDmaTables() {
     check(ee::kVuPipeStateValues[6].value == 6U &&
               ee::kVuStatusValues[2].value == 2U,
           "VU pipeline and execution state enumerations are included");
+    check(ee::kIpuCommandCodes[0].value == 0U &&
+              ee::kIpuCommandCodes[9].value == 9U,
+          "IPU command code enum ranges from BCLR to SETTH");
+    check(ee::kIpuCtrlFields[12].mask == 0x80000000U &&
+              ee::kIpuCtrlWriteMask == 0x47F30000U,
+          "IPU CTRL busy and write masks are recorded");
+    check(ee::kIpuIdecFields[8].mask == 0xF0000000U &&
+              ee::kIpuBdecFields[5].mask == 0x04000000U &&
+              ee::kIpuCscFields[0].mask == 0x000007FFU,
+          "IPU IDEC/BDEC/CSC command word bitfields are catalogued");
+    check(ee::kIpuInputFifoQwordCapacity == 8U &&
+              ee::kIpuInternalFifoQwordCapacity == 2U &&
+              ee::kIpuBitPointerMaximum == 256U,
+          "IPU FIFO capacities and bit pointer bounds are represented");
+    check(ee::kIpuCommandBusyField.mask == 0x8000000000000000ULL,
+          "IPU 64-bit command register busy bit is identified");
 }
 
 void testGifAndGsTables() {

@@ -17,6 +17,7 @@ Arquivos de referência:
 - [Hw.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Hw.h) — mapa físico EE e endereços de registradores.
 - [Vif.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Vif.h), [Vif_Codes.cpp](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Vif_Codes.cpp) e [Vif_Unpack.cpp](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Vif_Unpack.cpp) — campos VIF, códigos de comando e tamanhos de dados UNPACK.
 - [VUmicro.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/VUmicro.h), [VU.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/VU.h) e [Memory.cpp](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Memory.cpp) — tamanhos, registradores e janelas físicas das VUs.
+- [IPU.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/IPU/IPU.h) e [IPU_Fifo.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/IPU/IPU_Fifo.h) — campos, códigos de comando e capacidades das FIFOs do IPU.
 - [Dmac.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Dmac.h) — canais, campos CHCR, DMA tags e modos.
 - [Gif.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Gif.h) — registradores GIF, campos de status e capacidade FIFO.
 - [GS/GSRegs.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/GS/GSRegs.h) — identificadores A+D, primitivas e formatos de pixel.
@@ -35,6 +36,7 @@ Arquivos de referência:
 | GIF | Registradores CTRL/MODE/STAT/TAG/CNT/P3, FIFO de 16 QW, campos de status e formatos GIFtag |
 | VIF | Registradores VIF0/VIF1, comandos e diferenças de suporte, campos STAT/FBRST/ERR/CODE, profundidade das FIFOs e tamanhos dos 16 formatos UNPACK |
 | VU0/VU1 | Tamanhos de memória de dados e microprograma, janelas/mirrors EE, contagem/largura de registradores, índices especiais, estados e pipes |
+| IPU | Códigos de comando, máscaras de CTRL, campos IDEC/BDEC/CSC, capacidades das FIFOs e limites de bitstream |
 | GS | Páginas de registradores, offsets, CSR/IMR, identificadores A+D, tipos primitivos e PSM |
 | IOP | Páginas de hardware 1/3/8, registradores SIO/INTC, timers e endereços de DMA 0–12 |
 

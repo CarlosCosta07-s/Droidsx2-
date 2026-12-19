@@ -190,6 +190,75 @@ inline constexpr RegisterAddress kIpuRegisters[] = {
     {"IPU_BP",  0x10002020U}, {"IPU_TOP",  0x10002030U}
 };
 
+inline constexpr std::uint32_t kIpuInputFifoWordCapacity = 32U;
+inline constexpr std::uint32_t kIpuOutputFifoWordCapacity = 32U;
+inline constexpr std::uint32_t kIpuInputFifoQwordCapacity = 8U;
+inline constexpr std::uint32_t kIpuOutputFifoQwordCapacity = 8U;
+inline constexpr std::uint32_t kIpuInternalFifoQwordCapacity = 2U;
+inline constexpr std::uint32_t kIpuBitPointerMaximum = 256U;
+inline constexpr std::uint32_t kIpuBitPointerAlignment = 8U;
+inline constexpr std::uint32_t kIpuCommandBusyMask = 0x80000000U;
+inline constexpr std::uint32_t kIpuTopBusyMask = 0x80000000U;
+inline constexpr std::uint32_t kIpuCtrlWriteMask = 0x47F30000U;
+inline constexpr std::uint32_t kIpuCtrlWritePreserveMask = 0x8000FFFFU;
+inline constexpr std::uint32_t kIpuCtrlResetKeepMask = 0x07F33F00U;
+inline constexpr BitField64 kIpuCommandBusyField = {
+    "BUSY", 63U, 1U, 0x8000000000000000ULL
+};
+
+inline constexpr BitField kIpuCtrlFields[] = {
+    {"IFC", 0U, 4U, 0x0000000FU},
+    {"OFC", 4U, 4U, 0x000000F0U},
+    {"CBP", 8U, 6U, 0x00003F00U},
+    {"ECD", 14U, 1U, 0x00004000U},
+    {"SCD", 15U, 1U, 0x00008000U},
+    {"IDP", 16U, 2U, 0x00030000U},
+    {"AS", 20U, 1U, 0x00100000U},
+    {"IVF", 21U, 1U, 0x00200000U},
+    {"QST", 22U, 1U, 0x00400000U},
+    {"MP1", 23U, 1U, 0x00800000U},
+    {"PCT", 24U, 3U, 0x07000000U},
+    {"RST", 30U, 1U, 0x40000000U},
+    {"BUSY", 31U, 1U, 0x80000000U}
+};
+
+inline constexpr BitField kIpuIdecFields[] = {
+    {"FB", 0U, 6U, 0x0000003FU},
+    {"UN2", 6U, 10U, 0x0000FFC0U},
+    {"QSC", 16U, 5U, 0x001F0000U},
+    {"UN1", 21U, 3U, 0x00E00000U},
+    {"DTD", 24U, 1U, 0x01000000U},
+    {"SGN", 25U, 1U, 0x02000000U},
+    {"DTE", 26U, 1U, 0x04000000U},
+    {"OFM", 27U, 1U, 0x08000000U},
+    {"CMD", 28U, 4U, 0xF0000000U}
+};
+
+inline constexpr BitField kIpuBdecFields[] = {
+    {"FB", 0U, 6U, 0x0000003FU},
+    {"UN2", 6U, 10U, 0x0000FFC0U},
+    {"QSC", 16U, 5U, 0x001F0000U},
+    {"UN1", 21U, 4U, 0x01E00000U},
+    {"DT", 25U, 1U, 0x02000000U},
+    {"DCR", 26U, 1U, 0x04000000U},
+    {"MBI", 27U, 1U, 0x08000000U},
+    {"CMD", 28U, 4U, 0xF0000000U}
+};
+
+inline constexpr BitField kIpuCscFields[] = {
+    {"MBC", 0U, 11U, 0x000007FFU},
+    {"UN2", 11U, 15U, 0x03FFF800U},
+    {"DTE", 26U, 1U, 0x04000000U},
+    {"OFM", 27U, 1U, 0x08000000U},
+    {"CMD", 28U, 4U, 0xF0000000U}
+};
+
+inline constexpr EnumValue kIpuCommandCodes[] = {
+    {"BCLR", 0U}, {"IDEC", 1U}, {"BDEC", 2U}, {"VDEC", 3U},
+    {"FDEC", 4U}, {"SETIQ", 5U}, {"SETVQ", 6U}, {"CSC", 7U},
+    {"PACK", 8U}, {"SETTH", 9U}
+};
+
 inline constexpr RegisterAddress kGifRegisters[] = {
     {"GIF_CTRL", 0x10003000U}, {"GIF_MODE", 0x10003010U},
     {"GIF_STAT", 0x10003020U}, {"GIF_TAG0", 0x10003040U},
