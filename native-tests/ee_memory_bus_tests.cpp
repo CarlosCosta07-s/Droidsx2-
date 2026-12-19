@@ -3834,10 +3834,10 @@ void testSif1RefsStallsAtStadrAndResumes() {
           "advance D_STADR to release the SIF1 REFS stall");
     bus.advanceCycles(1U);
     check(!bus.dmacUnit().sif1TransferActive() &&
-              bus.dmacUnit().sif1Madr() == payloadAddress + 32U &&
+              bus.dmacUnit().sif1Madr() == tagAddress + 32U &&
               bus.dmacUnit().sif1Qwc() == 0U &&
               bus.iopBus().sif().sif1WordsAvailable() == 8U,
-          "D6 resumes the whole REFS batch and consumes the following END tag");
+          "D6 resumes the REFS batch and completes the zero-QWC END tag");
 
     std::array<std::uint32_t, 8U> received{};
     check(bus.iopBus().sif().popSif1ForIop(received.data(), received.size()) ==
