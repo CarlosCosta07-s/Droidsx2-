@@ -15,6 +15,11 @@ public:
     static constexpr std::uint32_t kDma10Bcr=hardware_data::iop::kIopDmaChannels[10].bcr;
     static constexpr std::uint32_t kDma10Chcr=hardware_data::iop::kIopDmaChannels[10].chcr;
     static constexpr std::uint32_t kDma10Tadr=hardware_data::iop::kIopDmaChannels[10].tadr;
+    static constexpr std::uint32_t kDmaInterruptControl2=0x1F801574U;
+    static constexpr std::uint32_t kDma2MasterEnableMask=1U<<23U;
+    static constexpr std::uint32_t kDma2Channel9FlagMask=1U<<26U;
+    static constexpr std::uint32_t kDma2Channel10FlagMask=1U<<27U;
+    static constexpr std::uint32_t kDma2MasterFlagMask=1U<<31U;
     static constexpr std::uint32_t kStartMask=0x01000000U;
     static constexpr std::uint8_t kDmaInterruptSource=3U;
     IopSifDma(IopMemory& memory,IopSif& sif,IopInterruptController& intc) noexcept
@@ -39,13 +44,16 @@ private:
     static bool validRamRange(std::uint32_t address,std::uint32_t bytes) noexcept;
     void start(Channel& channel) noexcept;
     void abort(Channel& channel) noexcept;
-    void fail(Channel& channel) noexcept;
-    void complete(Channel& channel) noexcept;
+    void fail(Channel& channel,std::uint8_t sifChannelOffset) noexcept;
+    void complete(Channel& channel,std::uint8_t sifChannelOffset) noexcept;
+    void raiseDma2Interrupt(std::uint8_t sifChannelOffset) noexcept;
+    void updateDma2MasterFlag() noexcept;
     void serviceSif0(std::size_t budget) noexcept;
     void serviceSif1(std::size_t budget) noexcept;
     IopMemory& memory_;
     IopSif& sif_;
     IopInterruptController& interruptController_;
+    std::uint32_t dicr2_=0U;
     Channel channel9_{},channel10_{};
 };
 } // namespace droidsx2::core::ps2

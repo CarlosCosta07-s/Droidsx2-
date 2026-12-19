@@ -79,7 +79,7 @@ A cache de páginas executáveis tem quatro entradas, verifica novamente os stam
 
 
 ## IOP SIF DMA — primeira camada
-O módulo `iop_sif_dma` implementa os canais IOP DMA9/SIF0 e DMA10/SIF1 no caminho inicial de pacotes. DMA9 lê descritores da RAM IOP, encaminha o quadword de tag e payload para SIF0 e completa um quadword parcial com a cauda do último quadword completo. DMA10 lê um tag de quatro palavras da FIFO SIF1 e grava o payload na RAM IOP. Ambos preservam o progresso durante espera da FIFO, validam endereços antes de consumir payload, limpam o bit de start ao concluir e levantam a fonte de interrupção DMA do IOP. Variantes estendidas, SIF2 e temporização real ainda não estão implementadas.
+O módulo `iop_sif_dma` implementa os canais IOP DMA9/SIF0 e DMA10/SIF1 no caminho inicial de pacotes. DMA9 lê descritores da RAM IOP, encaminha o quadword de tag e payload para SIF0 e completa um quadword parcial com a cauda do último quadword completo. DMA10 lê um tag de quatro palavras da FIFO SIF1 e grava o payload na RAM IOP. Ambos preservam o progresso durante espera da FIFO, validam endereços antes de consumir payload e limpam o bit de start ao concluir. O registrador DICR2 mantém os flags de conclusão dos canais SIF0/SIF1 (bits 26/27), calcula o master flag com base no enable/máscaras e oferece acknowledge W1C; a IRQ3 do IOP é encaminhada pela exceção especial dos dois canais SIF, não apenas pelo master flag. Variantes estendidas, arbitragem, SIF2 e temporização real ainda não estão implementadas.
 
 
 ## EE D5 / SIF0 destination-chain
@@ -91,7 +91,7 @@ O canal EE D6/SIF1 aceita os tags REFE, CNT, NEXT, REF, REFS e END; atualiza TAD
 
 
 ## Caminho integrado EE D6 → SIF1 → IOP DMA10
-O teste de backpressure prepara 132 palavras na RAM EE e um cabeçalho de destino IOP, inicia DMA10 antes de D6 e envia 34 quadwords pela SIF1. D6 enche a FIFO de 128 palavras e pausa; DMA10 consome o cabeçalho e a primeira janela de 124 palavras; D6 retoma com os dois quadwords restantes e DMA10 completa. A validação integral de ordem, integridade e IRQ fica pendente de CI.
+O teste de backpressure prepara 132 palavras na RAM EE e um cabeçalho de destino IOP, inicia DMA10 antes de D6 e envia 34 quadwords pela SIF1. D6 enche a FIFO de 128 palavras e pausa; DMA10 consome o cabeçalho e a primeira janela de 124 palavras; D6 retoma com os dois quadwords restantes e DMA10 completa. A CI passou: ordem, integridade das 132 palavras, retomada do D6 e IRQ3 do DMA10 foram verificadas. O teste confirma o caminho determinístico, não a temporização física.
 
 ## Caminho integrado IOP DMA9 → SIF0 → EE D5
-O teste integrado prepara o descritor e o payload na RAM IOP, inicia DMA9, encaminha a tag destination-chain e dois QWs pela FIFO SIF0, e valida que o canal EE D5 grava os dados na RAM EE. Também verifica a conclusão do DMA9 e o latch da interrupção IOP. Isso valida a transferência determinística do pacote entre os dois barramentos, sem ainda representar temporização fiel ou boot de jogo.
+O teste integrado prepara o descritor e o payload na RAM IOP, inicia DMA9, encaminha a tag destination-chain e dois QWs pela FIFO SIF0, e valida que o canal EE D5 grava os dados na RAM EE. Também verifica a conclusão do DMA9 e o latch da interrupção IOP. Um segundo teste cobre 132 palavras atravessando a FIFO, com backpressure e retomada sem perda/duplicação. Isso valida transferências determinísticas entre os barramentos, sem representar temporização fiel ou boot de jogo.
