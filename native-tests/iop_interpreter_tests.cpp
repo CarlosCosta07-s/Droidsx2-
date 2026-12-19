@@ -304,6 +304,104 @@ void testIopInterruptControllerDeliversCp0Interrupt() {
           "IOP interrupt during a branch delay slot preserves BD and the branch EPC");
 }
 
+void testSifDmaInterruptsReachIopCpu() {
+    {
+        Fixture fixture;
+        fixture.program({encodeI(0x09U, 0U, 2U, 0x1234U), 0U});
+        constexpr std::uint32_t descriptor = 0x1000U;
+        constexpr std::uint32_t source = 0x2000U;
+        check(fixture.iopMemory.write32(descriptor, 0xC0000000U | source) &&
+                  fixture.iopMemory.write32(descriptor + 4U, 0U) &&
+                  fixture.iopMemory.write32(descriptor + 8U, 0x11111111U) &&
+                  fixture.iopMemory.write32(descriptor + 12U, 0x22222222U) &&
+                  fixture.iopMemory.write32(descriptor + 16U, 0x33333333U) &&
+                  fixture.iopMemory.write32(descriptor + 20U, 0x44444444U),
+              "seed a terminating IOP DMA9/SIF0 descriptor");
+        check(fixture.iopBus.write32(IopSifDma::kDmaInterruptControlGlobal,
+                                     IopSifDma::kDmaGlobalInterruptEnableMask) &&
+                  fixture.iopBus.write32(IopSifDma::kDmaInterruptControl,
+                                     IopSifDma::kDmaMasterEnableMask) &&
+                  fixture.iopBus.write32(IopSifDma::kDmaInterruptControl2,
+                      IopSifDma::kDma2TagInterruptDma9Mask |
+                      IopSifDma::kDma2Channel9Mask),
+              "enable DMA9 completion and tag IRQ paths");
+        check(fixture.iopBus.write32(IopSifDma::kDma9Tadr, descriptor) &&
+                  fixture.iopBus.write32(IopSifDma::kDma9Chcr,
+                                         IopSifDma::kStartMask),
+              "complete DMA9 through its real MMIO registers");
+        std::uint32_t dicr = 0U;
+        check(fixture.iopBus.read32(IopSifDma::kDmaInterruptControl, dicr) &&
+                  (dicr & IopSifDma::kDmaMasterFlagMask) != 0U &&
+                  (fixture.iopBus.interruptController().status() & (1U << 3U)) != 0U,
+              "DMA9 sets DICR master state and the IOP DMA I_STAT source");
+
+        fixture.cpu.stateForTesting().cop0[12] = (1U << 10U) | 1U;
+        check(fixture.iopBus.write32(IopInterruptController::kMaskAddress, 1U << 3U) &&
+                  fixture.iopBus.write8(IopInterruptController::kControlAddress, 1U),
+              "enable IOP DMA IRQ3 at I_MASK and I_CTRL");
+        const IopStepResult interrupt = fixture.cpu.step();
+        check(interrupt.status == IopStepStatus::Exception &&
+                  interrupt.exceptionCode == IopExceptionCode::Interrupt &&
+                  fixture.cpu.state().pc == 0x80000080U &&
+                  fixture.cpu.state().cop0[14] == 0x80000000U &&
+                  (fixture.cpu.state().cop0[13] & (1U << 10U)) != 0U,
+              "DMA9 IRQ3 reaches the R3000A CP0 interrupt vector");
+        check(fixture.iopBus.write32(IopSifDma::kDmaInterruptControl2,
+                                     IopSifDma::kDma2Channel9FlagMask) &&
+                  fixture.iopBus.write32(IopInterruptController::kStatusAddress,
+                                         ~(1U << 3U)) &&
+                  fixture.iopBus.interruptController().status() == 0U,
+              "DMA9 completion and I_STAT latches require separate acknowledgements");
+    }
+
+    {
+        Fixture fixture;
+        fixture.program({encodeI(0x09U, 0U, 2U, 0x5678U), 0U});
+        constexpr std::uint32_t destination = 0x3000U;
+        const std::vector<std::uint32_t> packet{
+            0xC0000000U | destination, 4U, 0U, 0U,
+            0xAABBCCDDU, 0x11223344U, 0x55667788U, 0x99AABBCCU
+        };
+        check(fixture.iopBus.sif().pushSif1FromEe(packet.data(), packet.size()) ==
+                  packet.size(),
+              "seed a terminating SIF1 packet for IOP DMA10");
+        check(fixture.iopBus.write32(IopSifDma::kDmaInterruptControlGlobal,
+                                     IopSifDma::kDmaGlobalInterruptEnableMask) &&
+                  fixture.iopBus.write32(IopSifDma::kDmaInterruptControl,
+                                     IopSifDma::kDmaMasterEnableMask) &&
+                  fixture.iopBus.write32(IopSifDma::kDmaInterruptControl2,
+                      IopSifDma::kDma2TagInterruptDma10Mask |
+                      IopSifDma::kDma2Channel10Mask),
+              "enable DMA10 completion and tag IRQ paths");
+        check(fixture.iopBus.write32(IopSifDma::kDma10Chcr,
+                                     IopSifDma::kStartMask),
+              "complete DMA10 through its real MMIO register");
+        std::uint32_t dicr = 0U;
+        check(fixture.iopBus.read32(IopSifDma::kDmaInterruptControl, dicr) &&
+                  (dicr & IopSifDma::kDmaMasterFlagMask) != 0U &&
+                  (fixture.iopBus.interruptController().status() & (1U << 3U)) != 0U,
+              "DMA10 sets DICR master state and the IOP DMA I_STAT source");
+
+        fixture.cpu.stateForTesting().cop0[12] = (1U << 10U) | 1U;
+        check(fixture.iopBus.write32(IopInterruptController::kMaskAddress, 1U << 3U) &&
+                  fixture.iopBus.write8(IopInterruptController::kControlAddress, 1U),
+              "enable IOP DMA IRQ3 for DMA10");
+        const IopStepResult interrupt = fixture.cpu.step();
+        check(interrupt.status == IopStepStatus::Exception &&
+                  interrupt.exceptionCode == IopExceptionCode::Interrupt &&
+                  fixture.cpu.state().pc == 0x80000080U &&
+                  fixture.cpu.state().cop0[14] == 0x80000000U &&
+                  (fixture.cpu.state().cop0[13] & (1U << 10U)) != 0U,
+              "DMA10 IRQ3 reaches the R3000A CP0 interrupt vector");
+        check(fixture.iopBus.write32(IopSifDma::kDmaInterruptControl2,
+                                     IopSifDma::kDma2Channel10FlagMask) &&
+                  fixture.iopBus.write32(IopInterruptController::kStatusAddress,
+                                         ~(1U << 3U)) &&
+                  fixture.iopBus.interruptController().status() == 0U,
+              "DMA10 completion and I_STAT latches require separate acknowledgements");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -315,6 +413,7 @@ int main() {
     testCop0MovesAndRfe();
     testIopInterpreterUsesMmioBusAndReportsUnmappedDeviceFaults();
     testIopInterruptControllerDeliversCp0Interrupt();
+    testSifDmaInterruptsReachIopCpu();
 
     if (failures != 0) {
         std::cerr << failures << " IOP interpreter test(s) failed.\n";
