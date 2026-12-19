@@ -581,6 +581,13 @@ void EeMemoryBus::applyGsRegisterValue(
                 (gsTransferDestinationX_ & 1U) == 0U &&
                 (gsTransferWidth_ & 7U) == 0U;
             break;
+        case hardware_data::gs::kPsmt4:
+            validTransferGeometry =
+                gsTransferBufferWidth_ >= 2U &&
+                (gsTransferBufferWidth_ & 1U) == 0U &&
+                (gsTransferDestinationX_ & 3U) == 0U &&
+                (gsTransferWidth_ & 7U) == 0U;
+            break;
         default:
             break;
         }
@@ -624,6 +631,38 @@ void EeMemoryBus::applyGifImageWrite(
         };
         for (const std::uint8_t index : indices) {
             applyGsTransferPixel(index);
+            if (!gsHostToLocalTransferActive_) {
+                break;
+            }
+        }
+        return;
+    }
+
+    if (gsTransferPixelStorageMode_ == hardware_data::gs::kPsmt4) {
+        const std::uint8_t packedIndices[16] = {
+            static_cast<std::uint8_t>(low),
+            static_cast<std::uint8_t>(low >> 8U),
+            static_cast<std::uint8_t>(low >> 16U),
+            static_cast<std::uint8_t>(low >> 24U),
+            static_cast<std::uint8_t>(low >> 32U),
+            static_cast<std::uint8_t>(low >> 40U),
+            static_cast<std::uint8_t>(low >> 48U),
+            static_cast<std::uint8_t>(low >> 56U),
+            static_cast<std::uint8_t>(high),
+            static_cast<std::uint8_t>(high >> 8U),
+            static_cast<std::uint8_t>(high >> 16U),
+            static_cast<std::uint8_t>(high >> 24U),
+            static_cast<std::uint8_t>(high >> 32U),
+            static_cast<std::uint8_t>(high >> 40U),
+            static_cast<std::uint8_t>(high >> 48U),
+            static_cast<std::uint8_t>(high >> 56U)
+        };
+        for (const std::uint8_t packed : packedIndices) {
+            applyGsTransferPixel(packed & 0x0FU);
+            if (!gsHostToLocalTransferActive_) {
+                break;
+            }
+            applyGsTransferPixel(packed >> 4U);
             if (!gsHostToLocalTransferActive_) {
                 break;
             }
@@ -722,6 +761,11 @@ void EeMemoryBus::applyGsTransferPixel(std::uint32_t pixel) noexcept {
             gsTransferBaseBlock_, gsTransferBufferWidth_, x, y,
             static_cast<std::uint8_t>(pixel));
         break;
+    case hardware_data::gs::kPsmt4:
+        stored = gsLocalMemory_.writePsmt4Pixel(
+            gsTransferBaseBlock_, gsTransferBufferWidth_, x, y,
+            static_cast<std::uint8_t>(pixel));
+        break;
     case hardware_data::gs::kPsmct16:
         stored = gsLocalMemory_.writePsmct16Pixel(
             gsTransferBaseBlock_, gsTransferBufferWidth_, x, y,
@@ -784,6 +828,16 @@ bool EeMemoryBus::readGsLocalMemoryPsmt8(
     std::uint32_t y,
     std::uint8_t& index) const noexcept {
     return gsLocalMemory_.readPsmt8Pixel(
+        basePointer, bufferWidthUnits64, x, y, index);
+}
+
+bool EeMemoryBus::readGsLocalMemoryPsmt4(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthUnits64,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::uint8_t& index) const noexcept {
+    return gsLocalMemory_.readPsmt4Pixel(
         basePointer, bufferWidthUnits64, x, y, index);
 }
 

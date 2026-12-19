@@ -64,6 +64,34 @@ constexpr std::uint8_t psmt8ByteOffset(
         ((y & 0x04U) != 0U ? 0x60U : 0U) ^
         ((y & 0x08U) != 0U ? 0x80U : 0U));
 }
+
+constexpr std::array<std::uint8_t, 32> kPsmt4BlockLayout{{
+    0U, 2U, 8U, 10U,
+    1U, 3U, 9U, 11U,
+    4U, 6U, 12U, 14U,
+    5U, 7U, 13U, 15U,
+    16U, 18U, 24U, 26U,
+    17U, 19U, 25U, 27U,
+    20U, 22U, 28U, 30U,
+    21U, 23U, 29U, 31U
+}};
+
+constexpr std::uint16_t psmt4NibbleOffset(
+    std::uint32_t x, std::uint32_t y) noexcept {
+    // This is the GS 32x16 PSMT4 block permutation in nibble units.
+    // The bit contributions were checked against every entry of the
+    // 16x32 column table, including its alternating row-table pattern.
+    return static_cast<std::uint16_t>(
+        ((x & 0x01U) != 0U ? 0x008U : 0U) ^
+        ((x & 0x02U) != 0U ? 0x020U : 0U) ^
+        ((x & 0x04U) != 0U ? 0x040U : 0U) ^
+        ((x & 0x08U) != 0U ? 0x002U : 0U) ^
+        ((x & 0x10U) != 0U ? 0x004U : 0U) ^
+        ((y & 0x01U) != 0U ? 0x010U : 0U) ^
+        ((y & 0x02U) != 0U ? 0x041U : 0U) ^
+        ((y & 0x04U) != 0U ? 0x0C0U : 0U) ^
+        ((y & 0x08U) != 0U ? 0x100U : 0U));
+}
 } // namespace
 
 GsLocalMemory::GsLocalMemory()
@@ -288,6 +316,93 @@ bool GsLocalMemory::pixelByteAddress(
         pixelOffset;
     byteAddress = static_cast<std::size_t>(
         address & (static_cast<std::uint64_t>(kSizeBytes) - 1U));
+    return true;
+}
+
+bool GsLocalMemory::pixelNibbleAddress(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthUnits64,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::size_t& byteAddress,
+    std::uint8_t& nibbleLane) noexcept {
+    // PSMT4 pages are 128x128 pixels (8 KiB). DBW remains measured in
+    // 64-pixel units, so DBW / 2 is the number of pages per row.
+    if (basePointer > 0x3FFFU || bufferWidthUnits64 < 2U ||
+        bufferWidthUnits64 > 0x3FU || (bufferWidthUnits64 & 1U) != 0U ||
+        x > 0x7FFU || y > 0x7FFU) {
+        return false;
+    }
+
+    const std::uint32_t pagesPerRow = bufferWidthUnits64 / 2U;
+    const std::uint32_t pageX = x / 128U;
+    const std::uint32_t pageY = y / 128U;
+    const std::uint32_t page = pageX + pageY * pagesPerRow;
+    const std::uint32_t pageXPixel = x % 128U;
+    const std::uint32_t pageYPixel = y % 128U;
+
+    const std::uint32_t blockX = pageXPixel / 32U;
+    const std::uint32_t blockY = pageYPixel / 16U;
+    const std::uint32_t block =
+        kPsmt4BlockLayout[blockX + blockY * 4U];
+    const std::uint32_t blockXPixel = pageXPixel % 32U;
+    const std::uint32_t blockYPixel = pageYPixel % 16U;
+    const std::uint32_t pixelNibbleOffset =
+        psmt4NibbleOffset(blockXPixel, blockYPixel);
+
+    const std::uint64_t nibbleAddress =
+        static_cast<std::uint64_t>(basePointer) * 512U +
+        static_cast<std::uint64_t>(page) * 16384U +
+        static_cast<std::uint64_t>(block) * 512U +
+        pixelNibbleOffset;
+    const std::uint64_t wrappedNibbleAddress =
+        nibbleAddress & (static_cast<std::uint64_t>(kSizeBytes) * 2U - 1U);
+    byteAddress = static_cast<std::size_t>(wrappedNibbleAddress >> 1U);
+    nibbleLane = static_cast<std::uint8_t>(wrappedNibbleAddress & 1U);
+    return true;
+}
+
+bool GsLocalMemory::writePsmt4Pixel(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthUnits64,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::uint8_t pixel) noexcept {
+    std::size_t byteAddress = 0U;
+    std::uint8_t nibbleLane = 0U;
+    if (!pixelNibbleAddress(
+            basePointer, bufferWidthUnits64, x, y, byteAddress, nibbleLane)) {
+        return false;
+    }
+
+    const std::size_t word = byteAddress >> 2U;
+    const std::uint32_t shift =
+        static_cast<std::uint32_t>(byteAddress & 0x03U) * 8U +
+        static_cast<std::uint32_t>(nibbleLane) * 4U;
+    const std::uint32_t mask = 0x0FU << shift;
+    words_[word] = (words_[word] & ~mask) |
+                   ((static_cast<std::uint32_t>(pixel) & 0x0FU) << shift);
+    return true;
+}
+
+bool GsLocalMemory::readPsmt4Pixel(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthUnits64,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::uint8_t& pixel) const noexcept {
+    std::size_t byteAddress = 0U;
+    std::uint8_t nibbleLane = 0U;
+    if (!pixelNibbleAddress(
+            basePointer, bufferWidthUnits64, x, y, byteAddress, nibbleLane)) {
+        return false;
+    }
+
+    const std::uint32_t shift =
+        static_cast<std::uint32_t>(byteAddress & 0x03U) * 8U +
+        static_cast<std::uint32_t>(nibbleLane) * 4U;
+    pixel = static_cast<std::uint8_t>(
+        (words_[byteAddress >> 2U] >> shift) & 0x0FU);
     return true;
 }
 

@@ -130,6 +130,11 @@ public:
                                 std::uint32_t x,
                                 std::uint32_t y,
                                 std::uint8_t& index) const noexcept;
+    bool readGsLocalMemoryPsmt4(std::uint32_t basePointer,
+                                std::uint32_t bufferWidthUnits64,
+                                std::uint32_t x,
+                                std::uint32_t y,
+                                std::uint8_t& index) const noexcept;
     std::uint64_t gsImageTransferPixelsRemaining() const noexcept;
 
     /** Converts a failed bus access into the corresponding R5900 exception. */

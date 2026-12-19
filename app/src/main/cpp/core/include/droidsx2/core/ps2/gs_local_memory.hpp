@@ -63,12 +63,30 @@ public:
                         std::uint32_t y,
                         std::uint8_t& pixel) const noexcept;
 
+    bool writePsmt4Pixel(std::uint32_t basePointer,
+                         std::uint32_t bufferWidthUnits64,
+                         std::uint32_t x,
+                         std::uint32_t y,
+                         std::uint8_t pixel) noexcept;
+
+    bool readPsmt4Pixel(std::uint32_t basePointer,
+                        std::uint32_t bufferWidthUnits64,
+                        std::uint32_t x,
+                        std::uint32_t y,
+                        std::uint8_t& pixel) const noexcept;
+
 private:
     static bool pixelByteAddress(std::uint32_t basePointer,
                                  std::uint32_t bufferWidthUnits64,
                                  std::uint32_t x,
                                  std::uint32_t y,
                                  std::size_t& byteAddress) noexcept;
+    static bool pixelNibbleAddress(std::uint32_t basePointer,
+                                   std::uint32_t bufferWidthUnits64,
+                                   std::uint32_t x,
+                                   std::uint32_t y,
+                                   std::size_t& byteAddress,
+                                   std::uint8_t& nibbleLane) noexcept;
     static bool pixelHalfWordAddress(std::uint32_t basePointer,
                                      std::uint32_t bufferWidthPages,
                                      std::uint32_t x,

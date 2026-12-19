@@ -1149,6 +1149,159 @@ void testGifImageUploadPath2Psmt8PageAndVramWrap() {
           "PSMT8 transfer completes all thirty-two indices");
 }
 
+void testGifImageUploadPath2Psmt4PageAndVramWrap() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    // PSMT4 DBW is in 64-pixel units. DBW=4 gives two 128-pixel pages
+    // per row. This rectangle crosses both page axes and wraps 4 MiB of VRAM.
+    configureGsHostToLocalTransfer(
+        bus, 0x3FFFU, 4U, 124U, 126U, 8U, 4U,
+        hardware_data::gs::kPsmt4);
+
+    constexpr std::uint64_t imageTag =
+        1ULL | (1ULL << 15U) | (2ULL << 58U);
+    std::uint8_t expected[32]{};
+    std::uint64_t payloadLow = 0U;
+    std::uint64_t payloadHigh = 0U;
+    for (std::uint32_t index = 0U; index < 32U; ++index) {
+        expected[index] = static_cast<std::uint8_t>(
+            (index * 7U + (index / 8U) * 3U + 1U) & 0x0FU);
+        const std::uint32_t byteIndex = index / 2U;
+        const std::uint32_t shift = (index & 1U) * 4U;
+        const std::uint8_t packed = static_cast<std::uint8_t>(
+            expected[index] << shift);
+        if (byteIndex < 8U) {
+            payloadLow |= static_cast<std::uint64_t>(packed) <<
+                          (byteIndex * 8U);
+        } else {
+            payloadHigh |= static_cast<std::uint64_t>(packed) <<
+                           ((byteIndex - 8U) * 8U);
+        }
+    }
+
+    check(bus.write128(0xB0006000U, imageTag, 0U).succeeded(),
+          "Path-2 accepts a one-QW PSMT4 IMAGE tag for thirty-two pixels");
+    check(bus.write128(
+              0xB0006000U, payloadLow, payloadHigh).succeeded(),
+          "Path-2 unpacks thirty-two 4-bit indices from one GIF QW");
+
+    for (std::uint32_t row = 0U; row < 4U; ++row) {
+        for (std::uint32_t column = 0U; column < 8U; ++column) {
+            std::uint8_t actual = 0U;
+            check(bus.readGsLocalMemoryPsmt4(
+                      0x3FFFU, 4U, 124U + column, 126U + row, actual) &&
+                      actual == expected[row * 8U + column],
+                  "PSMT4 upload preserves nibble order across page and VRAM wrap");
+        }
+    }
+    check(bus.gsImageTransferPixelsRemaining() == 0U &&
+              bus.gifUnit().path2Format() == GifUnit::Path2Format::Idle,
+          "PSMT4 transfer completes all thirty-two 4-bit indices");
+}
+
+void testPsmt4RejectsInvalidTransferAlignment() {
+    using namespace droidsx2::core::ps2;
+    constexpr std::uint64_t imageTag =
+        1ULL | (1ULL << 15U) | (2ULL << 58U);
+
+    {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        EeMemoryBus bus(memory, cop0);
+        configureGsHostToLocalTransfer(
+            bus, 4U, 4U, 2U, 0U, 8U, 1U, hardware_data::gs::kPsmt4);
+        check(bus.write128(0xB0006000U, imageTag, 0U).succeeded() &&
+                  bus.write128(0xB0006000U, 0x1111111111111111ULL,
+                               0x2222222222222222ULL).succeeded(),
+              "GIF consumes a PSMT4 payload with unaligned destination X");
+        std::uint8_t index = 0xFFU;
+        check(bus.readGsLocalMemoryPsmt4(4U, 4U, 2U, 0U, index) &&
+                  index == 0U && bus.gsImageTransferPixelsRemaining() == 0U,
+              "PSMT4 destination X not divisible by four does not start an upload");
+    }
+
+    {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        EeMemoryBus bus(memory, cop0);
+        configureGsHostToLocalTransfer(
+            bus, 4U, 4U, 4U, 0U, 7U, 1U, hardware_data::gs::kPsmt4);
+        check(bus.write128(0xB0006000U, imageTag, 0U).succeeded() &&
+                  bus.write128(0xB0006000U, 0x3333333333333333ULL,
+                               0x4444444444444444ULL).succeeded(),
+              "GIF consumes a PSMT4 payload with invalid transfer width");
+        check(bus.gsImageTransferPixelsRemaining() == 0U,
+              "PSMT4 width not divisible by eight is rejected");
+    }
+
+    {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        EeMemoryBus bus(memory, cop0);
+        configureGsHostToLocalTransfer(
+            bus, 4U, 3U, 4U, 0U, 8U, 1U, hardware_data::gs::kPsmt4);
+        check(bus.write128(0xB0006000U, imageTag, 0U).succeeded() &&
+                  bus.write128(0xB0006000U, 0x5555555555555555ULL,
+                               0x6666666666666666ULL).succeeded(),
+              "GIF consumes a PSMT4 payload with odd DBW");
+        check(bus.gsImageTransferPixelsRemaining() == 0U,
+              "odd PSMT4 DBW is rejected before a transfer starts");
+    }
+}
+
+void testPsmt4SwizzleRoundTripsOneCompleteBlock() {
+    using namespace droidsx2::core::ps2;
+    GsLocalMemory localMemory;
+    std::uint8_t expected[16][32]{};
+
+    // Exercise the complete 32x16 block repeatedly with independent nibble
+    // patterns. This catches aliasing as well as read/write asymmetry.
+    for (std::uint32_t pass = 0U; pass < 16U; ++pass) {
+        std::uint32_t randomState = 0x9E3779B9U + pass * 0x1021U;
+        for (std::uint32_t y = 0U; y < 16U; ++y) {
+            for (std::uint32_t x = 0U; x < 32U; ++x) {
+                randomState = randomState * 1664525U + 1013904223U;
+                expected[y][x] = static_cast<std::uint8_t>(
+                    (randomState >> 28U) & 0x0FU);
+                check(localMemory.writePsmt4Pixel(
+                          0U, 2U, x, y, expected[y][x]),
+                      "PSMT4 writes all 512 indices in a complete block");
+            }
+        }
+
+        for (std::uint32_t y = 0U; y < 16U; ++y) {
+            for (std::uint32_t x = 0U; x < 32U; ++x) {
+                std::uint8_t actual = 0U;
+                check(localMemory.readPsmt4Pixel(
+                          0U, 2U, x, y, actual) &&
+                          actual == expected[y][x],
+                      "PSMT4 swizzle round-trips every index in a complete block");
+            }
+        }
+    }
+}
+
+void testPsmt4NibbleWritesPreserveAdjacentLane() {
+    using namespace droidsx2::core::ps2;
+    GsLocalMemory localMemory;
+    // These coordinates map to nibble offsets 0 and 1 in the same byte.
+    check(localMemory.writePsmt4Pixel(0U, 2U, 0U, 0U, 0x0AU) &&
+              localMemory.writePsmt4Pixel(0U, 2U, 4U, 2U, 0x05U),
+          "PSMT4 writes both nibble lanes without rejecting valid coordinates");
+
+    std::uint32_t word = 0U;
+    check(localMemory.readPsmct32Pixel(0U, 1U, 0U, 0U, word) &&
+              word == 0x0000005AU,
+          "PSMT4 nibble writes preserve the neighboring lane in shared GS VRAM");
+}
+
 void testPsmt8RejectsInvalidTransferAlignment() {
     using namespace droidsx2::core::ps2;
     constexpr std::uint64_t imageTag =
@@ -1547,6 +1700,10 @@ int main() {
     testGifImageUploadPath2Psmct16PageAndVramWrap();
     testGifImageUploadPath2Psmct24ContinuousBitstream();
     testGifImageUploadPath2Psmt8PageAndVramWrap();
+    testPsmt4RejectsInvalidTransferAlignment();
+    testGifImageUploadPath2Psmt4PageAndVramWrap();
+    testPsmt4SwizzleRoundTripsOneCompleteBlock();
+    testPsmt4NibbleWritesPreserveAdjacentLane();
     testPsmt8RejectsInvalidTransferAlignment();
     testPsmt8SwizzleRoundTripsOneCompleteBlock();
     testPsmt8ByteLanesAliasGsWordStorage();
