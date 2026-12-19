@@ -32,8 +32,8 @@ public:
     static constexpr std::uint32_t kControlMsClockMask = 1U << 8U;
     static constexpr std::uint32_t kControlMsInterruptMask = 1U << 18U;
     static constexpr std::uint32_t kControlPs1ModeResetMask = 1U << 19U;
-    static constexpr std::uint32_t kControlReadbackOnesMask = 0xF0000000U;
-    static constexpr std::uint32_t kControlStoredMask = 0x0FFFFEFFU;
+    static constexpr std::uint32_t kControlReadbackOnesMask = 0xF0000002U;
+    static constexpr std::uint32_t kControlStoredMask = 0x0FFFFEFDU;
 
     static constexpr std::uint32_t kFlagSifInitialized = 1U << 16U;
     static constexpr std::uint32_t kFlagCommandInitialized = 1U << 17U;
