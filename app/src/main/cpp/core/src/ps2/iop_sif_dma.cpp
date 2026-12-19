@@ -104,7 +104,7 @@ bool IopSifDma::writeRegister(std::uint32_t a,std::uint8_t width,std::uint64_t v
  if(a>=kDma9Madr&&a<kDma9Madr+kRegisterBytes){c=&channel9_;b=kDma9Madr;}
  else if(a>=kDma10Madr&&a<kDma10Madr+kRegisterBytes){c=&channel10_;b=kDma10Madr;}
  else return false;
- const auto offset=a-b;const auto word=static_cast<std::uint32_t>(value);
+ const auto offset=a-b;
  if(c->active&&offset!=8U)return true;
  switch(offset){
  case 0:c->madr=word&kAddressMask;return true;
