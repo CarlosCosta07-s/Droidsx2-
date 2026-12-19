@@ -188,6 +188,8 @@ void testInterpreterDefersInterruptUntilAfterDelaySlot() {
         EeCop0::kStatusInterruptEnable |
         EeCop0::kStatusExtendedInterruptEnable |
         EeCop0::kStatusIntcEnable);
+    check(bus.write32(0xB000F010U, 1U).succeeded(),
+          "unmask INTC source 0 before raising the test interrupt");
     bus.raiseIntcInterrupt(0U);
 
     const auto delaySlot = interpreter.step();
