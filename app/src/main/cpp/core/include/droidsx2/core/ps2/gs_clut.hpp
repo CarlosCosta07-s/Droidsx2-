@@ -21,7 +21,9 @@ struct GsClutEntry final {
  */
 class GsClut final {
 public:
-    static constexpr std::size_t kEntryCount = 512U;
+    // Supports 5-bit CSA + a full 256-entry CPSM16/16S PSMT8 palette:
+    // the final destination range is 496..751.
+    static constexpr std::size_t kEntryCount = 1024U;
 
     void reset() noexcept;
 

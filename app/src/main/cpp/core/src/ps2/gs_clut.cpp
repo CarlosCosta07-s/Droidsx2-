@@ -63,9 +63,13 @@ bool GsClut::loadCsm2(const GsLocalMemory& localMemory,
     const std::uint32_t csa =
         static_cast<std::uint32_t>((tex0 >> 56U) & 0x1FU);
     // 32/24-bit CLUT formats expose four CSA bits; PSMCT16/16S expose all
-    // five. The temporary buffer is a 512-entry circular address space.
+    // five. Preserve the full destination range instead of folding high
+    // PSMT8 banks back to entry zero.
     const std::uint32_t csaBank = (cpsm32 || cpsm24) ? (csa & 0x0FU) : csa;
     const std::uint32_t destinationBase = csaBank * 16U;
+    if (destinationBase + entryCount > entries_.size()) {
+        return false;
+    }
 
     const std::uint32_t bufferWidth =
         static_cast<std::uint32_t>(texclut & 0x3FU);
@@ -113,7 +117,7 @@ bool GsClut::loadCsm2(const GsLocalMemory& localMemory,
     }
 
     for (std::uint32_t index = 0U; index < entryCount; ++index) {
-        entries_[(destinationBase + index) & 0x1FFU] = staged[index];
+        entries_[destinationBase + index] = staged[index];
     }
     control_.commit(decision);
     ++loadCount_;
@@ -256,9 +260,9 @@ bool GsClut::resolveIndexedTexel(
         static_cast<std::uint32_t>((tex0 >> 56U) & 0x1FU);
     std::uint32_t clutIndex = 0U;
     if (cpsm16) {
-        // Sixteen-bit CLUTs use a linear CSA bank and the circular
-        // 512-entry temporary CLUT address space.
-        clutIndex = (csa * 16U + paletteIndex) & 0x1FFU;
+        // Sixteen-bit CLUTs use a linear CSA bank. PSMT8 with CSA 31
+        // legitimately reaches entry 751 in the temporary CLUT storage.
+        clutIndex = csa * 16U + paletteIndex;
     } else {
         const std::uint32_t csaOffset = (csa & 0x0FU) * 16U;
         const std::uint32_t swizzledIndex =

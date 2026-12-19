@@ -149,7 +149,7 @@ void testPsmt4Csm2HonorsCsaAndResolvesNibbleIndices() {
           "CLD zero does not reload the PSMT4 palette");
 }
 
-void testPsmt8Csm2CsaWrapsTheTemporaryClutAndResolvesIndices() {
+void testPsmt8Csm2CsaUsesExtendedTemporaryClutAndResolvesIndices() {
     GsLocalMemory memory;
     constexpr std::uint32_t paletteBase = 0x21U;
     constexpr std::uint32_t paletteDbw = 5U;
@@ -161,7 +161,7 @@ void testPsmt8Csm2CsaWrapsTheTemporaryClutAndResolvesIndices() {
         check(memory.writePsmct16Pixel(
                   paletteBase, paletteDbw, cou * 16U + index, cov,
                   static_cast<std::uint16_t>(0xA000U + index)),
-              "seed PSMT8 CSM2 palette entries for CSA wrap testing");
+              "seed PSMT8 CSM2 palette entries for extended CSA addressing");
     }
 
     const std::uint64_t tex0 = makeTex0(
@@ -175,10 +175,11 @@ void testPsmt8Csm2CsaWrapsTheTemporaryClutAndResolvesIndices() {
     GsClutEntry entry{};
     check(clut.readEntry(496U, entry) && entry.rawValue == 0xA000U &&
               clut.readEntry(511U, entry) && entry.rawValue == 0xA00FU,
-          "CSA 31 fills the final sixteen entries before circular wrap");
-    check(clut.readEntry(0U, entry) && entry.rawValue == 0xA010U &&
-              clut.readEntry(239U, entry) && entry.rawValue == 0xA0FFU,
-          "PSMT8 palette load wraps entries 512..751 to CLUT entries 0..239");
+          "CSA 31 begins at temporary CLUT entry 496");
+    check(clut.readEntry(512U, entry) && entry.rawValue == 0xA010U &&
+              clut.readEntry(751U, entry) && entry.rawValue == 0xA0FFU &&
+              !clut.readEntry(0U, entry),
+          "PSMT8 CSA 31 stores entries 496..751 without wrapping to zero");
 
     constexpr std::uint8_t indices[4] = {0U, 15U, 16U, 255U};
     for (std::uint32_t x = 0U; x < 4U; ++x) {
@@ -191,7 +192,7 @@ void testPsmt8Csm2CsaWrapsTheTemporaryClutAndResolvesIndices() {
         check(clut.resolveIndexedTexel(
                   memory, tex0, textureBase, textureDbw, x, 0U, resolved) &&
                   resolved.rawValue == 0xA000U + indices[x],
-              "PSMT8 texel lookup applies CSA 31 and the 512-entry CLUT wrap");
+              "PSMT8 texel lookup resolves the extended CSA 31 palette range");
     }
 }
 
@@ -629,6 +630,45 @@ void testPsmct16sSwizzleAndCsm2PaletteLookup() {
               "PSMT4 resolves PSMCT16S entries through five-bit CSA");
     }
 
+    constexpr std::uint32_t paletteBase8 = 0x170U;
+    constexpr std::uint32_t paletteDbw8 = 5U;
+    constexpr std::uint32_t paletteX8 = 16U;
+    constexpr std::uint32_t paletteY8 = 7U;
+    for (std::uint32_t index = 0U; index < 256U; ++index) {
+        check(memory.writePsmct16sPixel(
+                  paletteBase8, paletteDbw8, paletteX8 + index, paletteY8,
+                  static_cast<std::uint16_t>(0xB000U + index)),
+              "seed a full PSMCT16S PSMT8 palette row");
+    }
+    const std::uint64_t tex0_8 = makeTex0(
+        hardware_data::gs::kPsmt8, paletteBase8,
+        hardware_data::gs::kClutPsmct16s, 1U, 31U, 1U);
+    const std::uint64_t texclut8 = makeTexclut(paletteDbw8, 1U, paletteY8);
+    GsClut clut8;
+    GsClutEntry entry{};
+    check(clut8.loadCsm2(memory, tex0_8, texclut8),
+          "PSMT8 CSM2 loads 256 PSMCT16S entries with CSA 31");
+    check(clut8.readEntry(496U, entry) && entry.rawValue == 0xB000U &&
+              clut8.readEntry(511U, entry) && entry.rawValue == 0xB00FU &&
+              clut8.readEntry(512U, entry) && entry.rawValue == 0xB010U &&
+              clut8.readEntry(751U, entry) && entry.rawValue == 0xB0FFU &&
+              !clut8.readEntry(0U, entry),
+          "PSMCT16S PSMT8 CSA31 uses entries 496..751 without wrapping");
+
+    constexpr std::uint32_t textureBase8 = 0x280U;
+    constexpr std::uint32_t textureDbw8 = 2U;
+    constexpr std::uint8_t indices8[4] = {0U, 15U, 16U, 255U};
+    for (std::uint32_t x = 0U; x < 4U; ++x) {
+        check(memory.writePsmt8Pixel(
+                  textureBase8, textureDbw8, x, 0U, indices8[x]),
+              "seed PSMT8 texture indices for PSMCT16S CSA31 lookup");
+        GsClutEntry resolved{};
+        check(clut8.resolveIndexedTexel(
+                  memory, tex0_8, textureBase8, textureDbw8, x, 0U, resolved) &&
+                  resolved.rawValue == 0xB000U + indices8[x],
+              "PSMT8 resolves PSMCT16S entries in the extended CSA31 range");
+    }
+
     std::uint32_t rgba = 0U;
     check(GsClut::expandEntryToRgba(
               GsClutEntry{0x801FU, hardware_data::gs::kClutPsmct16s, true},
@@ -800,7 +840,7 @@ void testTex0Tex2AndTexclutRegisterIntegration() {
 
 int main() {
     testPsmt8Csm2Reads256Psmct16Entries();
-    testPsmt8Csm2CsaWrapsTheTemporaryClutAndResolvesIndices();
+    testPsmt8Csm2CsaUsesExtendedTemporaryClutAndResolvesIndices();
     testPsmt4Csm2HonorsCsaAndResolvesNibbleIndices();
     testCsm2SupportsPsmct32AndPsmct24Palettes();
     testPsmt8hAndPsmt4hExtractIndicesFromPsmct32HighLanes();
