@@ -25,6 +25,11 @@ public:
     static constexpr std::size_t kHardwarePage3Bytes =
         kHardwarePage3End - kHardwarePage3Base;
 
+    // The IOP-side DMA data path advances in 32-bit words. Four words per
+    // IOP cycle provide one 128-bit SIF beat while keeping FIFO pressure
+    // observable at the CPU/device clock boundary.
+    static constexpr std::size_t kSifDmaWordsPerIopCycle = 4U;
+
     explicit IopMemoryBus(IopMemory& memory) noexcept
         : memory_(memory), timers_(interruptController_),
           sifDma_(memory_, sif_, interruptController_) {}
