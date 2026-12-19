@@ -33,6 +33,22 @@ std::uint32_t encodeR(std::uint32_t rs,
            (shift << 6U) | function;
 }
 
+std::uint32_t encodeCop1(std::uint32_t format,
+                         std::uint32_t ft,
+                         std::uint32_t fs,
+                         std::uint32_t fd,
+                         std::uint32_t function) {
+    return (0x11U << 26U) | (format << 21U) | (ft << 16U) |
+           (fs << 11U) | (fd << 6U) | function;
+}
+
+std::uint32_t encodeCop1Transfer(std::uint32_t operation,
+                                 std::uint32_t rt,
+                                 std::uint32_t fs) {
+    return (0x11U << 26U) | (operation << 21U) |
+           (rt << 16U) | (fs << 11U);
+}
+
 void writeProgram(EeMemory& memory, std::uint32_t physicalBase,
                   const std::uint32_t* program, std::size_t count) {
     for (std::size_t index = 0; index < count; ++index) {
@@ -584,6 +600,187 @@ void testMmiSecondaryHiLoBankAndArithmetic() {
           "MADDU1 accumulates the unsigned product in HI1/LO1");
 }
 
+
+void testCop1SinglePrecisionArithmeticAndMemoryTransfers() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const std::uint32_t program[] = {
+        encodeCop1Transfer(0x04U, 1U, 2U),      // MTC1 r1,f2
+        encodeCop1Transfer(0x04U, 2U, 3U),      // MTC1 r2,f3
+        encodeCop1(0x10U, 3U, 2U, 4U, 0x00U),  // ADD.S f4,f2,f3
+        encodeCop1(0x10U, 3U, 4U, 5U, 0x02U),  // MUL.S f5,f4,f3
+        encodeCop1(0x10U, 3U, 5U, 6U, 0x03U),  // DIV.S f6,f5,f3
+        encodeCop1(0x10U, 0U, 6U, 7U, 0x07U),  // NEG.S f7,f6
+        encodeCop1(0x10U, 0U, 7U, 8U, 0x05U),  // ABS.S f8,f7
+        encodeCop1Transfer(0x00U, 9U, 8U),      // MFC1 r9,f8
+        (0x39U << 26U) | (4U << 21U) | (8U << 16U), // SWC1 f8,0(r4)
+        (0x31U << 26U) | (4U << 21U) | (10U << 16U), // LWC1 f10,0(r4)
+        encodeCop1Transfer(0x00U, 11U, 10U),    // MFC1 r11,f10
+        encodeCop1(0x10U, 3U, 2U, 0U, 0x34U),   // C.LT.S f2,f3
+        encodeCop1Transfer(0x02U, 12U, 31U),    // CFC1 r12,FCR31
+        encodeCop1Transfer(0x02U, 13U, 0U)      // CFC1 r13,FCR0
+    };
+    writeProgram(memory, 0U, program,
+                 sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[1].low = 0x3FC00000U; // 1.5
+    interpreter.stateForTesting().gpr[2].low = 0x40000000U; // 2.0
+    interpreter.stateForTesting().gpr[4].low = 0x80000100U;
+
+    for (std::size_t index = 0U;
+         index < sizeof(program) / sizeof(program[0]); ++index) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "single-precision COP1 instruction executes");
+    }
+
+    check(interpreter.state().fpr[2] == 0x3FC00000U &&
+              interpreter.state().fpr[3] == 0x40000000U,
+          "MTC1 transfers the raw single-precision values into FPRs");
+    check(interpreter.state().fpr[4] == 0x40600000U,
+          "ADD.S computes 1.5 + 2.0 as 3.5");
+    check(interpreter.state().fpr[5] == 0x40E00000U,
+          "MUL.S computes 3.5 * 2.0 as 7.0");
+    check(interpreter.state().fpr[6] == 0x40600000U,
+          "DIV.S computes 7.0 / 2.0 as 3.5");
+    check(interpreter.state().fpr[7] == 0xC0600000U &&
+              interpreter.state().fpr[8] == 0x40600000U,
+          "NEG.S and ABS.S preserve the EE sign and magnitude encoding");
+    check(interpreter.state().gpr[9].low == 0x40600000U &&
+              interpreter.state().gpr[11].low == 0x40600000U,
+          "MFC1 reads the FPR after direct and memory-based transfers");
+
+    std::uint32_t stored = 0U;
+    check(memory.read32(0x100U, stored) && stored == 0x40600000U,
+          "SWC1 stores the raw FPR word and LWC1 reloads it");
+    check((interpreter.state().fcr31 & (1U << 23U)) != 0U,
+          "C.LT.S sets FCR31 condition code when the first operand is smaller");
+    check(interpreter.state().gpr[12].low == 0x01800001U,
+          "CFC1 exposes FCR31 condition and fixed bits");
+    check(interpreter.state().gpr[13].low == 0x00002E00U,
+          "CFC1 reads the R5900 FCR0 implementation identifier");
+}
+
+void testCop1ConversionsAccumulatorAndExceptionFlags() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const std::uint32_t program[] = {
+        encodeCop1(0x10U, 0U, 1U, 2U, 0x24U),   // CVT.W.S f2,f1
+        encodeCop1(0x14U, 0U, 3U, 4U, 0x20U),   // CVT.S.W f4,f3
+        encodeCop1(0x10U, 6U, 5U, 7U, 0x03U),   // DIV.S f7,f5,f6
+        encodeCop1(0x10U, 8U, 8U, 9U, 0x03U),   // DIV.S f9,f8,f8 (0/0)
+        encodeCop1(0x10U, 0U, 10U, 11U, 0x04U), // SQRT.S f11,f10
+        encodeCop1(0x10U, 3U, 1U, 12U, 0x18U),  // ADDA.S ACC,f1,f3
+        encodeCop1(0x10U, 3U, 1U, 13U, 0x1CU)   // MADD.S f13,ACC,f1,f3
+    };
+    writeProgram(memory, 0U, program,
+                 sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().fpr[1] = 0x40700000U;  // 3.75
+    interpreter.stateForTesting().fpr[3] = 0xFFFFFFFDU;  // -3
+    interpreter.stateForTesting().fpr[5] = 0x3F800000U;  // 1
+    interpreter.stateForTesting().fpr[6] = 0x00000000U;  // 0
+    interpreter.stateForTesting().fpr[8] = 0x00000000U;  // 0
+    interpreter.stateForTesting().fpr[10] = 0xC0800000U; // -4
+
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "CVT.W.S executes");
+    check(interpreter.state().fpr[2] == 3U,
+          "CVT.W.S truncates a positive fractional value toward zero");
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "CVT.S.W executes");
+    check(interpreter.state().fpr[4] == 0xC0400000U,
+          "CVT.S.W converts a signed word to the R5900 single format");
+
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "DIV.S by zero executes without a CPU floating-point exception");
+    check(interpreter.state().fpr[7] == 0x7FFFFFFFU &&
+              (interpreter.state().fcr31 & 0x00010000U) != 0U &&
+              (interpreter.state().fcr31 & (1U << 5U)) != 0U,
+          "DIV.S by zero writes Fmax and sets D cause and sticky flags");
+
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "0/0 executes without a CPU floating-point exception");
+    check(interpreter.state().fpr[9] == 0x7FFFFFFFU &&
+              (interpreter.state().fcr31 & (1U << 17U)) != 0U &&
+              (interpreter.state().fcr31 & (1U << 6U)) != 0U &&
+              (interpreter.state().fcr31 & (1U << 5U)) != 0U,
+          "0/0 sets invalid cause while preserving the previous divide sticky flag");
+
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "negative SQRT.S executes");
+    check(interpreter.state().fpr[11] == 0x40000000U &&
+              (interpreter.state().fcr31 & (1U << 17U)) != 0U,
+          "negative SQRT.S produces sqrt(abs(x)) and records invalid operation");
+
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "ADDA.S updates the accumulator");
+    check(interpreter.state().fpuAccumulator == 0x3F400000U,
+          "ADDA.S accumulates 3.75 + (-3) into ACC");
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "MADD.S combines ACC and a product");
+    check(interpreter.state().fpr[13] == 0xC1280000U,
+          "MADD.S writes ACC + 3.75 * (-3) to its destination FPR");
+    check((interpreter.state().fcr31 & 0x0003C000U) == 0U &&
+              (interpreter.state().fcr31 & 0x00000060U) == 0x60U,
+          "ordinary arithmetic clears current causes but preserves sticky D and I");
+}
+
+void testCop1BranchDelayAndCoprocessorUnusable() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const std::uint32_t program[] = {
+        encodeCop1(0x10U, 2U, 1U, 0U, 0x34U), // C.LT.S f1,f2
+        (0x11U << 26U) | (0x08U << 21U) | (1U << 16U) | 2U, // BC1T +2
+        encodeI(0x09U, 0U, 3U, 11), // branch delay slot
+        encodeI(0x09U, 0U, 3U, 22), // skipped
+        encodeI(0x09U, 0U, 4U, 33)  // branch target
+    };
+    writeProgram(memory, 0U, program,
+                 sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().fpr[1] = 0x3F800000U; // 1
+    interpreter.stateForTesting().fpr[2] = 0x40000000U; // 2
+
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "COP1 comparison executes before branch evaluation");
+    check(interpreter.step().status == EeStepStatus::Executed &&
+              interpreter.state().branchPending,
+          "BC1T schedules the standard MIPS branch delay slot");
+    check(interpreter.step().status == EeStepStatus::Executed &&
+              interpreter.state().gpr[3].low == 11U &&
+              interpreter.state().pc == 0x80000010U,
+          "BC1T executes its delay slot and redirects to the target");
+    check(interpreter.step().status == EeStepStatus::Executed &&
+              interpreter.state().gpr[4].low == 33U,
+          "execution resumes at the BC1T target");
+
+    const std::uint32_t floatingAdd =
+        encodeCop1(0x10U, 2U, 1U, 3U, 0x00U);
+    check(memory.write32(0x100U, floatingAdd),
+          "write COP1 opcode for coprocessor-unusable check");
+    interpreter.stateForTesting().pc = 0x80000100U;
+    cop0.writeRegister(EeCop0::Status,
+        cop0.readRegister(EeCop0::Status) &
+            ~(EeCop0::kStatusErl | (1U << 29U)));
+    const auto unavailable = interpreter.step();
+    check(unavailable.status == EeStepStatus::Exception &&
+              ((cop0.readRegister(EeCop0::Cause) >> 2U) & 0x1FU) ==
+                  static_cast<std::uint32_t>(EeExceptionCode::CoprocessorUnusable),
+          "COP1 raises Coprocessor Unusable when Status.CU1 is clear");
+}
+
 void testBiosMmi3PorInstruction() {
     EeMemory memory;
     EeCop0 cop0;
@@ -624,6 +821,9 @@ int main() {
     testRealResetProbeUsesEeProcessorId();
     testBiosUsedPadduwMmi1Instruction();
     testMmiSecondaryHiLoBankAndArithmetic();
+    testCop1SinglePrecisionArithmeticAndMemoryTransfers();
+    testCop1ConversionsAccumulatorAndExceptionFlags();
+    testCop1BranchDelayAndCoprocessorUnusable();
     testBiosMmi3PorInstruction();
     testBranchDelaySlot();
     testMemoryLoadsStoresAndAddressExceptions();

@@ -17,6 +17,11 @@ struct EeCpuState final {
     // Low 64-bit lanes are the primary HI/LO bank; high lanes back HI1/LO1.
     EeGpr128 hi{};
     EeGpr128 lo{};
+    // The R5900 COP1 exposes 32 single-precision registers, one accumulator
+    // and FCR31. FCR0 is a read-only implementation identifier.
+    std::array<std::uint32_t, 32> fpr{};
+    std::uint32_t fpuAccumulator = 0U;
+    std::uint32_t fcr31 = 0x01000001U;
     std::uint32_t pc = 0xBFC00000U;
     std::uint32_t branchTarget = 0;
     bool branchPending = false;
@@ -44,11 +49,11 @@ struct EeStepResult final {
 };
 
 /**
- * Initial interpreter for the integer/control subset of the R5900.
+ * Initial R5900 interpreter with integer/control operations and a partial
+ * single-precision COP1 implementation.
  *
- * This is deliberately not advertised as a complete EE interpreter: FPU,
- * MMI, COP2/VU, cache instructions, LL/SC, unaligned merge loads/stores and
- * device timing remain unsupported and raise Reserved Instruction.
+ * This is not a complete EE interpreter: COP2/VU, most MMI operations,
+ * functional cache instructions, LL/SC and device timing remain incomplete.
  */
 class EeInterpreter final {
 public:

@@ -71,6 +71,8 @@ Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o sub
 - [x] Implementar shifts variáveis de 64 bits, MOVZ/MOVN, instruções de trap e operações EI/DI.
 - [ ] Implementar a semântica real da hierarquia de cache; CACHE/PREF ainda são placeholders.
 - [x] Ligar MFC0/MTC0, TLBR/TLBWI/TLBWR/TLBP e ERET ao interpretador.
+- [x] Implementar primeira fatia COP1 do R5900: 32 FPRs single-precision, MFC1/MTC1/CFC1/CTC1, FCR0/FCR31, LWC1/SWC1, aritmética, acumulador, conversões, comparações e branches BC1 com exceções e flags FCR31 testados.
+- [ ] Completar COP1 com todas as variantes, validação diferencial, precisão/temporização e integração com o restante do EE.
 - [x] Integrar o interpretador ao ciclo de vida de `Ps2System`.
 - [x] Criar execução limitada por quantidade de instruções, com teto por chamada e parada em exceção.
 - [x] Testar uma sequência de BIOS sintética com aritmética, branch delay slot e exceção BREAK.
@@ -78,7 +80,7 @@ Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o sub
 - [x] Preservar e registrar a janela circular das últimas 16 instruções executadas para contextualizar branches, loops e a primeira exceção.
 - [x] Executar automaticamente um lote diagnóstico limitado após carregar a BIOS na sessão Android, a partir do vetor de reset e fora da thread de UI.
 - [ ] Validar a sequência inicial de uma BIOS real em aparelho Android.
-- [ ] Completar a cobertura de instruções do interpretador EE, priorizando a execução real da BIOS antes de JIT.
+- [ ] Completar a cobertura de instruções do interpretador EE (MMI, COP1 e COP2 ainda parciais), priorizando a execução real da BIOS antes de JIT.
 - [x] Medir blocos básicos concluídos no runner e expor os candidatos quentes no diagnóstico Android, preservando blocos que atravessam lotes de execução.
 - [x] Implementar branch delay, exceções iniciais e loads/stores escalares no subconjunto atual.
 - [ ] Completar exceções ERL, demais fontes de interrupção e instruções de memória especiais e comportamento completo de loads/stores.

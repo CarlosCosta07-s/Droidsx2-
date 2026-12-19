@@ -1,6 +1,7 @@
 #include "droidsx2/core/ps2/ee_interpreter.hpp"
 
 #include <cstdint>
+#include <cmath>
 #include <limits>
 
 #if defined(__aarch64__)
@@ -12,6 +13,107 @@ namespace droidsx2::core::ps2 {
 namespace {
 constexpr std::uint32_t kOpcodeMask = 0x3FU;
 constexpr std::uint32_t kRegisterMask = 0x1FU;
+
+constexpr std::uint32_t kFpuFcr0 = 0x00002E00U;
+constexpr std::uint32_t kFpuFcr31FixedBits = 0x01000001U;
+constexpr std::uint32_t kFpuFcr31Condition = 1U << 23U;
+constexpr std::uint32_t kFpuFcr31CauseMask = 0x0003C000U;
+constexpr std::uint32_t kFpuFcr31StickyMask = 0x00000078U;
+constexpr std::uint32_t kFpuCauseInvalid = 1U << 17U;
+constexpr std::uint32_t kFpuCauseDivideByZero = 1U << 16U;
+constexpr std::uint32_t kFpuCauseOverflow = 1U << 15U;
+constexpr std::uint32_t kFpuCauseUnderflow = 1U << 14U;
+constexpr std::uint32_t kFpuStickyInvalid = 1U << 6U;
+constexpr std::uint32_t kFpuStickyDivideByZero = 1U << 5U;
+constexpr std::uint32_t kFpuStickyOverflow = 1U << 4U;
+constexpr std::uint32_t kFpuStickyUnderflow = 1U << 3U;
+constexpr std::uint32_t kFpuFcr31WritableMask =
+    kFpuFcr31Condition | kFpuFcr31StickyMask;
+constexpr std::uint32_t kStatusCoprocessor1Usable = 1U << 29U;
+constexpr long double kFpuSignificandScale = 8388608.0L;
+constexpr std::uint32_t kFpuFractionMask = 0x007FFFFFU;
+constexpr std::uint32_t kFpuSignMask = 0x80000000U;
+constexpr std::uint32_t kFpuMaximumFinite = 0x7FFFFFFFU;
+
+long double decodeEeSingle(std::uint32_t bits) noexcept {
+    const bool negative = (bits & kFpuSignMask) != 0U;
+    const std::uint32_t exponent = (bits >> 23U) & 0xFFU;
+    if (exponent == 0U) {
+        return negative ? -0.0L : 0.0L;
+    }
+
+    // The EE does not use IEEE-754 special exponent encodings: exponent 255
+    // is a normal finite value, while exponent 0 is flushed to signed zero.
+    const long double significand =
+        1.0L + static_cast<long double>(bits & kFpuFractionMask) /
+                   kFpuSignificandScale;
+    const long double magnitude =
+        std::ldexp(significand, static_cast<int>(exponent) - 127);
+    return negative ? -magnitude : magnitude;
+}
+
+std::uint32_t encodeEeSingle(long double value,
+                             std::uint32_t& causes) noexcept {
+    const bool negative = std::signbit(value);
+    const std::uint32_t sign = negative ? kFpuSignMask : 0U;
+    const long double magnitude = std::fabs(value);
+    if (magnitude == 0.0L) {
+        return sign;
+    }
+
+    int binaryExponent = 0;
+    const long double fraction = std::frexp(magnitude, &binaryExponent);
+    const int storedExponent = binaryExponent + 126;
+    if (storedExponent <= 0) {
+        causes |= kFpuCauseUnderflow;
+        return sign;
+    }
+    if (storedExponent > 255) {
+        causes |= kFpuCauseOverflow;
+        return sign | kFpuMaximumFinite;
+    }
+
+    // The R5900's supported rounding mode truncates the significand.
+    const long double normalized = fraction * 2.0L;
+    const long double fractionalPart =
+        (normalized - 1.0L) * kFpuSignificandScale;
+    const std::uint32_t mantissa = static_cast<std::uint32_t>(
+        fractionalPart < 0.0L ? 0.0L :
+        (fractionalPart > static_cast<long double>(kFpuFractionMask)
+            ? static_cast<long double>(kFpuFractionMask)
+            : fractionalPart));
+    return sign | (static_cast<std::uint32_t>(storedExponent) << 23U) |
+           mantissa;
+}
+
+void recordEeFpuCauses(std::uint32_t& fcr31,
+                       std::uint32_t causes) noexcept {
+    fcr31 &= ~kFpuFcr31CauseMask;
+    fcr31 |= causes & kFpuFcr31CauseMask;
+    if ((causes & kFpuCauseInvalid) != 0U) {
+        fcr31 |= kFpuStickyInvalid;
+    }
+    if ((causes & kFpuCauseDivideByZero) != 0U) {
+        fcr31 |= kFpuStickyDivideByZero;
+    }
+    if ((causes & kFpuCauseOverflow) != 0U) {
+        fcr31 |= kFpuStickyOverflow;
+    }
+    if ((causes & kFpuCauseUnderflow) != 0U) {
+        fcr31 |= kFpuStickyUnderflow;
+    }
+    fcr31 |= kFpuFcr31FixedBits;
+}
+
+bool coprocessor1Enabled(const EeCop0& cop0) noexcept {
+    return (cop0.readRegister(EeCop0::Status) &
+            kStatusCoprocessor1Usable) != 0U;
+}
+
+std::uint32_t signedMaximumForFpu(bool negative) noexcept {
+    return (negative ? kFpuSignMask : 0U) | kFpuMaximumFinite;
+}
+
 
 constexpr std::uint64_t signExtend32(std::uint32_t value) noexcept {
     return (value & 0x80000000U) != 0U ?
@@ -682,6 +784,224 @@ EeStepResult EeInterpreter::step() noexcept {
         }
         break;
     }
+
+    case 0x11U: { // COP1 — R5900 single-precision FPU
+        if (!coprocessor1Enabled(cop0_)) {
+            return raiseException(EeExceptionCode::CoprocessorUnusable,
+                                  instructionPc, inDelaySlot, instruction);
+        }
+
+        const std::uint32_t fs = rd;
+        const std::uint32_t ft = rt;
+        const std::uint32_t fd = shift;
+
+        if (rs == 0x00U) { // MFC1
+            writeGpr(state_, rt, signExtend32(state_.fpr[fs]));
+            break;
+        }
+        if (rs == 0x02U) { // CFC1
+            std::uint32_t value = 0U;
+            if (fs == 0U) {
+                value = kFpuFcr0;
+            } else if (fs == 31U) {
+                value = state_.fcr31 | kFpuFcr31FixedBits;
+            } else {
+                return raiseException(EeExceptionCode::ReservedInstruction,
+                                      instructionPc, inDelaySlot, instruction);
+            }
+            writeGpr(state_, rt, signExtend32(value));
+            break;
+        }
+        if (rs == 0x04U) { // MTC1
+            state_.fpr[fs] = static_cast<std::uint32_t>(rtValue);
+            break;
+        }
+        if (rs == 0x06U) { // CTC1
+            if (fs == 0U) {
+                // FCR0 is the read-only implementation/revision register.
+                break;
+            }
+            if (fs != 31U) {
+                return raiseException(EeExceptionCode::ReservedInstruction,
+                                      instructionPc, inDelaySlot, instruction);
+            }
+            state_.fcr31 = kFpuFcr31FixedBits |
+                (state_.fcr31 & kFpuFcr31CauseMask) |
+                (static_cast<std::uint32_t>(rtValue) & kFpuFcr31WritableMask);
+            break;
+        }
+        if (rs == 0x08U) { // BC1F/T/FL/TL, condition code zero
+            if ((rt & 0x1CU) != 0U) {
+                return raiseException(EeExceptionCode::ReservedInstruction,
+                                      instructionPc, inDelaySlot, instruction);
+            }
+            const bool condition =
+                (state_.fcr31 & kFpuFcr31Condition) != 0U;
+            const bool branchOnTrue = (rt & 1U) != 0U;
+            const bool likely = (rt & 2U) != 0U;
+            return scheduleBranch(
+                condition == branchOnTrue, likely,
+                branchTarget(nextPc, immediate));
+        }
+
+        if (rs == 0x10U) { // S format: all 32 FPRs contain raw EE single values
+            const std::uint32_t fsBits = state_.fpr[fs];
+            const std::uint32_t ftBits = state_.fpr[ft];
+            const long double lhs = decodeEeSingle(fsBits);
+            const long double rhs = decodeEeSingle(ftBits);
+            std::uint32_t causes = 0U;
+            std::uint32_t resultBits = 0U;
+            bool writesFpr = true;
+            bool writesAccumulator = false;
+
+            switch (function) {
+            case 0x00U: resultBits = encodeEeSingle(lhs + rhs, causes); break; // ADD.S
+            case 0x01U: resultBits = encodeEeSingle(lhs - rhs, causes); break; // SUB.S
+            case 0x02U: resultBits = encodeEeSingle(lhs * rhs, causes); break; // MUL.S
+            case 0x03U: { // DIV.S
+                const bool negative =
+                    ((fsBits ^ ftBits) & kFpuSignMask) != 0U;
+                if (rhs == 0.0L) {
+                    causes |= lhs == 0.0L
+                        ? kFpuCauseInvalid : kFpuCauseDivideByZero;
+                    resultBits = signedMaximumForFpu(negative);
+                } else {
+                    resultBits = encodeEeSingle(lhs / rhs, causes);
+                }
+                break;
+            }
+            case 0x04U: { // SQRT.S — negative inputs produce sqrt(abs(x)) + I
+                if (lhs < 0.0L) {
+                    causes |= kFpuCauseInvalid;
+                    resultBits = encodeEeSingle(std::sqrt(-lhs), causes);
+                } else {
+                    resultBits = encodeEeSingle(std::sqrt(lhs), causes);
+                }
+                break;
+            }
+            case 0x05U: resultBits = fsBits & ~kFpuSignMask; break; // ABS.S
+            case 0x06U: resultBits = fsBits; break; // MOV.S
+            case 0x07U: resultBits = fsBits ^ kFpuSignMask; break; // NEG.S
+            case 0x16U: { // RSQRT.S = fs / sqrt(ft)
+                long double denominator = rhs;
+                if (denominator < 0.0L) {
+                    causes |= kFpuCauseInvalid;
+                    denominator = -denominator;
+                }
+                denominator = std::sqrt(denominator);
+                if (denominator == 0.0L) {
+                    causes |= lhs == 0.0L
+                        ? kFpuCauseInvalid : kFpuCauseDivideByZero;
+                    resultBits = signedMaximumForFpu(
+                        (fsBits & kFpuSignMask) != 0U);
+                } else {
+                    resultBits = encodeEeSingle(lhs / denominator, causes);
+                }
+                break;
+            }
+            case 0x18U: // ADDA.S
+                resultBits = encodeEeSingle(lhs + rhs, causes);
+                writesFpr = false;
+                writesAccumulator = true;
+                break;
+            case 0x19U: // SUBA.S
+                resultBits = encodeEeSingle(lhs - rhs, causes);
+                writesFpr = false;
+                writesAccumulator = true;
+                break;
+            case 0x1AU: // MULA.S
+                resultBits = encodeEeSingle(lhs * rhs, causes);
+                writesFpr = false;
+                writesAccumulator = true;
+                break;
+            case 0x1CU: // MADD.S = ACC + fs*ft
+                resultBits = encodeEeSingle(
+                    decodeEeSingle(state_.fpuAccumulator) + lhs * rhs, causes);
+                break;
+            case 0x1DU: // MSUB.S = ACC - fs*ft
+                resultBits = encodeEeSingle(
+                    decodeEeSingle(state_.fpuAccumulator) - lhs * rhs, causes);
+                break;
+            case 0x1EU: // MADDA.S
+                resultBits = encodeEeSingle(
+                    decodeEeSingle(state_.fpuAccumulator) + lhs * rhs, causes);
+                writesFpr = false;
+                writesAccumulator = true;
+                break;
+            case 0x1FU: // MSUBA.S
+                resultBits = encodeEeSingle(
+                    decodeEeSingle(state_.fpuAccumulator) - lhs * rhs, causes);
+                writesFpr = false;
+                writesAccumulator = true;
+                break;
+            case 0x24U: { // CVT.W.S — truncation toward zero
+                const long double truncated = std::trunc(lhs);
+                if (truncated > static_cast<long double>(
+                                    std::numeric_limits<std::int32_t>::max())) {
+                    resultBits = 0x7FFFFFFFU;
+                } else if (truncated < static_cast<long double>(
+                                           std::numeric_limits<std::int32_t>::min())) {
+                    resultBits = 0x80000000U;
+                } else {
+                    resultBits = static_cast<std::uint32_t>(
+                        static_cast<std::int32_t>(truncated));
+                }
+                break;
+            }
+            case 0x28U: // MAX.S
+                resultBits = encodeEeSingle(std::fmax(lhs, rhs), causes);
+                break;
+            case 0x29U: // MIN.S
+                resultBits = encodeEeSingle(std::fmin(lhs, rhs), causes);
+                break;
+            case 0x30U: // C.F.S
+                writesFpr = false;
+                state_.fcr31 &= ~kFpuFcr31Condition;
+                state_.fcr31 |= kFpuFcr31FixedBits;
+                break;
+            case 0x32U: // C.EQ.S
+            case 0x34U: // C.LT.S
+            case 0x36U: { // C.LE.S
+                const bool condition = function == 0x32U ? lhs == rhs :
+                    (function == 0x34U ? lhs < rhs : lhs <= rhs);
+                writesFpr = false;
+                state_.fcr31 = (state_.fcr31 & ~kFpuFcr31Condition) |
+                    (condition ? kFpuFcr31Condition : 0U) |
+                    kFpuFcr31FixedBits;
+                break;
+            }
+            default:
+                return raiseException(EeExceptionCode::ReservedInstruction,
+                                      instructionPc, inDelaySlot, instruction);
+            }
+
+            if (writesFpr) {
+                state_.fpr[fd] = resultBits;
+            }
+            if (writesAccumulator) {
+                state_.fpuAccumulator = resultBits;
+            }
+            if (function != 0x05U && function != 0x06U &&
+                function != 0x07U && function != 0x30U &&
+                function != 0x32U && function != 0x34U &&
+                function != 0x36U) {
+                recordEeFpuCauses(state_.fcr31, causes);
+            }
+            break;
+        }
+
+        if (rs == 0x14U && function == 0x20U) { // CVT.S.W
+            const std::int32_t integer = signedValue32(state_.fpr[fs]);
+            std::uint32_t causes = 0U;
+            state_.fpr[fd] = encodeEeSingle(
+                static_cast<long double>(integer), causes);
+            recordEeFpuCauses(state_.fcr31, causes);
+            break;
+        }
+
+        return raiseException(EeExceptionCode::ReservedInstruction,
+                              instructionPc, inDelaySlot, instruction);
+    }
     case 0x14U: return scheduleBranch(rsValue == rtValue, true, branchTarget(nextPc, immediate)); // BEQL
     case 0x15U: return scheduleBranch(rsValue != rtValue, true, branchTarget(nextPc, immediate)); // BNEL
     case 0x16U: return scheduleBranch(signedValue64(rsValue) <= 0, true, branchTarget(nextPc, immediate)); // BLEZL
@@ -927,6 +1247,20 @@ EeStepResult EeInterpreter::step() noexcept {
         writeGpr(state_, rt, value);
         break;
     }
+    case 0x31U: { // LWC1
+        if (!coprocessor1Enabled(cop0_)) {
+            return raiseException(EeExceptionCode::CoprocessorUnusable,
+                                  instructionPc, inDelaySlot, instruction);
+        }
+        std::uint32_t value = 0U;
+        const auto accessResult = memoryBus_.read32(
+            effectiveAddress(rsValue, immediate), value);
+        if (!accessResult.succeeded()) {
+            return memoryFailure(accessResult, EeTlbAccess::Read);
+        }
+        state_.fpr[rt] = value;
+        break;
+    }
     case 0x1FU: { // SQ: quadword stores silently align down to 16 bytes.
         const std::uint32_t address = effectiveAddress(rsValue, immediate) & ~0xFU;
         const auto accessResult = memoryBus_.write128(
@@ -963,6 +1297,18 @@ EeStepResult EeInterpreter::step() noexcept {
         const auto accessResult = memoryBus_.write32(
             effectiveAddress(rsValue, immediate), static_cast<std::uint32_t>(rtValue));
         if (!accessResult.succeeded()) return memoryFailure(accessResult, EeTlbAccess::Write);
+        break;
+    }
+    case 0x39U: { // SWC1
+        if (!coprocessor1Enabled(cop0_)) {
+            return raiseException(EeExceptionCode::CoprocessorUnusable,
+                                  instructionPc, inDelaySlot, instruction);
+        }
+        const auto accessResult = memoryBus_.write32(
+            effectiveAddress(rsValue, immediate), state_.fpr[rt]);
+        if (!accessResult.succeeded()) {
+            return memoryFailure(accessResult, EeTlbAccess::Write);
+        }
         break;
     }
     case 0x2CU: { // SDL
