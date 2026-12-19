@@ -1,5 +1,7 @@
 #include "droidsx2/core/ps2/ee_dmac.hpp"
 
+#include <algorithm>
+
 namespace droidsx2::core::ps2 {
 
 namespace {
@@ -595,9 +597,11 @@ void EeDmac::serviceSif1(
     void* context,
     ReadQwordCallback readQword,
     WriteSif1QwordCallback writeSif1Qword,
+    GetSif1FreeQwordsCallback getSif1FreeQwords,
     std::size_t qwordBudget) noexcept {
     if (!sif1TransferActive_ || readQword == nullptr ||
-        writeSif1Qword == nullptr || qwordBudget == 0U) {
+        writeSif1Qword == nullptr || getSif1FreeQwords == nullptr ||
+        qwordBudget == 0U) {
         return;
     }
     if ((control_ & kDmaEnableMask) == 0U ||
@@ -627,7 +631,38 @@ void EeDmac::serviceSif1(
         return true;
     };
 
+    const auto stallsAtStadr = [&](std::uint32_t currentAddress,
+                                    std::uint32_t qwc) noexcept {
+        const std::uint32_t stallDestination =
+            (control_ & kDmacStallDestinationMask) >>
+            kDmacStallDestinationShift;
+        if (stallDestination != kDmacSif1StallDestination) {
+            return false;
+        }
+        const std::uint32_t currentTagId =
+            (sif1Chcr_ & tagIdMask) >> tagIdShift;
+        if (sif1ChainModeActive_ && currentTagId != 4U) {
+            return false;
+        }
+
+        const std::size_t fifoFreeQwords = getSif1FreeQwords(context);
+        const std::size_t plannedQwords = std::min<std::size_t>(
+            static_cast<std::size_t>(qwc), fifoFreeQwords);
+        const std::uint64_t plannedEnd =
+            static_cast<std::uint64_t>(currentAddress) +
+            static_cast<std::uint64_t>(plannedQwords) * kDmaQwordBytes;
+        if (plannedEnd <= stallAddress_) {
+            return false;
+        }
+
+        status_ |= kDmacFlagStall;
+        return true;
+    };
+
     if (!sif1ChainModeActive_) {
+        if (stallsAtStadr(sif1Madr_, sif1TransferRemaining_)) {
+            return;
+        }
         for (std::size_t transferred = 0U;
              transferred < qwordBudget && sif1TransferRemaining_ != 0U;
              ++transferred) {
@@ -785,21 +820,12 @@ void EeDmac::serviceSif1(
             failSif1Transfer();
             return;
         }
+        if (stallsAtStadr(sif1Madr_, sif1TransferRemaining_)) {
+            return;
+        }
         std::uint32_t nextAddress = 0U;
         if (!advanceAddress(sif1Madr_, nextAddress)) {
             failSif1Transfer();
-            return;
-        }
-        const std::uint32_t currentTagId =
-            (sif1Chcr_ & tagIdMask) >> tagIdShift;
-        const std::uint32_t stallDestination =
-            (control_ & kDmacStallDestinationMask) >>
-            kDmacStallDestinationShift;
-        if (currentTagId == 4U &&
-            stallDestination == kDmacSif1StallDestination &&
-            (sif1Madr_ & kDmaScratchpadFlag) == 0U &&
-            static_cast<std::uint64_t>(nextAddress) > stallAddress_) {
-            status_ |= kDmacFlagStall;
             return;
         }
 

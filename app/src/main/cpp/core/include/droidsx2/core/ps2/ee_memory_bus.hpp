@@ -252,6 +252,7 @@ private:
     static bool writeSif1FifoQword(void* context,
                                    std::uint64_t low,
                                    std::uint64_t high) noexcept;
+    static std::size_t getSif1FifoFreeQwords(void* context) noexcept;
     static bool writeGifPath3Qword(void* context,
                                    std::uint64_t low,
                                    std::uint64_t high) noexcept;

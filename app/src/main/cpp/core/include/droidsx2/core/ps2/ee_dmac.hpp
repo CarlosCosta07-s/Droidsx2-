@@ -28,6 +28,7 @@ public:
     using WriteSif1QwordCallback = bool (*)(void* context,
                                             std::uint64_t low,
                                             std::uint64_t high) noexcept;
+    using GetSif1FreeQwordsCallback = std::size_t (*)(void* context) noexcept;
     using IsSif0QwordAvailableCallback = bool (*)(void* context) noexcept;
     using ReadSif0QwordCallback = bool (*)(void* context,
                                            std::uint64_t& low,
@@ -136,6 +137,7 @@ public:
     void serviceSif1(void* context,
                      ReadQwordCallback readQword,
                      WriteSif1QwordCallback writeSif1Qword,
+                     GetSif1FreeQwordsCallback getSif1FreeQwords,
                      std::size_t qwordBudget = 64U) noexcept;
     void serviceVif1Readback(void* context,
                              IsVif1QwordAvailableCallback isVif1QwordAvailable,

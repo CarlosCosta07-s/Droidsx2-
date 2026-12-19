@@ -644,6 +644,14 @@ bool EeMemoryBus::readSif0FifoQword(
     return true;
 }
 
+std::size_t EeMemoryBus::getSif1FifoFreeQwords(void* context) noexcept {
+    if (context == nullptr) {
+        return 0U;
+    }
+    const auto& bus = *static_cast<const EeMemoryBus*>(context);
+    return bus.iopBus_.sif().sif1WordsFree() / 4U;
+}
+
 bool EeMemoryBus::writeSif1FifoQword(
     void* context,
     std::uint64_t low,
@@ -700,7 +708,8 @@ void EeMemoryBus::serviceDmac() noexcept {
     dmac_.serviceSif1(
         this,
         &EeMemoryBus::readDmaQword,
-        &EeMemoryBus::writeSif1FifoQword);
+        &EeMemoryBus::writeSif1FifoQword,
+        &EeMemoryBus::getSif1FifoFreeQwords);
 }
 
 void EeMemoryBus::applyGifAdWrite(

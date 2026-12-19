@@ -87,7 +87,7 @@ A primeira fatia do modo destination-chain consome tags CNT/CNTS/END da FIFO SIF
 
 
 ## EE D6 / SIF1 source-chain
-O canal EE D6/SIF1 aceita os tags REFE, CNT, NEXT, REF, REFS e END; atualiza TADR/MADR/QWC, honra TIE+IRQ e encaminha o quadword da tag quando CHCR.TTE está ativo. As gravações de tags e payloads na FIFO SIF1 são atômicas por quadword e preservam o progresso quando a FIFO está cheia. REFS tem lógica inicial preparada para aplicar o gate D_CTRL.STD=SIF1 e pausar antes de ultrapassar D_STADR, levantando SIS; a validação automatizada do latch/máscara/retomada ainda está pendente. CALL/RET, arbitragem completa e temporização precisa continuam fora desta fatia.
+O canal EE D6/SIF1 aceita os tags REFE, CNT, NEXT, REF, REFS e END; atualiza TADR/MADR/QWC, honra TIE+IRQ e encaminha o quadword da tag quando CHCR.TTE está ativo. As gravações de tags e payloads na FIFO SIF1 são atômicas por quadword e preservam o progresso quando a FIFO está cheia. O gate D_CTRL.STD=SIF1 calcula a janela de quadwords disponível na FIFO e pausa todo o bloco se MADR + janela ultrapassar D_STADR, tanto em modo normal quanto para tags REFS; a implementação e os testes nativos foram atualizados, aguardando CI. CALL/RET, arbitragem completa e temporização precisa continuam fora desta fatia.
 
 
 ## Caminho integrado IOP DMA9 → SIF0 → EE D5
