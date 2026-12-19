@@ -29,6 +29,9 @@ constexpr std::uint32_t kGifRegistersStart = hardware_data::gif::kRegisterBase;
 constexpr std::uint32_t kGifRegistersEnd = hardware_data::gif::kRegisterEnd;
 constexpr std::uint32_t kGifFifoStart = hardware_data::gif::kFifoBase;
 constexpr std::uint32_t kGifFifoEnd = hardware_data::gif::kFifoEnd;
+constexpr std::uint32_t kVif1RegisterStart = hardware_data::ee::kVif1Registers[0].address;
+constexpr std::uint32_t kVif1RegisterEnd = kVif1RegisterStart + 0x180U;
+constexpr std::uint32_t kVif1StatusFdrMask = hardware_data::ee::kVif1StatusFields[11].mask;
 
 constexpr bool isSupportedWidth(std::uint8_t width) noexcept {
     return width == 1U || width == 2U || width == 4U || width == 8U || width == 16U;
@@ -487,6 +490,46 @@ bool EeMemoryBus::readDmaQword(
            bus.memory_.read64(ramAddress + 8U, high);
 }
 
+bool EeMemoryBus::readVif1FifoQword(
+    void* context,
+    std::uint64_t& low,
+    std::uint64_t& high) noexcept {
+    if (context == nullptr) {
+        return false;
+    }
+    auto& bus = *static_cast<EeMemoryBus*>(context);
+    return bus.readGsLocalToHostQword(low, high);
+}
+
+bool EeMemoryBus::writeDmaQword(
+    void* context,
+    std::uint32_t physicalAddress,
+    std::uint64_t low,
+    std::uint64_t high) noexcept {
+    if (context == nullptr ||
+        (physicalAddress & hardware_data::ee::kDmaQwordAlignmentMask) != 0U) {
+        return false;
+    }
+    auto& bus = *static_cast<EeMemoryBus*>(context);
+    constexpr std::uint32_t kScratchpadFlag =
+        hardware_data::ee::kDmaTagFields[5].mask;
+    constexpr std::uint32_t kScratchpadOffsetMask =
+        static_cast<std::uint32_t>(EeMemory::kScratchpadSize) - 16U;
+    if ((physicalAddress & kScratchpadFlag) != 0U) {
+        const std::uint32_t address =
+            EeMemory::kScratchpadBase + (physicalAddress & kScratchpadOffsetMask);
+        return bus.memory_.write64(address, low) &&
+               bus.memory_.write64(address + 8U, high);
+    }
+    const std::uint32_t address =
+        physicalAddress & hardware_data::ee::kDmaPhysicalAddressMask;
+    if (address > EeMemory::kMainRamSize - 16U) {
+        return false;
+    }
+    return bus.memory_.write64(address, low) &&
+           bus.memory_.write64(address + 8U, high);
+}
+
 bool EeMemoryBus::writeGifPath3Qword(
     void* context,
     std::uint64_t low,
@@ -505,6 +548,10 @@ void EeMemoryBus::serviceDmac() noexcept {
         this,
         &EeMemoryBus::readDmaQword,
         &EeMemoryBus::writeGifPath3Qword);
+    dmac_.serviceVif1Readback(
+        this,
+        &EeMemoryBus::readVif1FifoQword,
+        &EeMemoryBus::writeDmaQword);
 }
 
 void EeMemoryBus::applyGifAdWrite(
@@ -1315,6 +1362,87 @@ std::uint64_t EeMemoryBus::gsLocalToHostPixelsRemaining() const noexcept {
     return gsTransferPixelsTotal_ - gsTransferPixelsRead_;
 }
 
+bool EeMemoryBus::readVif1Register(
+    std::uint32_t physicalAddress,
+    std::uint8_t width,
+    std::uint64_t& value) const noexcept {
+    if ((width != 1U && width != 2U && width != 4U) ||
+        physicalAddress < kVif1RegisterStart ||
+        physicalAddress >= kVif1RegisterEnd) {
+        return false;
+    }
+    const std::uint32_t offset = physicalAddress - kVif1RegisterStart;
+    const std::uint32_t lane = offset & 0x03U;
+    if (lane + width > 4U || (offset & 0x0CU) != 0U) {
+        return false;
+    }
+    const std::uint32_t registerIndex = offset >> 4U;
+    if (registerIndex >= vif1Registers_.size()) {
+        return false;
+    }
+
+    std::uint32_t raw = vif1Registers_[registerIndex];
+    if (registerIndex == 0U) {
+        // FDR reflects an active GS->EE readback session with BUSDIR directed
+        // to the EE. Other VIF1 status fields remain independently stored.
+        raw &= ~kVif1StatusFdrMask;
+        if (gif_.busDirectionToEe() && gsLocalToHostTransferActive_) {
+            raw |= kVif1StatusFdrMask;
+        }
+    }
+    const std::uint32_t shift = lane * 8U;
+    const std::uint32_t mask = width == 4U
+        ? 0xFFFFFFFFU
+        : ((1U << (static_cast<std::uint32_t>(width) * 8U)) - 1U);
+    value = (raw >> shift) & mask;
+    return true;
+}
+
+bool EeMemoryBus::writeVif1Register(
+    std::uint32_t physicalAddress,
+    std::uint8_t width,
+    std::uint64_t value) noexcept {
+    if ((width != 1U && width != 2U && width != 4U) ||
+        physicalAddress < kVif1RegisterStart ||
+        physicalAddress >= kVif1RegisterEnd) {
+        return false;
+    }
+    const std::uint32_t offset = physicalAddress - kVif1RegisterStart;
+    const std::uint32_t lane = offset & 0x03U;
+    if (lane + width > 4U || (offset & 0x0CU) != 0U) {
+        return false;
+    }
+    const std::uint32_t registerIndex = offset >> 4U;
+    if (registerIndex >= vif1Registers_.size()) {
+        return false;
+    }
+
+    // STAT/FQC/FDR are hardware-maintained. Do not let software overwrite
+    // the live FDR indicator through the diagnostic register bank.
+    if (registerIndex == 0U) {
+        return true;
+    }
+
+    const std::uint32_t shift = lane * 8U;
+    const std::uint32_t mask = width == 4U
+        ? 0xFFFFFFFFU
+        : ((1U << (static_cast<std::uint32_t>(width) * 8U)) - 1U);
+    const std::uint32_t merged =
+        (vif1Registers_[registerIndex] & ~(mask << shift)) |
+        ((static_cast<std::uint32_t>(value) & mask) << shift);
+    if (registerIndex == 1U &&
+        (merged & hardware_data::ee::kVifFbrstFields[0].mask) != 0U) {
+        resetVif1Registers();
+        return true;
+    }
+    vif1Registers_[registerIndex] = merged;
+    return true;
+}
+
+void EeMemoryBus::resetVif1Registers() noexcept {
+    vif1Registers_.fill(0U);
+}
+
 bool EeMemoryBus::readDevice(
     std::uint32_t physicalAddress,
     std::uint8_t width,
@@ -1327,6 +1455,10 @@ bool EeMemoryBus::readDevice(
     }
     if (timers_.read(physicalAddress, width, value)) {
         return true;
+    }
+
+    if (physicalAddress >= kVif1RegisterStart && physicalAddress < kVif1RegisterEnd) {
+        return readVif1Register(physicalAddress, width, value);
     }
 
     if (physicalAddress >= kGifRegistersStart && physicalAddress < kGifRegistersEnd) {
@@ -1390,6 +1522,12 @@ bool EeMemoryBus::writeDevice(
     }
     if (timers_.write(physicalAddress, width, value)) {
         return true;
+    }
+
+    if (physicalAddress >= kVif1RegisterStart && physicalAddress < kVif1RegisterEnd) {
+        const bool written = writeVif1Register(physicalAddress, width, value);
+        if (written) serviceDmac();
+        return written;
     }
 
     if (physicalAddress >= kGifRegistersStart && physicalAddress < kGifRegistersEnd) {

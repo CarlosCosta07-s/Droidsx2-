@@ -565,6 +565,101 @@ void testGifRegistersAndPath2Fifo() {
           "GS BUSDIR restores EE-to-GS Path-2 direction");
 }
 
+void testVif1D1DmaReadsGsLocalToHostIntoEeRam() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t bitbltbuf = 0xB2000500U;
+    constexpr std::uint32_t trxpos = 0xB2000510U;
+    constexpr std::uint32_t trxreg = 0xB2000520U;
+    constexpr std::uint32_t trxdir = 0xB2000530U;
+    constexpr std::uint32_t hwreg = 0xB2000540U;
+    constexpr std::uint32_t busdir = 0xB2001040U;
+    constexpr std::uint32_t dmacCtrl = 0xB000E000U;
+    constexpr std::uint32_t dmacStat = 0xB000E010U;
+    constexpr std::uint32_t vif1Stat = 0xB0003C00U;
+    constexpr std::uint32_t vif1Madr = 0xB0009010U;
+    constexpr std::uint32_t vif1Qwc = 0xB0009020U;
+    constexpr std::uint32_t vif1Chcr = 0xB0009000U;
+    constexpr std::uint32_t sourceBlock = 0x1D0U;
+    constexpr std::uint32_t destinationRam = 0x2000U;
+    constexpr std::array<std::uint32_t, 4U> pixels{{
+        0x10293847U, 0x213A4958U, 0x324B5A69U, 0x435C6B7AU
+    }};
+
+    const std::uint64_t uploadConfig =
+        (static_cast<std::uint64_t>(sourceBlock) << 32U) |
+        (1ULL << 48U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 56U);
+    check(bus.write64(bitbltbuf, uploadConfig).succeeded(),
+          "D1 readback setup selects a PSMCT32 source allocation");
+    check(bus.write64(trxpos, 0U).succeeded(),
+          "D1 readback setup selects the source upload origin");
+    check(bus.write64(trxreg, 4U | (1ULL << 32U)).succeeded(),
+          "D1 readback setup selects four PSMCT32 pixels");
+    check(bus.write64(trxdir, 0U).succeeded(),
+          "D1 readback setup enters host-to-local mode");
+    const std::uint64_t packed0 =
+        pixels[0U] | (static_cast<std::uint64_t>(pixels[1U]) << 32U);
+    const std::uint64_t packed1 =
+        pixels[2U] | (static_cast<std::uint64_t>(pixels[3U]) << 32U);
+    check(bus.write64(hwreg, packed0).succeeded() &&
+              bus.write64(hwreg, packed1).succeeded(),
+          "D1 readback setup seeds four pixels in GS local memory");
+
+    const std::uint64_t readbackConfig =
+        static_cast<std::uint64_t>(sourceBlock) |
+        (1ULL << 16U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 24U);
+    check(bus.write64(bitbltbuf, readbackConfig).succeeded(),
+          "BITBLTBUF selects the local-to-host source buffer");
+    check(bus.write64(trxpos, 0U).succeeded(),
+          "TRXPOS selects the upper-left readback origin");
+    check(bus.write64(trxreg, 4U | (1ULL << 32U)).succeeded(),
+          "TRXREG selects the four-pixel readback rectangle");
+    check(bus.write64(trxdir, 1U).succeeded(),
+          "TRXDIR prepares GS local-to-host data for VIF1 FDR");
+
+    // Start D1 before BUSDIR changes: it must stall, not raise a DMAC bus error.
+    check(bus.write32(dmacCtrl, 1U).succeeded() &&
+              bus.write32(vif1Madr, destinationRam).succeeded() &&
+              bus.write32(vif1Qwc, 1U).succeeded() &&
+              bus.write32(vif1Chcr, EeDmac::kChcrStartMask).succeeded(),
+          "D1 normal-mode device-to-RAM transfer is configured and started");
+    std::uint32_t chcr = 0U;
+    check(bus.read32(vif1Chcr, chcr).succeeded() &&
+              (chcr & EeDmac::kChcrStartMask) != 0U,
+          "D1 remains active while the GS readback bus direction is not ready");
+    std::uint32_t stat = 0U;
+    check(bus.read32(dmacStat, stat).succeeded() &&
+              (stat & EeDmac::kBusErrorInterruptMask) == 0U,
+          "waiting for GS FDR data does not turn into a DMAC bus error");
+
+    check(bus.write64(busdir, 1U).succeeded(),
+          "BUSDIR directs GS readback data toward the EE");
+    check(bus.read32(vif1Stat, stat).succeeded() &&
+              (stat & hardware_data::ee::kVif1StatusFields[11].mask) != 0U,
+          "VIF1_STAT exposes FDR while the GS-to-EE stream is ready");
+
+    std::uint64_t actualLow = 0U;
+    std::uint64_t actualHigh = 0U;
+    check(bus.read128(0x80002000U, actualLow, actualHigh).succeeded() &&
+              actualLow == packed0 && actualHigh == packed1,
+          "D1 writes the GS readback quadword into EE RAM");
+    check(bus.read32(vif1Chcr, chcr).succeeded() &&
+              (chcr & EeDmac::kChcrStartMask) == 0U,
+          "D1 clears CHCR.STR after completing its single-quadword transfer");
+    check(bus.read32(dmacStat, stat).succeeded() && (stat & (1U << 1U)) != 0U,
+          "D1 completion sets the channel-1 DMAC interrupt flag");
+    check(bus.readGsLocalToHostQword(actualLow, actualHigh) == false,
+          "GS readback stream is exhausted after D1 consumes the rectangle");
+    check(bus.write64(busdir, 0U).succeeded(),
+          "BUSDIR returns to the normal host-to-GS direction after DMA");
+}
+
 void testGifDmaChannel2NormalTransfer() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -1693,6 +1788,7 @@ int main() {
     testPcsx2GsRegisterPage0SMode1Write();
     testGifRegistersAndPath2Fifo();
     testBootstrapMmioAndEeRootCounters();
+    testVif1D1DmaReadsGsLocalToHostIntoEeRam();
     testGifDmaChannel2NormalTransfer();
     testGifDmaRegListDispatchesGsRegisters();
     testGifImageUploadPath2Psmct32PageWrap();

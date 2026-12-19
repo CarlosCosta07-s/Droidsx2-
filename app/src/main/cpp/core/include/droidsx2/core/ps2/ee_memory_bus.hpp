@@ -172,6 +172,13 @@ private:
         EeTlbAccess access,
         EeMemoryFault fault) noexcept;
     static bool isDeviceRegion(std::uint32_t physicalAddress) noexcept;
+    bool readVif1Register(std::uint32_t physicalAddress,
+                          std::uint8_t width,
+                          std::uint64_t& value) const noexcept;
+    bool writeVif1Register(std::uint32_t physicalAddress,
+                           std::uint8_t width,
+                           std::uint64_t value) noexcept;
+    void resetVif1Registers() noexcept;
     bool readDevice(
         std::uint32_t physicalAddress,
         std::uint8_t width,
@@ -219,6 +226,13 @@ private:
     static bool writeGifPath3Qword(void* context,
                                    std::uint64_t low,
                                    std::uint64_t high) noexcept;
+    static bool readVif1FifoQword(void* context,
+                                  std::uint64_t& low,
+                                  std::uint64_t& high) noexcept;
+    static bool writeDmaQword(void* context,
+                              std::uint32_t physicalAddress,
+                              std::uint64_t low,
+                              std::uint64_t high) noexcept;
     void serviceDmac() noexcept;
 
     EeMemory& memory_;
@@ -228,6 +242,7 @@ private:
     std::array<std::uint8_t, 0x100U> dmacExtension_{};
     std::array<std::uint8_t, 0x1000U> iopHardwarePage3_{};
     std::array<std::uint8_t, 0x1000U> gsRegisterPage0_{};
+    std::array<std::uint32_t, 24U> vif1Registers_{};
     std::array<std::uint8_t, 0x1000U> gsPrivilegedPage1_{};
     GsLocalMemory gsLocalMemory_{};
     GsClut gsClut_{};

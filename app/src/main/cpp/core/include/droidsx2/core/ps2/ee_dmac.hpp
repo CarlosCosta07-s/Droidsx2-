@@ -22,6 +22,20 @@ public:
     using WriteGifQwordCallback = bool (*)(void* context,
                                            std::uint64_t low,
                                            std::uint64_t high) noexcept;
+    using ReadVif1QwordCallback = bool (*)(void* context,
+                                           std::uint64_t& low,
+                                           std::uint64_t& high) noexcept;
+    using WriteDmaQwordCallback = bool (*)(void* context,
+                                          std::uint32_t physicalAddress,
+                                          std::uint64_t low,
+                                          std::uint64_t high) noexcept;
+
+    static constexpr std::uint32_t kVif1Chcr = hardware_data::ee::kEeDmaChannels[1].chcr;
+    static constexpr std::uint32_t kVif1Madr = hardware_data::ee::kEeDmaChannels[1].madr;
+    static constexpr std::uint32_t kVif1Qwc = hardware_data::ee::kEeDmaChannels[1].qwc;
+    static constexpr std::uint32_t kVif1Tadr = hardware_data::ee::kEeDmaChannels[1].tadr;
+    static constexpr std::uint32_t kVif1Asr0 = hardware_data::ee::kEeDmaChannels[1].asr0;
+    static constexpr std::uint32_t kVif1Asr1 = hardware_data::ee::kEeDmaChannels[1].asr1;
 
     static constexpr std::uint32_t kGifChcr =
         hardware_data::ee::kEeDmaChannels[2].chcr;
@@ -87,8 +101,17 @@ public:
                  ReadQwordCallback readQword,
                  WriteGifQwordCallback writeGifQword,
                  std::size_t qwordBudget = 64U) noexcept;
+    void serviceVif1Readback(void* context,
+                             ReadVif1QwordCallback readVif1Qword,
+                             WriteDmaQwordCallback writeDmaQword,
+                             std::size_t qwordBudget = 64U) noexcept;
 
     bool gifTransferActive() const noexcept { return gifTransferActive_; }
+    bool vif1TransferActive() const noexcept { return vif1TransferActive_; }
+    std::uint32_t vif1TransferRemaining() const noexcept { return vif1TransferRemaining_; }
+    std::uint32_t vif1Chcr() const noexcept { return vif1Chcr_; }
+    std::uint32_t vif1Madr() const noexcept { return vif1Madr_; }
+    std::uint32_t vif1Qwc() const noexcept { return vif1Qwc_; }
     std::uint32_t gifTransferRemaining() const noexcept {
         return transferRemaining_;
     }
@@ -123,6 +146,18 @@ private:
     void startGifTransfer() noexcept;
     void failGifTransfer() noexcept;
     void completeGifTransfer() noexcept;
+    void startVif1Transfer() noexcept;
+    void failVif1Transfer() noexcept;
+    void completeVif1Transfer() noexcept;
+
+    std::uint32_t vif1Chcr_ = 0U;
+    std::uint32_t vif1Madr_ = 0U;
+    std::uint32_t vif1Qwc_ = 0U;
+    std::uint32_t vif1Tadr_ = 0U;
+    std::uint32_t vif1Asr0_ = 0U;
+    std::uint32_t vif1Asr1_ = 0U;
+    std::uint32_t vif1TransferRemaining_ = 0U;
+    bool vif1TransferActive_ = false;
 
     std::uint32_t gifChcr_ = 0U;
     std::uint32_t gifMadr_ = 0U;

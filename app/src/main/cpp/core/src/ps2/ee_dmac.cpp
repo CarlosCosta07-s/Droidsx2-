@@ -21,6 +21,14 @@ constexpr std::uint32_t kNormalTransferQwcZero =
 } // namespace
 
 void EeDmac::reset() noexcept {
+    vif1Chcr_ = 0U;
+    vif1Madr_ = 0U;
+    vif1Qwc_ = 0U;
+    vif1Tadr_ = 0U;
+    vif1Asr0_ = 0U;
+    vif1Asr1_ = 0U;
+    vif1TransferRemaining_ = 0U;
+    vif1TransferActive_ = false;
     gifChcr_ = 0U;
     gifMadr_ = 0U;
     gifQwc_ = 0U;
@@ -62,6 +70,12 @@ bool EeDmac::registerValue(
     std::uint32_t address,
     std::uint32_t& value) const noexcept {
     switch (address) {
+    case kVif1Chcr: value = vif1Chcr_; return true;
+    case kVif1Madr: value = vif1Madr_; return true;
+    case kVif1Qwc: value = vif1Qwc_; return true;
+    case kVif1Tadr: value = vif1Tadr_; return true;
+    case kVif1Asr0: value = vif1Asr0_; return true;
+    case kVif1Asr1: value = vif1Asr1_; return true;
     case kGifChcr: value = gifChcr_; return true;
     case kGifMadr: value = gifMadr_; return true;
     case kGifQwc: value = gifQwc_; return true;
@@ -133,6 +147,34 @@ bool EeDmac::writeRegister(
 bool EeDmac::writeFullRegister(
     std::uint32_t address,
     std::uint32_t value) noexcept {
+    if (address >= kVif1Chcr && address <= kVif1Asr1) {
+        if (vif1TransferActive_ && address != kVif1Chcr) {
+            return true;
+        }
+        switch (address) {
+        case kVif1Chcr:
+            if (vif1TransferActive_) {
+                if ((value & kChcrStartMask) == 0U) {
+                    vif1Chcr_ = value;
+                    vif1TransferActive_ = false;
+                    vif1TransferRemaining_ = 0U;
+                }
+                return true;
+            }
+            vif1Chcr_ = value;
+            if ((vif1Chcr_ & kChcrStartMask) != 0U) {
+                startVif1Transfer();
+            }
+            return true;
+        case kVif1Madr: vif1Madr_ = value & kDmaAddressMask; return true;
+        case kVif1Qwc: vif1Qwc_ = value & 0x0000FFFFU; return true;
+        case kVif1Tadr: vif1Tadr_ = value & kDmaAddressMask; return true;
+        case kVif1Asr0: vif1Asr0_ = value & kDmaAddressMask; return true;
+        case kVif1Asr1: vif1Asr1_ = value & kDmaAddressMask; return true;
+        default: return false;
+        }
+    }
+
     if (address >= kGifChcr && address <= kGifAsr1) {
         if (gifTransferActive_ && address != kGifChcr) {
             return true;
@@ -204,6 +246,33 @@ bool EeDmac::writeFullRegister(
     default:
         return false;
     }
+}
+
+void EeDmac::startVif1Transfer() noexcept {
+    const std::uint32_t mode =
+        (vif1Chcr_ & kChcrModeMask) >> kChcrModeShift;
+    const bool fromVif1ToEe =
+        (vif1Chcr_ & kChcrDirectionMask) == 0U;
+    // The first implemented D1 path is normal-mode GS readback through VIF1.
+    // VIF1-to-GS uploads and DMA chains remain unsupported.
+    vif1TransferActive_ = mode == 0U && fromVif1ToEe;
+    vif1TransferRemaining_ = vif1TransferActive_
+        ? (vif1Qwc_ == 0U ? kNormalTransferQwcZero : vif1Qwc_)
+        : 0U;
+}
+
+void EeDmac::failVif1Transfer() noexcept {
+    status_ |= kDmacFlagBusError;
+    vif1Chcr_ &= ~kChcrStartMask;
+    vif1TransferActive_ = false;
+    vif1TransferRemaining_ = 0U;
+}
+
+void EeDmac::completeVif1Transfer() noexcept {
+    vif1Chcr_ &= ~kChcrStartMask;
+    status_ |= (1U << hardware_data::ee::kEeDmaChannels[1].number);
+    vif1TransferActive_ = false;
+    vif1TransferRemaining_ = 0U;
 }
 
 void EeDmac::startGifTransfer() noexcept {
@@ -583,6 +652,87 @@ void EeDmac::service(
                 return;
             }
         }
+    }
+}
+
+void EeDmac::serviceVif1Readback(
+    void* context,
+    ReadVif1QwordCallback readVif1Qword,
+    WriteDmaQwordCallback writeDmaQword,
+    std::size_t qwordBudget) noexcept {
+    if (!vif1TransferActive_ || readVif1Qword == nullptr ||
+        writeDmaQword == nullptr || qwordBudget == 0U) {
+        return;
+    }
+    if ((control_ & kDmaEnableMask) == 0U ||
+        (enableRead_ & kMasterDisableMask) != 0U) {
+        return;
+    }
+
+    const std::uint32_t mode =
+        (vif1Chcr_ & kChcrModeMask) >> kChcrModeShift;
+    const bool fromVif1ToEe =
+        (vif1Chcr_ & kChcrDirectionMask) == 0U;
+    if (mode != 0U || !fromVif1ToEe) {
+        return;
+    }
+
+    const auto addAddress = [](std::uint32_t base,
+                               std::uint32_t& result) noexcept {
+        if ((base & hardware_data::ee::kDmaQwordAlignmentMask) != 0U) {
+            return false;
+        }
+        constexpr std::uint32_t kScratchpadFlag =
+            hardware_data::ee::kDmaTagFields[5].mask;
+        constexpr std::uint32_t kScratchpadOffsetMask =
+            static_cast<std::uint32_t>(hardware_data::memory::kScratchpadBytes) - 16U;
+        if ((base & kScratchpadFlag) != 0U) {
+            const std::uint32_t offset =
+                (base + kDmaQwordBytes) & kScratchpadOffsetMask;
+            result = kScratchpadFlag | offset;
+            return true;
+        }
+        const std::uint64_t next =
+            static_cast<std::uint64_t>(base) + kDmaQwordBytes;
+        if (next > kDmaAddressMask) {
+            return false;
+        }
+        result = static_cast<std::uint32_t>(next);
+        return true;
+    };
+
+    for (std::size_t transferred = 0U;
+         transferred < qwordBudget && vif1TransferRemaining_ != 0U;
+         ++transferred) {
+        if ((vif1Madr_ & hardware_data::ee::kDmaQwordAlignmentMask) != 0U) {
+            failVif1Transfer();
+            return;
+        }
+
+        std::uint64_t low = 0U;
+        std::uint64_t high = 0U;
+        // An unavailable FDR word stalls D1 without consuming QWC or
+        // converting a not-yet-ready GS transfer into a DMA bus error.
+        if (!readVif1Qword(context, low, high)) {
+            return;
+        }
+        if (!writeDmaQword(context, vif1Madr_, low, high)) {
+            failVif1Transfer();
+            return;
+        }
+
+        std::uint32_t nextAddress = 0U;
+        if (!addAddress(vif1Madr_, nextAddress)) {
+            failVif1Transfer();
+            return;
+        }
+        vif1Madr_ = nextAddress;
+        --vif1TransferRemaining_;
+        vif1Qwc_ = vif1TransferRemaining_ & 0x0000FFFFU;
+    }
+
+    if (vif1TransferRemaining_ == 0U) {
+        completeVif1Transfer();
     }
 }
 
