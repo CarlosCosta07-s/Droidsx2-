@@ -277,7 +277,11 @@ void EeMemoryBus::resetGsRegisters() noexcept {
     gsTransferPartial24Bytes_ = 0U;
     gsTransferPixelsTotal_ = 0U;
     gsTransferPixelsWritten_ = 0U;
+    gsTransferPixelsRead_ = 0U;
+    gsTransferReadCurrentPixel_ = 0U;
+    gsTransferReadPixelBitOffset_ = 0U;
     gsHostToLocalTransferActive_ = false;
+    gsLocalToHostTransferActive_ = false;
     gif_.setBusDirectionToEe(false);
 }
 
@@ -360,7 +364,11 @@ bool EeMemoryBus::writeGsRegister(
     const std::uint32_t offset = physicalAddress - kGsPrivilegedPage1Start;
     // BUSDIR is a side-effecting 64-bit write in the PCSX2 GS page-1 handler.
     if (offset == kGsBusDirOffset && width == 8U) {
-        gif_.setBusDirectionToEe((value & 1U) != 0U);
+        const bool directionToEe = (value & 1U) != 0U;
+        gif_.setBusDirectionToEe(directionToEe);
+        if (!directionToEe) {
+            gsLocalToHostTransferActive_ = false;
+        }
         serviceDmac();
         for (std::uint8_t byte = 0U; byte < width; ++byte) {
             gsPrivilegedPage1_[offset + byte] = static_cast<std::uint8_t>(
@@ -603,8 +611,13 @@ void EeMemoryBus::applyGsRegisterValue(
     case hardware_data::gs::kRegisterTrxdir: {
         gsTransferDirection_ = static_cast<std::uint32_t>(value & 0x03U);
         gsTransferPixelsWritten_ = 0U;
+        gsTransferPixelsRead_ = 0U;
+        gsTransferReadCurrentPixel_ = 0U;
+        gsTransferReadPixelBitOffset_ = 0U;
         gsTransferPartial24Pixel_ = 0U;
         gsTransferPartial24Bytes_ = 0U;
+        gsHostToLocalTransferActive_ = false;
+        gsLocalToHostTransferActive_ = false;
         gsTransferPixelsTotal_ =
             static_cast<std::uint64_t>(gsTransferWidth_) * gsTransferHeight_;
         bool validTransferGeometry = false;
@@ -644,8 +657,32 @@ void EeMemoryBus::applyGsRegisterValue(
             gsTransferBufferWidth_ != 0U &&
             gsTransferWidth_ != 0U && gsTransferHeight_ != 0U &&
             gsTransferPixelOrder_ == 0U;
+        if (gsTransferDirection_ == 1U &&
+            gsTransferSourceBufferWidth_ != 0U &&
+            gsTransferWidth_ != 0U && gsTransferHeight_ != 0U) {
+            switch (gsTransferSourcePixelStorageMode_) {
+            case hardware_data::gs::kPsmct32:
+            case hardware_data::gs::kPsmct24:
+            case hardware_data::gs::kPsmct16:
+            case hardware_data::gs::kPsmct16s:
+                gsLocalToHostTransferActive_ = true;
+                break;
+            case hardware_data::gs::kPsmt8:
+            case hardware_data::gs::kPsmt8h:
+            case hardware_data::gs::kPsmt4:
+            case hardware_data::gs::kPsmt4hl:
+            case hardware_data::gs::kPsmt4hh:
+                gsLocalToHostTransferActive_ =
+                    gsTransferSourceBufferWidth_ >= 2U &&
+                    (gsTransferSourceBufferWidth_ & 1U) == 0U;
+                break;
+            default:
+                break;
+            }
+        }
         if (gsTransferDirection_ == 2U) {
             gsHostToLocalTransferActive_ = false;
+            gsLocalToHostTransferActive_ = false;
             (void)performGsLocalToLocalTransfer();
         }
         break;
@@ -1099,6 +1136,183 @@ std::uint64_t EeMemoryBus::gsImageTransferPixelsRemaining() const noexcept {
         return 0U;
     }
     return gsTransferPixelsTotal_ - gsTransferPixelsWritten_;
+}
+
+bool EeMemoryBus::readGsLocalToHostQword(
+    std::uint64_t& low,
+    std::uint64_t& high) noexcept {
+    low = 0U;
+    high = 0U;
+    if (!gsLocalToHostTransferActive_ ||
+        gsTransferDirection_ != 1U ||
+        !gif_.busDirectionToEe() ||
+        gsTransferPixelsRead_ >= gsTransferPixelsTotal_) {
+        return false;
+    }
+
+    const std::uint32_t psm = gsTransferSourcePixelStorageMode_;
+    std::uint32_t bitsPerPixel = 0U;
+    switch (psm) {
+    case hardware_data::gs::kPsmct32: bitsPerPixel = 32U; break;
+    case hardware_data::gs::kPsmct24: bitsPerPixel = 24U; break;
+    case hardware_data::gs::kPsmct16:
+    case hardware_data::gs::kPsmct16s: bitsPerPixel = 16U; break;
+    case hardware_data::gs::kPsmt8:
+    case hardware_data::gs::kPsmt8h: bitsPerPixel = 8U; break;
+    case hardware_data::gs::kPsmt4:
+    case hardware_data::gs::kPsmt4hl:
+    case hardware_data::gs::kPsmt4hh: bitsPerPixel = 4U; break;
+    default:
+        gsLocalToHostTransferActive_ = false;
+        return false;
+    }
+
+    const auto readSourcePixel = [this, psm](
+        std::uint32_t x, std::uint32_t y,
+        std::uint32_t& pixel) noexcept {
+        switch (psm) {
+        case hardware_data::gs::kPsmct32:
+            return gsLocalMemory_.readPsmct32Pixel(
+                gsTransferSourceBaseBlock_, gsTransferSourceBufferWidth_,
+                x, y, pixel);
+        case hardware_data::gs::kPsmct24:
+            return gsLocalMemory_.readPsmct24Pixel(
+                gsTransferSourceBaseBlock_, gsTransferSourceBufferWidth_,
+                x, y, pixel);
+        case hardware_data::gs::kPsmct16: {
+            std::uint16_t value = 0U;
+            if (!gsLocalMemory_.readPsmct16Pixel(
+                    gsTransferSourceBaseBlock_, gsTransferSourceBufferWidth_,
+                    x, y, value)) {
+                return false;
+            }
+            pixel = value;
+            return true;
+        }
+        case hardware_data::gs::kPsmct16s: {
+            std::uint16_t value = 0U;
+            if (!gsLocalMemory_.readPsmct16sPixel(
+                    gsTransferSourceBaseBlock_, gsTransferSourceBufferWidth_,
+                    x, y, value)) {
+                return false;
+            }
+            pixel = value;
+            return true;
+        }
+        case hardware_data::gs::kPsmt8: {
+            std::uint8_t value = 0U;
+            if (!gsLocalMemory_.readPsmt8Pixel(
+                    gsTransferSourceBaseBlock_, gsTransferSourceBufferWidth_,
+                    x, y, value)) {
+                return false;
+            }
+            pixel = value;
+            return true;
+        }
+        case hardware_data::gs::kPsmt8h: {
+            std::uint8_t value = 0U;
+            if (!gsLocalMemory_.readPsmt8hPixel(
+                    gsTransferSourceBaseBlock_, gsTransferSourceBufferWidth_,
+                    x, y, value)) {
+                return false;
+            }
+            pixel = value;
+            return true;
+        }
+        case hardware_data::gs::kPsmt4: {
+            std::uint8_t value = 0U;
+            if (!gsLocalMemory_.readPsmt4Pixel(
+                    gsTransferSourceBaseBlock_, gsTransferSourceBufferWidth_,
+                    x, y, value)) {
+                return false;
+            }
+            pixel = value;
+            return true;
+        }
+        case hardware_data::gs::kPsmt4hl: {
+            std::uint8_t value = 0U;
+            if (!gsLocalMemory_.readPsmt4hlPixel(
+                    gsTransferSourceBaseBlock_, gsTransferSourceBufferWidth_,
+                    x, y, value)) {
+                return false;
+            }
+            pixel = value;
+            return true;
+        }
+        case hardware_data::gs::kPsmt4hh: {
+            std::uint8_t value = 0U;
+            if (!gsLocalMemory_.readPsmt4hhPixel(
+                    gsTransferSourceBaseBlock_, gsTransferSourceBufferWidth_,
+                    x, y, value)) {
+                return false;
+            }
+            pixel = value;
+            return true;
+        }
+        default:
+            return false;
+        }
+    };
+
+    std::uint32_t outputBitOffset = 0U;
+    while (outputBitOffset < 128U &&
+           gsTransferPixelsRead_ < gsTransferPixelsTotal_) {
+        if (gsTransferReadPixelBitOffset_ == 0U) {
+            const std::uint64_t linearPixel = gsTransferPixelsRead_;
+            const std::uint32_t x = static_cast<std::uint32_t>(
+                (gsTransferSourceX_ + linearPixel % gsTransferWidth_) & 0x7FFU);
+            const std::uint32_t y = static_cast<std::uint32_t>(
+                (gsTransferSourceY_ + linearPixel / gsTransferWidth_) & 0x7FFU);
+            if (!readSourcePixel(x, y, gsTransferReadCurrentPixel_)) {
+                gsLocalToHostTransferActive_ = false;
+                low = 0U;
+                high = 0U;
+                return false;
+            }
+        }
+
+        const std::uint32_t bitsRemaining =
+            bitsPerPixel - gsTransferReadPixelBitOffset_;
+        const std::uint32_t outputBitsRemaining = 128U - outputBitOffset;
+        const std::uint32_t bitsToCopy =
+            bitsRemaining < outputBitsRemaining
+                ? bitsRemaining : outputBitsRemaining;
+        for (std::uint32_t bit = 0U; bit < bitsToCopy; ++bit) {
+            const std::uint32_t sourceBit =
+                gsTransferReadPixelBitOffset_ + bit;
+            if (((gsTransferReadCurrentPixel_ >> sourceBit) & 1U) != 0U) {
+                const std::uint32_t destinationBit = outputBitOffset + bit;
+                if (destinationBit < 64U) {
+                    low |= 1ULL << destinationBit;
+                } else {
+                    high |= 1ULL << (destinationBit - 64U);
+                }
+            }
+        }
+
+        gsTransferReadPixelBitOffset_ = static_cast<std::uint8_t>(
+            gsTransferReadPixelBitOffset_ + bitsToCopy);
+        outputBitOffset += bitsToCopy;
+        if (gsTransferReadPixelBitOffset_ == bitsPerPixel) {
+            gsTransferReadPixelBitOffset_ = 0U;
+            ++gsTransferPixelsRead_;
+            gsTransferReadCurrentPixel_ = 0U;
+        }
+    }
+
+    if (gsTransferPixelsRead_ >= gsTransferPixelsTotal_ &&
+        gsTransferReadPixelBitOffset_ == 0U) {
+        gsLocalToHostTransferActive_ = false;
+    }
+    return true;
+}
+
+std::uint64_t EeMemoryBus::gsLocalToHostPixelsRemaining() const noexcept {
+    if (!gsLocalToHostTransferActive_ ||
+        gsTransferPixelsRead_ >= gsTransferPixelsTotal_) {
+        return 0U;
+    }
+    return gsTransferPixelsTotal_ - gsTransferPixelsRead_;
 }
 
 bool EeMemoryBus::readDevice(

@@ -607,6 +607,223 @@ void testGsLocalToLocalReverseXPreservesOverlappingCopy() {
           "reverse-X local copy preserves the original source for overlapping rectangles");
 }
 
+void testGsLocalToLocalReverseYPreservesOverlappingCopy() {
+    EeMemory memory;
+    EeCop0 cop0;
+    EeMemoryBus bus(memory, cop0);
+
+    const auto writeGs = [&bus](std::uint32_t address, std::uint64_t value) {
+        return bus.write64(address, value).succeeded();
+    };
+    constexpr std::uint32_t hwreg = 0xB2000540U;
+    constexpr std::uint32_t bitbltbuf = 0xB2000500U;
+    constexpr std::uint32_t trxpos = 0xB2000510U;
+    constexpr std::uint32_t trxreg = 0xB2000520U;
+    constexpr std::uint32_t trxdir = 0xB2000530U;
+    constexpr std::uint32_t baseBlock = 0x140U;
+    constexpr std::array<std::uint32_t, 6U> initial{{
+        0x10101010U, 0x20202020U,
+        0x30303030U, 0x40404040U,
+        0x50505050U, 0x60606060U
+    }};
+
+    const std::uint64_t uploadConfig =
+        (static_cast<std::uint64_t>(baseBlock) << 32U) |
+        (1ULL << 48U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 56U);
+    check(writeGs(bitbltbuf, uploadConfig),
+          "vertical overlap test selects its PSMCT32 surface");
+    check(writeGs(trxpos, 0U), "vertical overlap test sets the upload origin");
+    check(writeGs(trxreg, 2U | (3ULL << 32U)),
+          "vertical overlap test uploads a 2x3 rectangle");
+    check(writeGs(trxdir, 0U), "vertical overlap test enters host-to-local mode");
+    for (std::size_t index = 0U; index < initial.size(); index += 2U) {
+        const std::uint64_t packed = initial[index] |
+            (static_cast<std::uint64_t>(initial[index + 1U]) << 32U);
+        check(writeGs(hwreg, packed), "vertical overlap test seeds two pixels");
+    }
+
+    const std::uint64_t sameSurface =
+        static_cast<std::uint64_t>(baseBlock) |
+        (1ULL << 16U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 24U) |
+        (static_cast<std::uint64_t>(baseBlock) << 32U) |
+        (1ULL << 48U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 56U);
+    check(writeGs(bitbltbuf, sameSurface),
+          "vertical overlap test configures one surface as source and destination");
+
+    // DIR=1 scans bottom-to-top. Copying two top rows one row down must read
+    // the lower source row first, before the destination overwrites it.
+    const std::uint64_t reverseRows =
+        (1ULL << 48U) | (1ULL << 59U);
+    check(writeGs(trxpos, reverseRows),
+          "vertical overlap test selects a one-row-down destination and reverse-Y order");
+    check(writeGs(trxreg, 2U | (2ULL << 32U)),
+          "vertical overlap test selects the 2x2 copy rectangle");
+    check(writeGs(trxdir, 2U),
+          "vertical overlap test executes local-to-local reverse-Y copy");
+
+    constexpr std::array<std::uint32_t, 6U> expected{{
+        0x10101010U, 0x20202020U,
+        0x10101010U, 0x20202020U,
+        0x30303030U, 0x40404040U
+    }};
+    bool allPixelsMatch = true;
+    for (std::uint32_t y = 0U; y < 3U; ++y) {
+        for (std::uint32_t x = 0U; x < 2U; ++x) {
+            std::uint32_t actual = 0U;
+            allPixelsMatch = bus.readGsLocalMemoryPsmct32(
+                baseBlock, 1U, x, y, actual) &&
+                actual == expected[y * 2U + x] && allPixelsMatch;
+        }
+    }
+    check(allPixelsMatch,
+          "reverse-Y local copy preserves the original source for overlapping rectangles");
+}
+
+void testGsLocalToHostStreamsPsmct32AndHonorsBusDirection() {
+    EeMemory memory;
+    EeCop0 cop0;
+    EeMemoryBus bus(memory, cop0);
+
+    const auto writeGs = [&bus](std::uint32_t address, std::uint64_t value) {
+        return bus.write64(address, value).succeeded();
+    };
+    constexpr std::uint32_t hwreg = 0xB2000540U;
+    constexpr std::uint32_t bitbltbuf = 0xB2000500U;
+    constexpr std::uint32_t trxpos = 0xB2000510U;
+    constexpr std::uint32_t trxreg = 0xB2000520U;
+    constexpr std::uint32_t trxdir = 0xB2000530U;
+    constexpr std::uint32_t busdir = 0xB2001040U;
+    constexpr std::uint32_t sourceBlock = 0x180U;
+    constexpr std::array<std::uint32_t, 4U> pixels{{
+        0x10293847U, 0x213A4958U, 0x324B5A69U, 0x435C6B7AU
+    }};
+
+    const std::uint64_t uploadConfig =
+        (static_cast<std::uint64_t>(sourceBlock) << 32U) |
+        (1ULL << 48U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 56U);
+    check(writeGs(bitbltbuf, uploadConfig),
+          "local-to-host setup selects its PSMCT32 source allocation");
+    check(writeGs(trxpos, 0U), "local-to-host setup selects upload origin");
+    check(writeGs(trxreg, 4U | (1ULL << 32U)),
+          "local-to-host setup selects four source pixels");
+    check(writeGs(trxdir, 0U), "local-to-host setup enters host-to-local mode");
+    const std::uint64_t uploadLow =
+        pixels[0U] | (static_cast<std::uint64_t>(pixels[1U]) << 32U);
+    const std::uint64_t uploadHigh =
+        pixels[2U] | (static_cast<std::uint64_t>(pixels[3U]) << 32U);
+    check(writeGs(hwreg, uploadLow) && writeGs(hwreg, uploadHigh),
+          "local-to-host setup seeds the source pixels in GS local memory");
+
+    const std::uint64_t sourceConfig =
+        static_cast<std::uint64_t>(sourceBlock) |
+        (1ULL << 16U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 24U);
+    check(writeGs(bitbltbuf, sourceConfig),
+          "BITBLTBUF selects the PSMCT32 local-to-host source");
+    check(writeGs(trxpos, 0U), "TRXPOS selects the source rectangle origin");
+    check(writeGs(trxreg, 4U | (1ULL << 32U)),
+          "TRXREG selects the source rectangle dimensions");
+    check(writeGs(trxdir, 1U),
+          "TRXDIR starts the local-to-host readback stream");
+
+    std::uint64_t low = 0U;
+    std::uint64_t high = 0U;
+    check(!bus.readGsLocalToHostQword(low, high),
+          "local-to-host data is blocked while BUSDIR remains host-to-local");
+    check(writeGs(busdir, 1U),
+          "BUSDIR switches the host interface to GS-to-EE readback");
+    check(bus.readGsLocalToHostQword(low, high) &&
+              low == uploadLow && high == uploadHigh,
+          "one readback quadword returns all four PSMCT32 source pixels");
+    check(bus.gsLocalToHostPixelsRemaining() == 0U &&
+              !bus.readGsLocalToHostQword(low, high),
+          "PSMCT32 readback stops after the requested rectangle is consumed");
+    check(writeGs(busdir, 0U),
+          "BUSDIR returns to host-to-GS direction after readback");
+}
+
+void testGsLocalToHostPsmct24CarriesPixelAcrossQwordBoundary() {
+    EeMemory memory;
+    EeCop0 cop0;
+    EeMemoryBus bus(memory, cop0);
+
+    const auto writeGs = [&bus](std::uint32_t address, std::uint64_t value) {
+        return bus.write64(address, value).succeeded();
+    };
+    constexpr std::uint32_t hwreg = 0xB2000540U;
+    constexpr std::uint32_t bitbltbuf = 0xB2000500U;
+    constexpr std::uint32_t trxpos = 0xB2000510U;
+    constexpr std::uint32_t trxreg = 0xB2000520U;
+    constexpr std::uint32_t trxdir = 0xB2000530U;
+    constexpr std::uint32_t busdir = 0xB2001040U;
+    constexpr std::uint32_t sourceBlock = 0x1C0U;
+    constexpr std::array<std::uint32_t, 8U> pixels{{
+        0x00112233U, 0x00445566U, 0x00778899U, 0x00AABBCCU,
+        0x00DDEEFFU, 0x00102030U, 0x00405060U, 0x00708090U
+    }};
+    std::array<std::uint64_t, 3U> uploadWords{};
+    for (std::size_t pixel = 0U; pixel < pixels.size(); ++pixel) {
+        for (std::uint32_t byte = 0U; byte < 3U; ++byte) {
+            const std::size_t byteOffset = pixel * 3U + byte;
+            uploadWords[byteOffset / 8U] |=
+                static_cast<std::uint64_t>(
+                    (pixels[pixel] >> (byte * 8U)) & 0xFFU) <<
+                ((byteOffset % 8U) * 8U);
+        }
+    }
+
+    const std::uint64_t uploadConfig =
+        (static_cast<std::uint64_t>(sourceBlock) << 32U) |
+        (1ULL << 48U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct24) << 56U);
+    check(writeGs(bitbltbuf, uploadConfig),
+          "PSMCT24 readback setup selects its host-upload allocation");
+    check(writeGs(trxpos, 0U), "PSMCT24 readback setup selects upload origin");
+    check(writeGs(trxreg, 8U | (1ULL << 32U)),
+          "PSMCT24 readback setup selects eight source pixels");
+    check(writeGs(trxdir, 0U), "PSMCT24 readback setup enters upload mode");
+    bool uploaded = true;
+    for (const std::uint64_t word : uploadWords) {
+        uploaded = writeGs(hwreg, word) && uploaded;
+    }
+    check(uploaded, "PSMCT24 setup uploads three quadwords of packed RGB bytes");
+
+    const std::uint64_t sourceConfig =
+        static_cast<std::uint64_t>(sourceBlock) |
+        (1ULL << 16U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct24) << 24U);
+    check(writeGs(bitbltbuf, sourceConfig),
+          "BITBLTBUF selects the PSMCT24 local-to-host source");
+    check(writeGs(trxpos, 0U), "TRXPOS selects the source rectangle origin");
+    check(writeGs(trxreg, 8U | (1ULL << 32U)),
+          "TRXREG selects eight PSMCT24 pixels");
+    check(writeGs(busdir, 1U),
+          "BUSDIR opens the GS-to-EE readback direction");
+    check(writeGs(trxdir, 1U),
+          "TRXDIR starts PSMCT24 local-to-host readback");
+
+    std::array<std::uint64_t, 2U> expected{};
+    for (std::size_t i = 0U; i < uploadWords.size(); ++i) {
+        if (i < 2U) expected[i] = uploadWords[i];
+    }
+    std::uint64_t low = 0U;
+    std::uint64_t high = 0U;
+    check(bus.readGsLocalToHostQword(low, high) &&
+              low == expected[0U] && high == expected[1U],
+          "first PSMCT24 readback quadword preserves the sequential 24-bit stream");
+    check(bus.readGsLocalToHostQword(low, high) &&
+              low == uploadWords[2U] && high == 0U,
+          "second PSMCT24 readback quadword carries the trailing pixel bytes and zero-pads");
+    check(!bus.readGsLocalToHostQword(low, high),
+          "PSMCT24 readback ends after two quadwords for eight pixels");
+    check(writeGs(busdir, 0U),
+          "PSMCT24 readback returns BUSDIR to host-to-GS direction");
+}
+
 void testDirectEeHwregWritesFeedPsmct16sTransfer() {
     EeMemory memory;
     EeCop0 cop0;
@@ -1478,6 +1695,9 @@ int main() {
     testCsm2SupportsPsmct32AndPsmct24Palettes();
     testGsLocalToLocalCopiesPsmct32Rectangle();
     testGsLocalToLocalReverseXPreservesOverlappingCopy();
+    testGsLocalToLocalReverseYPreservesOverlappingCopy();
+    testGsLocalToHostStreamsPsmct32AndHonorsBusDirection();
+    testGsLocalToHostPsmct24CarriesPixelAcrossQwordBoundary();
     testDirectEeHwregWritesFeedPsmct16sTransfer();
     testGifAdHwregStreamsPsmct16sIntoSwizzledLocalMemory();
     testGifImageUploadsPsmct16sThroughItsSwizzledAddressPath();

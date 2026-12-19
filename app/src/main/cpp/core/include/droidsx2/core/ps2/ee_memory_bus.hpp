@@ -152,6 +152,11 @@ public:
                                 std::uint32_t& rgba8888) const noexcept;
     std::uint64_t gsImageTransferPixelsRemaining() const noexcept;
 
+    /** Reads one GS local-to-host quadword for the future VIF1 FDR path. */
+    bool readGsLocalToHostQword(std::uint64_t& low,
+                                std::uint64_t& high) noexcept;
+    std::uint64_t gsLocalToHostPixelsRemaining() const noexcept;
+
     /** Converts a failed bus access into the corresponding R5900 exception. */
     EeExceptionResult enterExceptionForFault(
         const EeMemoryAccessResult& accessResult,
@@ -246,7 +251,11 @@ private:
     std::uint8_t gsTransferPartial24Bytes_ = 0U;
     std::uint64_t gsTransferPixelsTotal_ = 0U;
     std::uint64_t gsTransferPixelsWritten_ = 0U;
+    std::uint64_t gsTransferPixelsRead_ = 0U;
+    std::uint32_t gsTransferReadCurrentPixel_ = 0U;
+    std::uint8_t gsTransferReadPixelBitOffset_ = 0U;
     bool gsHostToLocalTransferActive_ = false;
+    bool gsLocalToHostTransferActive_ = false;
     std::uint64_t gsCsrStatus_ = 0x00000000551B4000ULL;
     std::uint32_t gsImr_ = 0x00007F00U;
     GifUnit gif_{};
