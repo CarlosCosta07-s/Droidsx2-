@@ -13,8 +13,9 @@ namespace droidsx2::core::ps2 {
  *
  * This unit models the GIF control/status registers, the shared 16-QW input
  * FIFO, Path-2 EE writes and Path-3 DMA writes, plus incremental GIFtag
- * accounting. It recognizes packed A+D payloads and reports them to the
- * caller. It does not implement VIF Path 1, GS image uploads, or rasterization.
+ * decoding. It dispatches PACKED A+D and REGLIST GS register writes through a
+ * callback. IMAGE/IMAGE2 payload uploads, VIF Path 1, and rasterization remain
+ * outside this first stage.
  */
 class GifUnit final {
 public:
@@ -115,7 +116,10 @@ private:
         const Qword& qword,
         void* callbackContext,
         AdWriteCallback callback) noexcept;
-    void consumeRegListQword(const Qword& qword) noexcept;
+    void consumeRegListQword(
+        const Qword& qword,
+        void* callbackContext,
+        AdWriteCallback callback) noexcept;
     void finishTag() noexcept;
     std::uint32_t statusRegister() const noexcept;
     std::uint32_t registerValue(std::uint32_t registerOffset) const noexcept;

@@ -343,10 +343,25 @@ void GifUnit::consumePackedQword(
     }
 }
 
-void GifUnit::consumeRegListQword(const Qword& qword) noexcept {
+void GifUnit::consumeRegListQword(
+    const Qword& qword,
+    void* callbackContext,
+    AdWriteCallback callback) noexcept {
+    const std::uint64_t values[2] = {qword.low, qword.high};
     for (std::uint8_t half = 0U; half < 2U && valuesRemaining_ != 0U; ++half) {
-        (void)((registerDescriptors_ >> (static_cast<std::uint32_t>(registerIndex_) * 4U)) &
-               0x0FU);
+        const std::uint8_t descriptor = static_cast<std::uint8_t>(
+            (registerDescriptors_ >>
+             (static_cast<std::uint32_t>(registerIndex_) * 4U)) & 0x0FU);
+
+        // REGLIST sends one 64-bit value directly to its selected GS register.
+        // A+D is a PACKED-only 128-bit descriptor; reserved and NOP slots
+        // consume their position without issuing a register write.
+        if (descriptor < hardware_data::gif::kDescriptorAd &&
+            descriptor != hardware_data::gif::kDescriptorReserved &&
+            callback != nullptr) {
+            callback(callbackContext, descriptor, values[half]);
+        }
+
         ++registerIndex_;
         --valuesRemaining_;
         if (registerIndex_ >= registerCount_) {
@@ -356,7 +371,7 @@ void GifUnit::consumeRegListQword(const Qword& qword) noexcept {
             }
         }
     }
-    (void)qword;
+
     if (qwordsRemaining_ != 0U) {
         --qwordsRemaining_;
     }
@@ -380,7 +395,7 @@ void GifUnit::consumeQword(
         consumePackedQword(qword, callbackContext, callback);
         break;
     case Path2Format::RegList:
-        consumeRegListQword(qword);
+        consumeRegListQword(qword, callbackContext, callback);
         break;
     case Path2Format::Image:
         if (qwordsRemaining_ != 0U) {

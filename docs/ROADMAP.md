@@ -130,6 +130,10 @@ Critério de saída: interpretador EE validado por testes determinísticos, com 
 Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte do projeto.
 
 
+## GIF — estado de implementação
+- [x] Decodificar descritores REGLIST e encaminhar escritas de registradores GS pelos caminhos Path 2 e Path 3, com cobertura unitária e integração DMAC→GIF→GS.
+- [ ] Encaminhar payloads IMAGE/IMAGE2 ao armazenamento local do GS e implementar as transferências de imagem/textura.
+
 ## DMAC — estado de implementação
 - [x] Implementar DMAC canal 2 (GIF) nos modos normal e encadeado EE→GIF, com Path 3, avanço MADR/QWC, tags REFE/CNT/NEXT/REF/REFS/CALL/RET/END, pilha ASR0/ASR1, CHCR.TAG, TIE+IRQ, bloqueio master, arbitragem/FIFO e gate inicial STADR para REFS.
 - [x] Implementar DMAC encadeado do canal GIF (D2) com REFE/CNT/NEXT/REF/REFS/CALL/RET/END, atualização de TADR/MADR, pilha ASR0/ASR1, CHCR.TAG e interrupção TIE+IRQ.

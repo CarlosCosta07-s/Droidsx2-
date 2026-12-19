@@ -665,6 +665,17 @@ inline constexpr BitField64 kGifTagQwordFields[] = {
 inline constexpr EnumValue kTagFormats[] = {
     {"PACKED", 0U}, {"REGLIST", 1U}, {"IMAGE", 2U}, {"IMAGE2", 3U}
 };
+
+inline constexpr std::uint8_t kDescriptorReserved = 0x0BU;
+inline constexpr std::uint8_t kDescriptorAd = 0x0EU;
+inline constexpr std::uint8_t kDescriptorNop = 0x0FU;
+inline constexpr EnumValue kRegisterDescriptors[] = {
+    {"PRIM", 0U}, {"RGBAQ", 1U}, {"ST", 2U}, {"UV", 3U},
+    {"XYZF2", 4U}, {"XYZ2", 5U}, {"TEX0_1", 6U}, {"TEX0_2", 7U},
+    {"CLAMP_1", 8U}, {"CLAMP_2", 9U}, {"FOG", 10U},
+    {"RESERVED", 11U}, {"XYZF3", 12U}, {"XYZ3", 13U},
+    {"A_D", 14U}, {"NOP", 15U}
+};
 } // namespace gif
 
 namespace gs {

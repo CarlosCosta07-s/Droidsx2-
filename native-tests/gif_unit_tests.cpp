@@ -30,6 +30,25 @@ void resetCallback() {
     callbackValue = 0U;
 }
 
+struct RegisterWriteLog final {
+    std::uint8_t registers[8]{};
+    std::uint64_t values[8]{};
+    std::uint8_t count = 0U;
+};
+
+void captureRegisterWrite(
+    void* context, std::uint8_t reg, std::uint64_t value) noexcept {
+    if (context == nullptr) {
+        return;
+    }
+    auto& log = *static_cast<RegisterWriteLog*>(context);
+    if (log.count < 8U) {
+        log.registers[log.count] = reg;
+        log.values[log.count] = value;
+        ++log.count;
+    }
+}
+
 void testGifControlRegisters() {
     GifUnit gif;
     std::uint64_t value = 0U;
@@ -90,18 +109,55 @@ void testPackedAdTagAndCallback() {
 
 void testRegListAndImagePacketLengths() {
     GifUnit gif;
+    RegisterWriteLog writes{};
+
     const std::uint64_t regListTag =
         1ULL | (1ULL << 15U) | (1ULL << 58U) | (3ULL << 60U);
-    check(gif.writePath2Qword(regListTag, 0x321U),
-          "Path-2 accepts a REGLIST tag with three registers");
+    check(gif.writePath2Qword(regListTag, 0x321U, &writes, captureRegisterWrite),
+          "Path-2 accepts a REGLIST tag with three GS register descriptors");
     check(gif.path2Format() == GifUnit::Path2Format::RegList,
           "REGLIST tag selects the register-list parser state");
-    check(gif.writePath2Qword(0x1111U, 0x2222U) &&
-              gif.writePath2Qword(0x3333U, 0x4444U),
-          "REGLIST parser consumes two 64-bit values per qword");
+    check(gif.writePath2Qword(0x1111U, 0x2222U, &writes, captureRegisterWrite) &&
+              gif.writePath2Qword(0x3333U, 0x4444U, &writes, captureRegisterWrite),
+          "REGLIST parser consumes two 64-bit values per qword and pads odd counts");
+    check(writes.count == 3U &&
+              writes.registers[0] == 1U && writes.values[0] == 0x1111U &&
+              writes.registers[1] == 2U && writes.values[1] == 0x2222U &&
+              writes.registers[2] == 3U && writes.values[2] == 0x3333U,
+          "REGLIST dispatches descriptor-selected GS registers in order and ignores padding");
     check(gif.path2Format() == GifUnit::Path2Format::Idle &&
               !gif.path2Active(),
           "odd-sized REGLIST packet ends after its padded final qword");
+
+    writes = {};
+    const std::uint64_t path3RegListTag =
+        1ULL | (1ULL << 15U) | (1ULL << 58U) | (2ULL << 60U);
+    check(gif.writePath3Qword(
+              path3RegListTag, 0x54U, &writes, captureRegisterWrite),
+          "Path-3 accepts a REGLIST tag with two GS register descriptors");
+    check(gif.writePath3Qword(
+              0xAAAAAAAAAAAAAAAAULL, 0xBBBBBBBBBBBBBBBBULL,
+              &writes, captureRegisterWrite),
+          "Path-3 consumes its REGLIST register payload qword");
+    check(writes.count == 2U &&
+              writes.registers[0] == 4U &&
+              writes.values[0] == 0xAAAAAAAAAAAAAAAAULL &&
+              writes.registers[1] == 5U &&
+              writes.values[1] == 0xBBBBBBBBBBBBBBBBULL &&
+              !gif.path3Active(),
+          "Path-3 dispatches both REGLIST values and releases ownership at EOP");
+
+    writes = {};
+    const std::uint64_t ignoredDescriptorsTag =
+        1ULL | (1ULL << 15U) | (1ULL << 58U) | (3ULL << 60U);
+    check(gif.writePath2Qword(
+              ignoredDescriptorsTag, 0xBFEU, &writes, captureRegisterWrite) &&
+              gif.writePath2Qword(
+                  0x1111222233334444ULL, 0x5555666677778888ULL,
+                  &writes, captureRegisterWrite),
+          "REGLIST consumes A+D, reserved and NOP descriptor slots");
+    check(writes.count == 0U && gif.path2Format() == GifUnit::Path2Format::Idle,
+          "REGLIST does not misinterpret special, reserved or NOP descriptors as GS register IDs");
 
     const std::uint64_t imageTag =
         2ULL | (1ULL << 15U) | (2ULL << 58U);

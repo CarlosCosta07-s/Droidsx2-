@@ -626,6 +626,45 @@ void testGifDmaChannel2NormalTransfer() {
           "DMAC_STAT clears the channel completion flag with write-one-to-clear");
 }
 
+void testGifDmaRegListDispatchesGsRegisters() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t source = 0x00003000U;
+    constexpr std::uint64_t regListTag =
+        1ULL | (1ULL << 15U) | (1ULL << 58U) | (2ULL << 60U);
+    constexpr std::uint64_t firstRegisterValue = 0x0123456789ABCDEFULL;
+    constexpr std::uint64_t secondRegisterValue = 0xFEDCBA9876543210ULL;
+
+    check(memory.write64(source, regListTag) &&
+              memory.write64(source + 8U, 0x76U) &&
+              memory.write64(source + 16U, firstRegisterValue) &&
+              memory.write64(source + 24U, secondRegisterValue),
+          "seed a Path-3 REGLIST packet with TEX0_1 and TEX0_2 descriptors");
+
+    check(bus.write32(0xB000E000U, 1U).succeeded() &&
+              bus.write32(0xB000A010U, source).succeeded() &&
+              bus.write32(0xB000A020U, 2U).succeeded() &&
+              bus.write32(0xB000A000U, 0x101U).succeeded(),
+          "start normal GIF DMA carrying a two-register REGLIST packet");
+
+    std::uint64_t firstRead = 0U;
+    std::uint64_t secondRead = 0U;
+    check(bus.read64(0xB2000060U, firstRead).succeeded() &&
+              firstRead == firstRegisterValue,
+          "REGLIST descriptor TEX0_1 updates its matching GS register slot");
+    check(bus.read64(0xB2000070U, secondRead).succeeded() &&
+              secondRead == secondRegisterValue,
+          "REGLIST descriptor TEX0_2 updates its matching GS register slot");
+    check(!bus.dmacUnit().gifTransferActive() &&
+              bus.dmacUnit().gifQwc() == 0U &&
+              bus.gifUnit().adWriteCount() == 0U,
+          "Path-3 REGLIST DMA completes without being miscounted as PACKED A+D");
+}
+
 void testGifDmaPhysicalAddressAliasMask() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -1096,6 +1135,7 @@ int main() {
     testGifRegistersAndPath2Fifo();
     testBootstrapMmioAndEeRootCounters();
     testGifDmaChannel2NormalTransfer();
+    testGifDmaRegListDispatchesGsRegisters();
     testGifDmaPhysicalAddressAliasMask();
     testGifDmaInvalidSourceRaisesBusError();
     testGifDmaPathArbitrationAndFifoBackpressure();
