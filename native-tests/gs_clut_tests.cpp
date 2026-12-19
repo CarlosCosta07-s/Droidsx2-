@@ -135,21 +135,11 @@ void testPsmt4Csm2HonorsCsaAndResolvesNibbleIndices() {
     check(clut.loadCsm2(memory, secondTex0, texclut),
           "a second PSMT4 CSM2 load populates CSA bank one");
     const bool csa1Valid = clut.readEntry(16U, first);
-    const bool csa31Valid = clut.readEntry(496U, last);
-    if (!csa1Valid || !csa31Valid ||
-        first.rawValue != 0x1234U ||
-        last.rawValue != 0x8000U + 15U * 0x0311U) {
-        std::cerr << "CSA debug: csa1Valid=" << csa1Valid
-                  << " csa1=0x" << std::hex << first.rawValue
-                  << " expected=0x1234 csa31Valid=" << csa31Valid
-                  << " csa31=0x" << last.rawValue
-                  << " expected=0x" << (0x8000U + 15U * 0x0311U)
-                  << std::dec << '\\n';
-    }
+    const bool csa31LastValid = clut.readEntry(511U, last);
     check(csa1Valid && first.rawValue == 0x1234U &&
-              csa31Valid &&
+              csa31LastValid &&
               last.rawValue == 0x8000U + 15U * 0x0311U,
-          "loading CSA bank one preserves palette data in CSA bank 31");
+          "loading CSA bank one preserves the final entry of CSA bank 31");
 
     check(!clut.loadCsm2(
               memory,
@@ -248,19 +238,8 @@ void testCsm2SupportsPsmct32AndPsmct24Palettes() {
     const std::uint64_t tex0_24 = makeTex0(
         hardware_data::gs::kPsmt8, paletteBase24,
         hardware_data::gs::kClutPsmct24, 1U, 0U, 1U);
-    const bool loaded24 = clut.loadCsm2(memory, tex0_24, texclut);
-    const bool entry24Valid = clut.readEntry(0U, entry);
-    if (!loaded24 || !entry24Valid ||
-        entry.rawValue != 0x5A020000U ||
-        entry.colorStorageMode != hardware_data::gs::kClutPsmct24) {
-        std::cerr << "CPSM24 debug: loaded=" << loaded24
-                  << " valid=" << entry24Valid
-                  << " raw=0x" << std::hex << entry.rawValue
-                  << " expected=0x5A020000 mode=0x"
-                  << static_cast<unsigned>(entry.colorStorageMode)
-                  << std::dec << '\\n';
-    }
-    check(loaded24 && entry24Valid &&
+    check(clut.loadCsm2(memory, tex0_24, texclut) &&
+              clut.readEntry(0U, entry) &&
               entry.rawValue == 0x5A020000U &&
               entry.colorStorageMode == hardware_data::gs::kClutPsmct24,
           "CSM2 accepts CPSM24 through its documented 32-bit VRAM storage path");
