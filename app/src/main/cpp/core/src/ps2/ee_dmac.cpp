@@ -5,8 +5,17 @@ namespace droidsx2::core::ps2 {
 namespace {
 constexpr std::uint32_t kChcrModeShift =
     hardware_data::ee::kDmaChcrFields[1].shift;
+constexpr std::uint32_t kDmacFlagStall =
+    hardware_data::ee::kDmacStatusFields[1].mask;
 constexpr std::uint32_t kDmacFlagBusError =
     hardware_data::ee::kDmacStatusFields[3].mask;
+constexpr std::uint32_t kDmacStallInterruptMask =
+    hardware_data::ee::kDmacStatusFields[5].mask;
+constexpr std::uint32_t kDmacStallDestinationMask =
+    hardware_data::ee::kDmacCtrlFields[4].mask;
+constexpr std::uint32_t kDmacStallDestinationShift =
+    hardware_data::ee::kDmacCtrlFields[4].shift;
+constexpr std::uint32_t kDmacSif1StallDestination = 3U;
 constexpr std::uint32_t kDmacInterruptFlagMask =
     hardware_data::ee::kDmacStatusFields[0].mask;
 constexpr std::uint32_t kDmacInterruptMaskShift =
@@ -329,6 +338,9 @@ bool EeDmac::writeFullRegister(
             (value >> kDmacInterruptMaskShift) & kDmacInterruptFlagMask;
         status_ &= ~clearFlags;
         status_ ^= toggleMasks << kDmacInterruptMaskShift;
+        if ((value & kDmacStallInterruptMask) != 0U) {
+            status_ ^= kDmacStallInterruptMask;
+        }
         return true;
     }
     case kPriorityControl:
@@ -710,6 +722,10 @@ void EeDmac::serviceSif1(
                 selectedDataAddress = tagDataAddress;
                 selectedTagAddress = addressAfterTag;
                 break;
+            case 4U: // REFS: external payload with D_CTRL.STD stall control.
+                selectedDataAddress = tagDataAddress;
+                selectedTagAddress = addressAfterTag;
+                break;
             case 7U: // END: inline payload followed by termination.
                 selectedDataAddress = addressAfterTag;
                 selectedTagAddress = tagAddress;
@@ -769,6 +785,24 @@ void EeDmac::serviceSif1(
             failSif1Transfer();
             return;
         }
+        std::uint32_t nextAddress = 0U;
+        if (!advanceAddress(sif1Madr_, nextAddress)) {
+            failSif1Transfer();
+            return;
+        }
+        const std::uint32_t currentTagId =
+            (sif1Chcr_ & tagIdMask) >> tagIdShift;
+        const std::uint32_t stallDestination =
+            (control_ & kDmacStallDestinationMask) >>
+            kDmacStallDestinationShift;
+        if (currentTagId == 4U &&
+            stallDestination == kDmacSif1StallDestination &&
+            (sif1Madr_ & kDmaScratchpadFlag) == 0U &&
+            static_cast<std::uint64_t>(nextAddress) > stallAddress_) {
+            status_ |= kDmacFlagStall;
+            return;
+        }
+
         std::uint64_t low = 0U;
         std::uint64_t high = 0U;
         if (!readQword(context, sif1Madr_, low, high)) {
@@ -779,11 +813,6 @@ void EeDmac::serviceSif1(
             return;
         }
 
-        std::uint32_t nextAddress = 0U;
-        if (!advanceAddress(sif1Madr_, nextAddress)) {
-            failSif1Transfer();
-            return;
-        }
         sif1Madr_ = nextAddress;
         --sif1TransferRemaining_;
         sif1Qwc_ = sif1TransferRemaining_ & 0x0000FFFFU;

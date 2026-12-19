@@ -175,8 +175,12 @@ public:
             status_ & hardware_data::ee::kDmacStatusFields[0].mask;
         const std::uint32_t masks =
             (status_ & hardware_data::ee::kDmacStatusFields[4].mask) >> maskShift;
+        const bool stallInterruptPending =
+            (status_ & hardware_data::ee::kDmacStatusFields[1].mask) != 0U &&
+            (status_ & hardware_data::ee::kDmacStatusFields[5].mask) != 0U;
         return (flags & masks) != 0U ||
-               (status_ & kBusErrorInterruptMask) != 0U;
+               (status_ & kBusErrorInterruptMask) != 0U ||
+               stallInterruptPending;
     }
 
 private:

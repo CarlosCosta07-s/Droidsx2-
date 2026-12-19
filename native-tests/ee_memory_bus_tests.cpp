@@ -3783,6 +3783,125 @@ void testSif1EeDmaSourceChainTteForwardsTagBeforePayload() {
           "CHCR.TTE emits the original tag quadword before the payload");
 }
 
+void testSif1RefsStallsAtStadrAndResumes() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t tagAddress = 0x0001D000U;
+    constexpr std::uint32_t payloadAddress = 0x0001E000U;
+    constexpr std::uint32_t dmacBase = 0xA0000000U;
+    constexpr std::uint32_t refsTag = 2U | (4U << 28U);
+    writeDmaTestQword(
+        memory, tagAddress, refsTag,
+        static_cast<std::uint64_t>(payloadAddress) << 32U,
+        "seed D6 REFS tag with external payload address");
+    writeDmaTestQword(memory, tagAddress + 16U, 7U << 28U, 0U,
+                      "seed D6 END tag after REFS payload");
+    writeDmaTestQword(memory, payloadAddress,
+                      0x1122334455667788ULL, 0x99AABBCCDDEEFF00ULL,
+                      "seed first D6 REFS payload QW");
+    writeDmaTestQword(memory, payloadAddress + 16U,
+                      0x0123456789ABCDEFULL, 0xFEDCBA9876543210ULL,
+                      "seed second D6 REFS payload QW");
+
+    check(bus.write32(dmacBase | EeDmac::kControl, 1U | (3U << 6U)).succeeded() &&
+              bus.write32(dmacBase | EeDmac::kStatus, 1U << 29U).succeeded() &&
+              bus.write32(dmacBase | EeDmac::kStallAddress,
+                          payloadAddress + 16U).succeeded() &&
+              bus.write32(dmacBase | EeDmac::kSif1Tadr, tagAddress).succeeded() &&
+              bus.write32(dmacBase | EeDmac::kSif1Qwc, 0U).succeeded() &&
+              bus.write32(dmacBase | EeDmac::kSif1Chcr,
+                          EeDmac::kChcrStartMask | (1U << 2U)).succeeded(),
+          "start D6 with REFS stall control selected for SIF1");
+
+    check(bus.dmacUnit().sif1TransferActive() &&
+              bus.dmacUnit().sif1Madr() == payloadAddress + 16U &&
+              bus.dmacUnit().sif1Qwc() == 1U &&
+              bus.iopBus().sif().sif1WordsAvailable() == 4U,
+          "REFS transfers only the QW that remains below the STADR boundary");
+    check((bus.dmacUnit().status() &
+              hardware_data::ee::kDmacStatusFields[1].mask) != 0U,
+          "REFS crossing STADR latches the DMAC SIS stall flag");
+    check(bus.dmacUnit().interruptPending(),
+          "SIM enables the pending SIF1 DMA stall interrupt");
+
+    std::array<std::uint32_t, 4U> first{};
+    check(bus.iopBus().sif().popSif1ForIop(first.data(), first.size()) ==
+              first.size(),
+          "IOP receives the first REFS payload QW before the stall");
+    const std::array<std::uint32_t, 4U> expectedFirst{
+        0x55667788U, 0x11223344U, 0xDDEEFF00U, 0x99AABBCCU
+    };
+    check(first == expectedFirst,
+          "REFS preserves the first QW little-endian word order");
+
+    check(bus.write32(dmacBase | EeDmac::kStallAddress,
+                      payloadAddress + 32U).succeeded(),
+          "advance D_STADR to release the SIF1 REFS stall");
+    check(!bus.dmacUnit().sif1TransferActive() &&
+              bus.dmacUnit().sif1Qwc() == 0U &&
+              bus.iopBus().sif().sif1WordsAvailable() == 4U,
+          "D6 resumes automatically after STADR advances and consumes END");
+
+    std::array<std::uint32_t, 4U> second{};
+    check(bus.iopBus().sif().popSif1ForIop(second.data(), second.size()) ==
+              second.size(),
+          "IOP receives the second REFS payload QW after the stall");
+    const std::array<std::uint32_t, 4U> expectedSecond{
+        0x89ABCDEFU, 0x01234567U, 0x76543210U, 0xFEDCBA98U
+    };
+    check(second == expectedSecond,
+          "REFS resumes without losing or duplicating the final QW");
+
+    check(bus.dmacUnit().interruptPending(),
+          "SIS remains latched after DMA completion until software acknowledges it");
+    check(bus.write32(dmacBase | EeDmac::kStatus,
+                      hardware_data::ee::kDmacStatusFields[1].mask).succeeded() &&
+              (bus.dmacUnit().status() &
+               hardware_data::ee::kDmacStatusFields[1].mask) == 0U &&
+              !bus.dmacUnit().interruptPending(),
+          "W1C of SIS deasserts the masked stall interrupt");
+}
+
+void testSif1RefsIgnoresStadrWithoutSif1StallSelection() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t tagAddress = 0x0001F000U;
+    constexpr std::uint32_t payloadAddress = 0x00021000U;
+    constexpr std::uint32_t dmacBase = 0xA0000000U;
+    constexpr std::uint32_t refsTag = 1U | (4U << 28U);
+    writeDmaTestQword(
+        memory, tagAddress, refsTag,
+        static_cast<std::uint64_t>(payloadAddress) << 32U,
+        "seed REFS tag without SIF1 stall selection");
+    writeDmaTestQword(memory, tagAddress + 16U, 7U << 28U, 0U,
+                      "seed END tag following REFS when stall control is off");
+    writeDmaTestQword(memory, payloadAddress,
+                      0xAABBCCDDEEFF0011ULL, 0x2233445566778899ULL,
+                      "seed REFS payload without STADR gate");
+
+    check(bus.write32(dmacBase | EeDmac::kControl, 1U).succeeded() &&
+              bus.write32(dmacBase | EeDmac::kStallAddress,
+                          payloadAddress).succeeded() &&
+              bus.write32(dmacBase | EeDmac::kSif1Tadr, tagAddress).succeeded() &&
+              bus.write32(dmacBase | EeDmac::kSif1Qwc, 0U).succeeded() &&
+              bus.write32(dmacBase | EeDmac::kSif1Chcr,
+                          EeDmac::kChcrStartMask | (1U << 2U)).succeeded(),
+          "start REFS when D_CTRL.STD does not select SIF1");
+
+    check(!bus.dmacUnit().sif1TransferActive() &&
+              bus.dmacUnit().sif1Qwc() == 0U &&
+              bus.iopBus().sif().sif1WordsAvailable() == 4U,
+          "REFS acts as REF when SIF1 stall control is not selected");
+}
+
 void testSif1EeDmaSourceChainFeedsIopDma10() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -4035,6 +4154,8 @@ int main() {
     testSif1EeDmaSourceChainStreamsCntThenEndPayload();
     testSif1EeDmaSourceChainStallsAndResumesOnFifoBackpressure();
     testSif1EeDmaSourceChainTteForwardsTagBeforePayload();
+    testSif1RefsStallsAtStadrAndResumes();
+    testSif1RefsIgnoresStadrWithoutSif1StallSelection();
     testSif1EeDmaSourceChainFeedsIopDma10();
     testSif1EeDmaNormalTransferFeedsIopFifo();
     testSif1DmaStallsAndResumesWhenIopFifoFreesSpace();
