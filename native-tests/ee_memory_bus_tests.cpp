@@ -1786,6 +1786,88 @@ void testVif1D1DestinationChainRejectsInvalidDestinationWithoutConsumingPayload(
           "invalid-destination chain test restores VIF1 and GS directions");
 }
 
+void testVif1D1DestinationChainRejectsMisalignedDestinationWithoutConsumingPayload() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t bitbltbuf = 0xB2000500U;
+    constexpr std::uint32_t trxpos = 0xB2000510U;
+    constexpr std::uint32_t trxreg = 0xB2000520U;
+    constexpr std::uint32_t trxdir = 0xB2000530U;
+    constexpr std::uint32_t hwreg = 0xB2000540U;
+    constexpr std::uint32_t busdir = 0xB2001040U;
+    constexpr std::uint32_t dmacCtrl = 0xB000E000U;
+    constexpr std::uint32_t dmacStat = 0xB000E010U;
+    constexpr std::uint32_t vif1Stat = 0xB0003C00U;
+    constexpr std::uint32_t vif1Madr = 0xB0009010U;
+    constexpr std::uint32_t vif1Qwc = 0xB0009020U;
+    constexpr std::uint32_t vif1Chcr = 0xB0009000U;
+    constexpr std::uint32_t sourceBlock = 0x4C0U;
+    constexpr std::uint32_t misalignedDestination = 0x1008U;
+    constexpr std::uint64_t tag =
+        1ULL | (7ULL << 28U) |
+        (static_cast<std::uint64_t>(misalignedDestination) << 32U);
+    constexpr std::uint64_t payloadLow = 0x123456789ABCDEF0ULL;
+    constexpr std::uint64_t payloadHigh = 0x0FEDCBA987654321ULL;
+    const std::array<std::uint64_t, 4U> stream{{tag, 0U, payloadLow, payloadHigh}};
+
+    const std::uint64_t uploadConfig =
+        (static_cast<std::uint64_t>(sourceBlock) << 32U) |
+        (1ULL << 48U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 56U);
+    check(bus.write64(bitbltbuf, uploadConfig).succeeded() &&
+              bus.write64(trxpos, 0U).succeeded() &&
+              bus.write64(trxreg, 8U | (1ULL << 32U)).succeeded() &&
+              bus.write64(trxdir, 0U).succeeded(),
+          "misaligned-destination chain configures one tag and one payload QW");
+    bool uploaded = true;
+    for (const std::uint64_t half : stream) {
+        uploaded = bus.write64(hwreg, half).succeeded() && uploaded;
+    }
+    check(uploaded,
+          "misaligned-destination chain uploads a descriptor and its payload");
+
+    const std::uint64_t readbackConfig =
+        static_cast<std::uint64_t>(sourceBlock) |
+        (1ULL << 16U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 24U);
+    check(bus.write64(bitbltbuf, readbackConfig).succeeded() &&
+              bus.write64(trxpos, 0U).succeeded() &&
+              bus.write64(busdir, 1U).succeeded() &&
+              bus.write32(dmacCtrl, 1U).succeeded() &&
+              bus.write32(vif1Qwc, 0U).succeeded() &&
+              bus.write32(vif1Chcr,
+                          (1U << hardware_data::ee::kDmaChcrFields[1].shift) |
+                          EeDmac::kChcrStartMask).succeeded() &&
+              bus.write32(vif1Stat,
+                          hardware_data::ee::kVif1StatusFields[11].mask).succeeded() &&
+              bus.write64(trxdir, 1U).succeeded(),
+          "D1 processes an END tag with an invalid main-RAM destination");
+
+    std::uint32_t value = 0U;
+    check(bus.read32(vif1Chcr, value).succeeded() &&
+              (value & EeDmac::kChcrStartMask) == 0U,
+          "misaligned chain destination stops D1");
+    check(bus.read32(dmacStat, value).succeeded() &&
+              (value & hardware_data::ee::kDmacStatusFields[3].mask) != 0U,
+          "misaligned chain destination raises BEIS");
+    check(bus.read32(vif1Stat, value).succeeded() &&
+              ((value & hardware_data::ee::kVif1StatusFields[12].mask) >>
+               hardware_data::ee::kVif1StatusFields[12].shift) == 1U,
+          "misaligned chain destination preserves the payload in the VIF1 FIFO");
+    check(bus.read32(vif1Madr, value).succeeded() &&
+              value == misalignedDestination,
+          "misaligned chain destination remains visible in MADR after BEIS");
+    check(bus.read32(vif1Qwc, value).succeeded() && value == 1U,
+          "misaligned chain destination preserves the pending QWC");
+    check(bus.write32(vif1Stat, 0U).succeeded() &&
+              bus.write64(busdir, 0U).succeeded(),
+          "misaligned-destination chain test restores VIF1 and GS directions");
+}
+
 void testVif1D1DestinationChainWrapsScratchpad() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -3190,6 +3272,7 @@ int main() {
     testVif1D1DestinationChainTieIrqStopsAfterPayload();
     testVif1D1DestinationChainTransfersInitialQwcBeforeFirstTag();
     testVif1D1DestinationChainRejectsInvalidDestinationWithoutConsumingPayload();
+    testVif1D1DestinationChainRejectsMisalignedDestinationWithoutConsumingPayload();
     testVif1D1DestinationChainWrapsScratchpad();
     testVif1D1DestinationChainStallsAndResumesAfterSourceUnderrun();
     testGifDmaChannel2NormalTransfer();
