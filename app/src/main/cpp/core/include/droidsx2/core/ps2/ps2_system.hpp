@@ -2,6 +2,7 @@
 
 #include "droidsx2/core/ps2/ee_interpreter.hpp"
 #include "droidsx2/core/ps2/iop_interpreter.hpp"
+#include "droidsx2/core/ps2/iop_clock.hpp"
 #include "droidsx2/core/ps2/ee_block_profiler.hpp"
 #include "droidsx2/core/ps2/ee_decoded_block_cache.hpp"
 #include "droidsx2/core/ps2/ee_arm64_block_compiler.hpp"
@@ -43,6 +44,7 @@ struct EeRunResult final {
     EeRunStopReason reason = EeRunStopReason::SystemNotInitialized;
     std::uint32_t requestedInstructions = 0;
     std::uint32_t executedInstructions = 0;
+    std::uint64_t iopCyclesAdvanced = 0U;
     std::uint32_t startPc = 0;
     std::uint32_t endPc = 0;
     EeStepResult lastStep{};
@@ -101,6 +103,7 @@ private:
     EeArm64BlockCompiler arm64BlockCompiler_{};
     EeArm64CodeCache arm64CodeCache_{};
     EeArm64ExecutableCache arm64ExecutableCache_{};
+    IopClockDivider iopClockDivider_{};
     std::uint32_t activeBlockStartPc_ = 0U;
     std::uint32_t activeBlockInstructionCount_ = 0U;
     SystemState state_ = SystemState::Uninitialized;

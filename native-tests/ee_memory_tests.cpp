@@ -200,6 +200,13 @@ void testSystemLifecycle() {
               resetBlock.lastEndPc == 0xBFC00010U,
           "EE runner closes the initial BIOS block after its branch delay slot");
 
+    // Timer clocking carries the fractional EE:IOP ratio across runner batches.
+    auto& iopBus = system.memoryBus()->iopBus();
+    check(iopBus.write32(droidsx2::core::ps2::IopTimers::kTimerBases[0], 0U) &&
+              iopBus.write32(droidsx2::core::ps2::IopTimers::kTimerBases[0] +
+                                 droidsx2::core::ps2::IopTimers::kModeOffset, 0U),
+          "system test initializes IOP timer 0 before clock integration check");
+
     // Run more than the trace capacity through the zero-filled test ROM.
     system.interpreter()->stateForTesting().pc = 0xBFC00020U;
     const auto wrappedRun = system.runInstructions(20U);
@@ -208,6 +215,12 @@ void testSystemLifecycle() {
               wrappedRun.recentTrace[0].pc == 0xBFC00030U &&
               wrappedRun.recentTrace[15].pc == 0xBFC0006CU,
           "recent instruction trace wraps and retains the latest sixteen in chronological order");
+    std::uint32_t iopTimerCount = 0U;
+    check(wrappedRun.iopCyclesAdvanced == 3U &&
+              iopBus.read32(droidsx2::core::ps2::IopTimers::kTimerBases[0],
+                            iopTimerCount) &&
+              iopTimerCount == 3U,
+          "IOP timer receives three cycles from 25 EE cycles across two runner batches");
 
     const auto invalidZero = system.runInstructions(0U);
     check(invalidZero.reason == droidsx2::core::ps2::EeRunStopReason::InvalidInstructionLimit,

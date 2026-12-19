@@ -45,8 +45,8 @@ void Ps2System::shutdown() noexcept {
     state_ = SystemState::Uninitialized;
     activeBlockStartPc_ = 0U;
     activeBlockInstructionCount_ = 0U;
-    blockProfiler_.reset();
-    decodedBlockCache_.reset();
+    iopClockDivider_.reset();
+    blockProfiler_.reset();    decodedBlockCache_.reset();
     arm64CodeCache_.reset();
     arm64ExecutableCache_.reset();
     interpreter_.reset();
@@ -121,6 +121,12 @@ EeRunResult Ps2System::runInstructions(std::uint32_t maximumInstructions) noexce
         // Until instruction-specific timing exists, the reference interpreter
         // advances the EE bus clock by one cycle per instruction step.
         memoryBus_->advanceCycles(1U);
+        const std::uint64_t iopCycles =
+            iopClockDivider_.advanceEeCycles(1U);
+        if (iopCycles != 0U) {
+            memoryBus_->iopBus().advanceIopCycles(iopCycles);
+            result.iopCyclesAdvanced += iopCycles;
+        }
         result.endPc = interpreter_->state().pc;
         const std::uint64_t executed =
             interpreter_->state().instructionsExecuted - initialCount;

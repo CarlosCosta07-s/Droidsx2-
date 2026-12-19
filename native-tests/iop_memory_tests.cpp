@@ -1,5 +1,6 @@
 #include "droidsx2/core/ps2/iop_memory.hpp"
 #include "droidsx2/core/ps2/iop_memory_bus.hpp"
+#include "droidsx2/core/ps2/iop_clock.hpp"
 #include "droidsx2/core/ps2/ee_memory_bus.hpp"
 
 #include <cstdint>
@@ -419,6 +420,38 @@ void testIopTimer3IgnoresTimer45PrescalerBits() {
           "timer 3 remains on its unscaled system clock when reserved bits are written");
 }
 
+
+void testIopClockDividerPreservesFractionalCycles() {
+    IopClockDivider divider;
+    check(divider.advanceEeCycles(7U) == 0U &&
+              divider.remainder() == 7U,
+          "seven EE cycles do not produce a whole IOP cycle");
+    check(divider.advanceEeCycles(1U) == 1U &&
+              divider.remainder() == 0U,
+          "the eighth EE cycle produces one IOP cycle");
+
+    check(divider.advanceEeCycles(17U) == 2U &&
+              divider.remainder() == 1U,
+          "bulk EE advancement keeps the fractional IOP remainder");
+    check(divider.advanceEeCycles(7U) == 1U &&
+              divider.remainder() == 0U,
+          "fractional cycles carry between separate runner batches");
+
+    IopClockDivider batched;
+    IopClockDivider continuous;
+    const std::uint64_t batchA = batched.advanceEeCycles(19U);
+    const std::uint64_t batchB = batched.advanceEeCycles(37U);
+    const std::uint64_t totalContinuous = continuous.advanceEeCycles(56U);
+    check(batchA + batchB == totalContinuous &&
+              batched.remainder() == continuous.remainder(),
+          "split and continuous clock advancement produce identical cycle totals");
+
+    divider.reset();
+    check(divider.remainder() == 0U &&
+              divider.advanceEeCycles(8U) == 1U,
+          "clock divider reset clears fractional phase");
+}
+
 int main() {
     testRamAliasesAndWidths();
     testSharedBiosRom0();
@@ -431,6 +464,7 @@ int main() {
     testIopTimerWidthsPrescalersAndExternalClock();
     testIopTimerToggleInterruptMode();
     testIopTimer3IgnoresTimer45PrescalerBits();
+    testIopClockDividerPreservesFractionalCycles();
     if(failures) {
         std::cerr<<failures<<" IOP memory test(s) failed.\n";
         return 1;
