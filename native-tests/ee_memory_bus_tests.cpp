@@ -3488,6 +3488,188 @@ void testSif0DmaInvalidDestinationPreservesIopFifo() {
           "invalid SIF0 destination raises BEIS without consuming source FIFO");
 }
 
+void testSif1EeDmaSourceChainStreamsCntThenEndPayload() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t source = 0x00016000U;
+    constexpr std::uint32_t cntHeader = 1U | (1U << 28U);
+    constexpr std::uint32_t endHeader = 1U | (7U << 28U);
+    writeDmaTestQword(memory, source, cntHeader, 0U,
+                      "seed D6 CNT source-chain tag");
+    writeDmaTestQword(memory, source + 16U,
+                      0x1122334455667788ULL, 0x99AABBCCDDEEFF00ULL,
+                      "seed D6 CNT inline payload");
+    writeDmaTestQword(memory, source + 32U, endHeader, 0U,
+                      "seed D6 END source-chain tag");
+    writeDmaTestQword(memory, source + 48U,
+                      0x0123456789ABCDEFULL, 0xFEDCBA9876543210ULL,
+                      "seed D6 END inline payload");
+
+    check(bus.write32(0xA0000000U | EeDmac::kControl, 1U).succeeded() &&
+              bus.write32(0xA0000000U | EeDmac::kSif1Tadr, source).succeeded() &&
+              bus.write32(0xA0000000U | EeDmac::kSif1Qwc, 0U).succeeded() &&
+              bus.write32(0xA0000000U | EeDmac::kSif1Chcr,
+                          EeDmac::kChcrStartMask | (1U << 2U)).succeeded(),
+          "start D6 source-chain mode from TADR");
+
+    std::uint32_t tagAddress = 0U;
+    check(!bus.dmacUnit().sif1TransferActive() &&
+              bus.dmacUnit().sif1Madr() == source + 64U &&
+              bus.dmacUnit().sif1Qwc() == 0U &&
+              bus.read32(0xA0000000U | EeDmac::kSif1Tadr, tagAddress).succeeded() &&
+              tagAddress == source + 32U,
+          "D6 follows CNT to the next tag and stops after END payload");
+
+    std::array<std::uint32_t, 8U> received{};
+    check(bus.iopBus().sif().popSif1ForIop(received.data(), received.size()) ==
+              received.size(),
+          "D6 source-chain forwards both payload quadwords to SIF1");
+    const std::array<std::uint32_t, 8U> expected{
+        0x55667788U, 0x11223344U, 0xDDEEFF00U, 0x99AABBCCU,
+        0x89ABCDEFU, 0x01234567U, 0x76543210U, 0xFEDCBA98U
+    };
+    check(received == expected,
+          "D6 source-chain preserves little-endian payload word order");
+}
+
+void testSif1EeDmaSourceChainStallsAndResumesOnFifoBackpressure() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t source = 0x00018000U;
+    constexpr std::uint32_t endHeader = 1U | (7U << 28U);
+    writeDmaTestQword(memory, source, endHeader, 0U,
+                      "seed D6 END tag for FIFO backpressure");
+    writeDmaTestQword(memory, source + 16U,
+                      0xCAFEBABE01234567ULL, 0x89ABCDEF76543210ULL,
+                      "seed D6 source-chain payload");
+
+    std::array<std::uint32_t, IopSif::kFifoWordCapacity> filler{};
+    for (std::size_t i = 0U; i < filler.size(); ++i) {
+        filler[i] = 0xB0000000U + static_cast<std::uint32_t>(i);
+    }
+    constexpr std::size_t kFillerWords = IopSif::kFifoWordCapacity - 3U;
+    check(bus.iopBus().sif().pushSif1FromEe(filler.data(), kFillerWords) ==
+              kFillerWords,
+          "leave only three free words in SIF1 before source-chain transfer");
+
+    check(bus.write32(0xA0000000U | EeDmac::kControl, 1U).succeeded() &&
+              bus.write32(0xA0000000U | EeDmac::kSif1Tadr, source).succeeded() &&
+              bus.write32(0xA0000000U | EeDmac::kSif1Qwc, 0U).succeeded() &&
+              bus.write32(0xA0000000U | EeDmac::kSif1Chcr,
+                          EeDmac::kChcrStartMask | (1U << 2U)).succeeded(),
+          "start D6 source-chain while the SIF1 FIFO has insufficient space");
+
+    check(bus.dmacUnit().sif1TransferActive() &&
+              bus.dmacUnit().sif1Madr() == source + 16U &&
+              bus.dmacUnit().sif1Qwc() == 1U &&
+              bus.iopBus().sif().sif1WordsAvailable() == kFillerWords,
+          "D6 retains the current source QW without a partial FIFO write");
+
+    std::uint32_t drained = 0U;
+    check(bus.iopBus().sif().popSif1ForIop(&drained, 1U) == 1U,
+          "IOP frees a fourth FIFO slot for the pending source QW");
+    bus.advanceCycles(1U);
+    check(!bus.dmacUnit().sif1TransferActive() &&
+              bus.dmacUnit().sif1Madr() == source + 32U &&
+              bus.iopBus().sif().sif1WordsAvailable() ==
+                  IopSif::kFifoWordCapacity,
+          "D6 resumes and atomically commits the pending quadword");
+}
+
+void testSif1EeDmaSourceChainTteForwardsTagBeforePayload() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t source = 0x0001A000U;
+    constexpr std::uint32_t endHeader = 1U | (7U << 28U);
+    constexpr std::uint64_t tagLow =
+        static_cast<std::uint64_t>(endHeader) |
+        (static_cast<std::uint64_t>(0x0001B000U) << 32U);
+    constexpr std::uint64_t tagHigh = 0xAABBCCDD11223344ULL;
+    writeDmaTestQword(memory, source, tagLow, tagHigh,
+                      "seed D6 tag contents for TTE forwarding");
+    writeDmaTestQword(memory, source + 16U,
+                      0x1020304050607080ULL, 0x90A0B0C0D0E0F000ULL,
+                      "seed D6 TTE payload");
+
+    check(bus.write32(0xA0000000U | EeDmac::kControl, 1U).succeeded() &&
+              bus.write32(0xA0000000U | EeDmac::kSif1Tadr, source).succeeded() &&
+              bus.write32(0xA0000000U | EeDmac::kSif1Qwc, 0U).succeeded() &&
+              bus.write32(0xA0000000U | EeDmac::kSif1Chcr,
+                          EeDmac::kChcrStartMask | (1U << 2U) | (1U << 6U)).succeeded(),
+          "start D6 source-chain with CHCR.TTE enabled");
+
+    std::array<std::uint32_t, 8U> received{};
+    check(bus.iopBus().sif().popSif1ForIop(received.data(), received.size()) ==
+              received.size(),
+          "SIF1 receives the forwarded DMA tag and its payload");
+    const std::array<std::uint32_t, 8U> expected{
+        endHeader, 0x0001B000U, 0x11223344U, 0xAABBCCDDU,
+        0x50607080U, 0x10203040U, 0xD0E0F000U, 0x90A0B0C0U
+    };
+    check(received == expected,
+          "CHCR.TTE emits the original tag quadword before the payload");
+}
+
+void testSif1EeDmaSourceChainFeedsIopDma10() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t source = 0x0001C000U;
+    constexpr std::uint32_t destination = 0x00005000U;
+    constexpr std::uint32_t dma10Chcr = hardware_data::iop::kIopDmaChannels[10].chcr;
+    constexpr std::uint32_t endHeader = 3U | (7U << 28U);
+    writeDmaTestQword(memory, source, endHeader, 0U,
+                      "seed D6 END tag for IOP DMA10 integration");
+    writeDmaTestQword(
+        memory, source + 16U,
+        static_cast<std::uint64_t>(0xC0000000U | destination) |
+            (static_cast<std::uint64_t>(4U) << 32U),
+        0U, "seed IOP DMA10 SIF1 packet header in EE RAM");
+    writeDmaTestQword(memory, source + 32U,
+                      0xCAFEBABEDEADBEEFULL, 0xA0B0C0D001020304ULL,
+                      "seed IOP DMA10 payload in EE RAM");
+
+    check(bus.iopBus().write32(dma10Chcr, 1U),
+          "start IOP DMA10 before EE D6 fills the SIF1 FIFO");
+    check(bus.write32(0xA0000000U | EeDmac::kControl, 1U).succeeded() &&
+              bus.write32(0xA0000000U | EeDmac::kSif1Tadr, source).succeeded() &&
+              bus.write32(0xA0000000U | EeDmac::kSif1Qwc, 0U).succeeded() &&
+              bus.write32(0xA0000000U | EeDmac::kSif1Chcr,
+                          EeDmac::kChcrStartMask | (1U << 2U)).succeeded(),
+          "send the SIF1 packet through D6 source-chain mode");
+    bus.advanceCycles(64U);
+
+    std::array<std::uint32_t, 4U> received{};
+    bool allWordsMatch = true;
+    constexpr std::array<std::uint32_t, 4U> expected{
+        0xDEADBEEFU, 0xCAFEBABEU, 0x01020304U, 0xA0B0C0D0U
+    };
+    for (std::size_t i = 0U; i < received.size(); ++i) {
+        allWordsMatch = bus.iopBus().read32(
+            destination + static_cast<std::uint32_t>(i * sizeof(std::uint32_t)),
+            received[i]) && allWordsMatch;
+    }
+    check(!bus.iopBus().sifDmaUnit().channel10Active() && allWordsMatch &&
+              received == expected &&
+              bus.iopBus().sif().sif1WordsAvailable() == 0U,
+          "IOP DMA10 consumes the D6 stream and writes its four payload words to IOP RAM");
+}
+
 void testSif1EeDmaNormalTransferFeedsIopFifo() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -3675,6 +3857,10 @@ int main() {
     testSif0EeDmaNormalTransferConsumesIopFifo();
     testSif0DmaStallsOnShortFifoAndResumesWithoutLosingData();
     testSif0DmaInvalidDestinationPreservesIopFifo();
+    testSif1EeDmaSourceChainStreamsCntThenEndPayload();
+    testSif1EeDmaSourceChainStallsAndResumesOnFifoBackpressure();
+    testSif1EeDmaSourceChainTteForwardsTagBeforePayload();
+    testSif1EeDmaSourceChainFeedsIopDma10();
     testSif1EeDmaNormalTransferFeedsIopFifo();
     testSif1DmaStallsAndResumesWhenIopFifoFreesSpace();
     testSif1DmaInvalidSourceRaisesBusError();

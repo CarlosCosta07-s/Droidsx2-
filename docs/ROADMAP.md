@@ -190,4 +190,7 @@ Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte 
 - [ ] Completar TTE no caminho VIF1, temporização/arbitragem entre canais, interleave e MFIFO.
 
 - [x] Implementar a primeira fatia EE D5/SIF0 destination-chain: tags CNT/CNTS/END, transferência de QWs, conclusão END/TIE+IRQ e retomada após FIFO underflow.
-- [ ] Completar IDs de tag restantes, SIF1 source-chain/TTE, SIF2, SIF_CTRL, arbitragem e temporização real.
+- [ ] Completar IDs de tag restantes, SIF2, SIF_CTRL, arbitragem e temporização real.
+
+- [x] Implementar a primeira fatia EE D6/SIF1 source-chain: REFE/CNT/NEXT/REF/END, atualização de TADR/MADR, TTE, TIE+IRQ e backpressure com retomada; testar também a entrega de um pacote à IOP DMA10.
+- [ ] Completar REFS/CALL/RET, gate STADR, arbitragem EE↔IOP, SIF2 e temporização real do SIF.

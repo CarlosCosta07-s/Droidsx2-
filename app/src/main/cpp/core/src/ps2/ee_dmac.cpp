@@ -59,6 +59,10 @@ void EeDmac::reset() noexcept {
     sif1Tadr_ = 0U;
     sif1TransferRemaining_ = 0U;
     sif1TransferActive_ = false;
+    sif1ChainModeActive_ = false;
+    sif1TagLoaded_ = false;
+    sif1StopAfterPayload_ = false;
+    sif1ChainAdvanceTadrToMadr_ = false;
     gifChcr_ = 0U;
     gifMadr_ = 0U;
     gifQwc_ = 0U;
@@ -254,6 +258,10 @@ bool EeDmac::writeFullRegister(
                     sif1Chcr_ = value;
                     sif1TransferActive_ = false;
                     sif1TransferRemaining_ = 0U;
+                    sif1ChainModeActive_ = false;
+                    sif1TagLoaded_ = false;
+                    sif1StopAfterPayload_ = false;
+                    sif1ChainAdvanceTadrToMadr_ = false;
                 }
                 return true;
             }
@@ -263,13 +271,13 @@ bool EeDmac::writeFullRegister(
             }
             return true;
         case kSif1Madr:
-            sif1Madr_ = value & kDmaAddressMask;
+            sif1Madr_ = value & (kDmaAddressMask | kDmaScratchpadFlag);
             return true;
         case kSif1Qwc:
             sif1Qwc_ = value & 0x0000FFFFU;
             return true;
         case kSif1Tadr:
-            sif1Tadr_ = value & kDmaAddressMask;
+            sif1Tadr_ = value & (kDmaAddressMask | kDmaScratchpadFlag);
             return true;
         default:
             return false;
@@ -536,11 +544,15 @@ void EeDmac::serviceSif0(
 void EeDmac::startSif1Transfer() noexcept {
     const std::uint32_t mode =
         (sif1Chcr_ & kChcrModeMask) >> kChcrModeShift;
-    // SIF1 is a fixed EE-to-IOP stream. Its CHCR.DIR bit is reserved.
-    // This first slice supports normal mode only; chain mode is left pending.
-    sif1TransferActive_ = mode == 0U;
-    sif1TransferRemaining_ = sif1TransferActive_ ? sif1Qwc_ : 0U;
-    if (sif1TransferActive_ && sif1TransferRemaining_ == 0U) {
+    sif1ChainModeActive_ = mode == 1U;
+    sif1TransferActive_ = mode == 0U || mode == 1U;
+    sif1TransferRemaining_ =
+        sif1TransferActive_ && mode == 0U ? sif1Qwc_ : 0U;
+    sif1TagLoaded_ = false;
+    sif1StopAfterPayload_ = false;
+    sif1ChainAdvanceTadrToMadr_ = false;
+    if (sif1TransferActive_ && !sif1ChainModeActive_ &&
+        sif1TransferRemaining_ == 0U) {
         completeSif1Transfer();
     }
 }
@@ -550,6 +562,10 @@ void EeDmac::failSif1Transfer() noexcept {
     sif1Chcr_ &= ~kChcrStartMask;
     sif1TransferActive_ = false;
     sif1TransferRemaining_ = 0U;
+    sif1ChainModeActive_ = false;
+    sif1TagLoaded_ = false;
+    sif1StopAfterPayload_ = false;
+    sif1ChainAdvanceTadrToMadr_ = false;
 }
 
 void EeDmac::completeSif1Transfer() noexcept {
@@ -557,6 +573,10 @@ void EeDmac::completeSif1Transfer() noexcept {
     status_ |= (1U << hardware_data::ee::kEeDmaChannels[6].number);
     sif1TransferActive_ = false;
     sif1TransferRemaining_ = 0U;
+    sif1ChainModeActive_ = false;
+    sif1TagLoaded_ = false;
+    sif1StopAfterPayload_ = false;
+    sif1ChainAdvanceTadrToMadr_ = false;
 }
 
 void EeDmac::serviceSif1(
@@ -573,51 +593,215 @@ void EeDmac::serviceSif1(
         return;
     }
 
-    for (std::size_t transferred = 0U;
-         transferred < qwordBudget && sif1TransferRemaining_ != 0U;
-         ++transferred) {
+    const auto advanceAddress = [](std::uint32_t base,
+                                   std::uint32_t& result) noexcept {
+        if ((base & hardware_data::ee::kDmaQwordAlignmentMask) != 0U) {
+            return false;
+        }
+        constexpr std::uint32_t scratchpadOffsetMask =
+            static_cast<std::uint32_t>(hardware_data::memory::kScratchpadBytes) -
+            kDmaQwordBytes;
+        if ((base & kDmaScratchpadFlag) != 0U) {
+            result = kDmaScratchpadFlag |
+                ((base + kDmaQwordBytes) & scratchpadOffsetMask);
+            return true;
+        }
+        const std::uint64_t next =
+            static_cast<std::uint64_t>(base) + kDmaQwordBytes;
+        if (next > kDmaAddressMask) {
+            return false;
+        }
+        result = static_cast<std::uint32_t>(next);
+        return true;
+    };
+
+    if (!sif1ChainModeActive_) {
+        for (std::size_t transferred = 0U;
+             transferred < qwordBudget && sif1TransferRemaining_ != 0U;
+             ++transferred) {
+            if ((sif1Madr_ & hardware_data::ee::kDmaQwordAlignmentMask) != 0U) {
+                failSif1Transfer();
+                return;
+            }
+            std::uint64_t low = 0U;
+            std::uint64_t high = 0U;
+            if (!readQword(context, sif1Madr_, low, high)) {
+                failSif1Transfer();
+                return;
+            }
+            // FIFO pressure is a stall: keep the current QW pending and do not
+            // advance MADR/QWC until all four words fit atomically.
+            if (!writeSif1Qword(context, low, high)) {
+                return;
+            }
+            std::uint32_t nextAddress = 0U;
+            if (!advanceAddress(sif1Madr_, nextAddress)) {
+                failSif1Transfer();
+                return;
+            }
+            sif1Madr_ = nextAddress;
+            --sif1TransferRemaining_;
+            sif1Qwc_ = sif1TransferRemaining_ & 0x0000FFFFU;
+        }
+        if (sif1TransferRemaining_ == 0U) {
+            completeSif1Transfer();
+        }
+        return;
+    }
+
+    const std::uint32_t tagQwcMask = hardware_data::ee::kDmaTagFields[0].mask;
+    const std::uint32_t tagIdMask = hardware_data::ee::kDmaTagFields[2].mask;
+    const std::uint32_t tagIdShift = hardware_data::ee::kDmaTagFields[2].shift;
+    const std::uint32_t tagIrqMask = hardware_data::ee::kDmaTagFields[3].mask;
+    const std::uint32_t tagAddressMask = hardware_data::ee::kDmaTagFields[4].mask;
+    const std::uint32_t tagSprMask = hardware_data::ee::kDmaTagFields[5].mask;
+    const std::uint32_t tagTransferEnableMask =
+        hardware_data::ee::kDmaChcrFields[3].mask;
+
+    std::size_t workDone = 0U;
+    while (workDone < qwordBudget && sif1TransferActive_) {
+        if (!sif1TagLoaded_) {
+            const std::uint32_t tagAddress = sif1Tadr_;
+            if ((tagAddress & hardware_data::ee::kDmaQwordAlignmentMask) != 0U) {
+                failSif1Transfer();
+                return;
+            }
+            std::uint64_t tagLow = 0U;
+            std::uint64_t tagHigh = 0U;
+            if (!readQword(context, tagAddress, tagLow, tagHigh)) {
+                failSif1Transfer();
+                return;
+            }
+            ++workDone;
+
+            const std::uint32_t header = static_cast<std::uint32_t>(tagLow);
+            const std::uint32_t tagId = (header & tagIdMask) >> tagIdShift;
+            const std::uint32_t tagQwc = header & tagQwcMask;
+            const bool tagIrq = (header & tagIrqMask) != 0U;
+            const std::uint32_t tagDataAddress =
+                static_cast<std::uint32_t>(tagLow >> 32U) &
+                (tagAddressMask | tagSprMask);
+            std::uint32_t addressAfterTag = 0U;
+            if (!advanceAddress(tagAddress, addressAfterTag)) {
+                failSif1Transfer();
+                return;
+            }
+
+            std::uint32_t selectedDataAddress = 0U;
+            std::uint32_t selectedTagAddress = tagAddress;
+            bool advanceTagToPayloadEnd = false;
+            bool stopAfterPayload = false;
+            switch (tagId) {
+            case 0U: // REFE: external payload followed by termination.
+                selectedDataAddress = tagDataAddress;
+                selectedTagAddress = addressAfterTag;
+                stopAfterPayload = true;
+                break;
+            case 1U: // CNT: inline payload; next tag follows the payload.
+                selectedDataAddress = addressAfterTag;
+                selectedTagAddress = addressAfterTag;
+                advanceTagToPayloadEnd = true;
+                break;
+            case 2U: // NEXT: inline payload; then branch to ADDR.
+                selectedDataAddress = addressAfterTag;
+                selectedTagAddress = tagDataAddress;
+                break;
+            case 3U: // REF: external payload; next tag follows this tag.
+                selectedDataAddress = tagDataAddress;
+                selectedTagAddress = addressAfterTag;
+                break;
+            case 7U: // END: inline payload followed by termination.
+                selectedDataAddress = addressAfterTag;
+                selectedTagAddress = tagAddress;
+                stopAfterPayload = true;
+                break;
+            default:
+                // REFS/CALL/RET require additional stall/return-stack state.
+                failSif1Transfer();
+                return;
+            }
+
+            if ((selectedDataAddress &
+                 hardware_data::ee::kDmaQwordAlignmentMask) != 0U) {
+                failSif1Transfer();
+                return;
+            }
+            // TTE copies the source tag to the SIF1 stream before payload.
+            // A full FIFO leaves the descriptor untouched for a clean retry.
+            if ((sif1Chcr_ & tagTransferEnableMask) != 0U) {
+                if (!writeSif1Qword(context, tagLow, tagHigh)) {
+                    return;
+                }
+                ++workDone;
+            }
+
+            sif1Madr_ = selectedDataAddress;
+            sif1Tadr_ = selectedTagAddress;
+            sif1TransferRemaining_ = tagQwc;
+            sif1Qwc_ = tagQwc;
+            sif1Chcr_ = (sif1Chcr_ & 0x0000FFFFU) |
+                (header & 0xFFFF0000U);
+            sif1StopAfterPayload_ = stopAfterPayload ||
+                (((sif1Chcr_ & kChcrTagInterruptMask) != 0U) && tagIrq);
+            sif1ChainAdvanceTadrToMadr_ = advanceTagToPayloadEnd;
+            sif1TagLoaded_ = true;
+        }
+
+        if (sif1TransferRemaining_ == 0U) {
+            const bool finish = sif1StopAfterPayload_;
+            if (sif1ChainAdvanceTadrToMadr_) {
+                sif1Tadr_ = sif1Madr_;
+            }
+            sif1TagLoaded_ = false;
+            sif1StopAfterPayload_ = false;
+            sif1ChainAdvanceTadrToMadr_ = false;
+            if (finish) {
+                completeSif1Transfer();
+                return;
+            }
+            continue;
+        }
+        if (workDone >= qwordBudget) {
+            return;
+        }
+
         if ((sif1Madr_ & hardware_data::ee::kDmaQwordAlignmentMask) != 0U) {
             failSif1Transfer();
             return;
         }
-
         std::uint64_t low = 0U;
         std::uint64_t high = 0U;
         if (!readQword(context, sif1Madr_, low, high)) {
             failSif1Transfer();
             return;
         }
-
-        // A full FIFO is a normal backpressure condition. Do not advance
-        // MADR/QWC until all four words of this quadword are accepted.
         if (!writeSif1Qword(context, low, high)) {
             return;
         }
 
         std::uint32_t nextAddress = 0U;
-        if ((sif1Madr_ & kDmaScratchpadFlag) != 0U) {
-            constexpr std::uint32_t scratchpadOffsetMask =
-                static_cast<std::uint32_t>(
-                    hardware_data::memory::kScratchpadBytes) - 16U;
-            nextAddress = kDmaScratchpadFlag |
-                ((sif1Madr_ + kDmaQwordBytes) & scratchpadOffsetMask);
-        } else {
-            const std::uint64_t next =
-                static_cast<std::uint64_t>(sif1Madr_) + kDmaQwordBytes;
-            if (next > kDmaAddressMask) {
-                failSif1Transfer();
-                return;
-            }
-            nextAddress = static_cast<std::uint32_t>(next);
+        if (!advanceAddress(sif1Madr_, nextAddress)) {
+            failSif1Transfer();
+            return;
         }
-
         sif1Madr_ = nextAddress;
         --sif1TransferRemaining_;
         sif1Qwc_ = sif1TransferRemaining_ & 0x0000FFFFU;
-    }
+        ++workDone;
 
-    if (sif1TransferRemaining_ == 0U) {
-        completeSif1Transfer();
+        if (sif1TransferRemaining_ == 0U) {
+            const bool finish = sif1StopAfterPayload_;
+            if (sif1ChainAdvanceTadrToMadr_) {
+                sif1Tadr_ = sif1Madr_;
+            }
+            sif1TagLoaded_ = false;
+            sif1StopAfterPayload_ = false;
+            sif1ChainAdvanceTadrToMadr_ = false;
+            if (finish) {
+                completeSif1Transfer();
+                return;
+            }
+        }
     }
 }
 
