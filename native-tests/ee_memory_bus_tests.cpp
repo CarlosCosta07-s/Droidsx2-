@@ -3389,9 +3389,11 @@ void testSif1DmaStallsAndResumesWhenIopFifoFreesSpace() {
     for (std::size_t i = 0U; i < filler.size(); ++i) {
         filler[i] = 0xA0000000U + static_cast<std::uint32_t>(i);
     }
-    check(bus.iopBus().sif().pushSif1FromEe(filler.data(), filler.size()) ==
-              filler.size(),
-          "fill the SIF1 FIFO to its bounded capacity");
+    constexpr std::size_t kFillerWords =
+        IopSif::kFifoWordCapacity - 3U;
+    check(bus.iopBus().sif().pushSif1FromEe(filler.data(), kFillerWords) ==
+              kFillerWords,
+          "leave exactly three free words in the SIF1 FIFO");
 
     check(bus.write32(EeDmac::kControl, 1U).succeeded() &&
               bus.write32(EeDmac::kSif1Madr, source).succeeded() &&
@@ -3400,20 +3402,20 @@ void testSif1DmaStallsAndResumesWhenIopFifoFreesSpace() {
           "start SIF1 while the IOP input FIFO is full");
     check(bus.dmacUnit().sif1TransferActive() &&
               bus.dmacUnit().sif1Madr() == source &&
-              bus.dmacUnit().sif1Qwc() == 1U,
-          "full FIFO stalls SIF1 without consuming source address or QWC");
+              bus.dmacUnit().sif1Qwc() == 1U &&
+              bus.iopBus().sif().sif1WordsAvailable() == kFillerWords,
+          "three free words are insufficient, so SIF1 stalls without a partial QW");
 
-    std::array<std::uint32_t, 4U> drained{};
-    check(bus.iopBus().sif().popSif1ForIop(drained.data(), drained.size()) ==
-              drained.size(),
-          "IOP frees one quadword of SIF1 FIFO capacity");
+    std::uint32_t drained = 0U;
+    check(bus.iopBus().sif().popSif1ForIop(&drained, 1U) == 1U,
+          "IOP frees one more word so a complete SIF1 quadword can fit");
     bus.advanceCycles(1U);
     check(!bus.dmacUnit().sif1TransferActive() &&
               bus.dmacUnit().sif1Madr() == source + 16U &&
               bus.dmacUnit().sif1Qwc() == 0U &&
               bus.iopBus().sif().sif1WordsAvailable() ==
                   IopSif::kFifoWordCapacity,
-          "SIF1 resumes on the next service boundary and fills the released slots");
+          "SIF1 resumes on the next service boundary and atomically fills all four released slots");
 }
 
 void testSif1DmaInvalidSourceRaisesBusError() {

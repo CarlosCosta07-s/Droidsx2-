@@ -1,6 +1,5 @@
 #pragma once
 
-#include <cstddef>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -10,9 +9,10 @@ namespace droidsx2::core::ps2 {
 /**
  * Shared EE/IOP Subsystem Interface mailboxes and flag semaphores.
  *
- * Only the documented four 32-bit registers are implemented here. SIF_CTRL
- * and the additional SBUS words remain unmapped until their behavior is
- * verified; SIF DMA is a separate subsystem.
+ * The four documented 32-bit communication registers and bounded SIF0/SIF1
+ * word FIFOs are modeled here. SIF_CTRL and additional SBUS words remain
+ * unmapped until their behavior is verified. DMA scheduling lives in the
+ * EE/IOP DMAC controllers and consumes these FIFO endpoints.
  */
 class IopSif final {
 public:

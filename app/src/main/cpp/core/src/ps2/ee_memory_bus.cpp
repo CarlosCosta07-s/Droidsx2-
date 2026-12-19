@@ -630,13 +630,20 @@ bool EeMemoryBus::writeSif1FifoQword(
         return false;
     }
     auto& bus = *static_cast<EeMemoryBus*>(context);
+    IopSif& sif = bus.iopBus_.sif();
+    // A DMA quadword is indivisible at this boundary. Check capacity before
+    // writing, otherwise a 1-3 word partial enqueue would duplicate data when
+    // the DMAC retries the same source quadword after backpressure.
+    if (sif.sif1WordsFree() < 4U) {
+        return false;
+    }
     const std::uint32_t words[4] = {
         static_cast<std::uint32_t>(low),
         static_cast<std::uint32_t>(low >> 32U),
         static_cast<std::uint32_t>(high),
         static_cast<std::uint32_t>(high >> 32U)
     };
-    return bus.iopBus_.sif().pushSif1FromEe(words, 4U) == 4U;
+    return sif.pushSif1FromEe(words, 4U) == 4U;
 }
 
 bool EeMemoryBus::writeGifPath3Qword(
