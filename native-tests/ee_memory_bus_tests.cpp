@@ -810,6 +810,125 @@ void testVif1D1ReadbacksPsmct16AndPsmct16sToRamAndScratchpad() {
     runFormat(hardware_data::gs::kPsmct16s, 0x260U, 0U, true);
 }
 
+void testVif1ReverseFifoCapsAt16AndRefillsDuringD1() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t bitbltbuf = 0xB2000500U;
+    constexpr std::uint32_t trxpos = 0xB2000510U;
+    constexpr std::uint32_t trxreg = 0xB2000520U;
+    constexpr std::uint32_t trxdir = 0xB2000530U;
+    constexpr std::uint32_t hwreg = 0xB2000540U;
+    constexpr std::uint32_t busdir = 0xB2001040U;
+    constexpr std::uint32_t dmacCtrl = 0xB000E000U;
+    constexpr std::uint32_t dmacStat = 0xB000E010U;
+    constexpr std::uint32_t vif1Stat = 0xB0003C00U;
+    constexpr std::uint32_t vif1Madr = 0xB0009010U;
+    constexpr std::uint32_t vif1Qwc = 0xB0009020U;
+    constexpr std::uint32_t vif1Chcr = 0xB0009000U;
+    constexpr std::uint32_t sourceBlock = 0x320U;
+    constexpr std::uint32_t destination = 0x7000U;
+    constexpr std::uint32_t pixelCount = 68U; // 17 quadwords of PSMCT32.
+    std::array<std::uint32_t, pixelCount> pixels{};
+    std::array<std::uint64_t, 17U> expectedLow{};
+    std::array<std::uint64_t, 17U> expectedHigh{};
+
+    for (std::uint32_t i = 0U; i < pixelCount; ++i) {
+        pixels[i] = 0x10203040U ^ (i * 0x0103070BU);
+    }
+
+    const std::uint64_t uploadConfig =
+        (static_cast<std::uint64_t>(sourceBlock) << 32U) |
+        (2ULL << 48U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 56U);
+    check(bus.write64(bitbltbuf, uploadConfig).succeeded(),
+          "large VIF1 reverse transfer selects a two-page GS target");
+    check(bus.write64(trxpos, 0U).succeeded(),
+          "large VIF1 reverse transfer selects the origin");
+    check(bus.write64(trxreg, pixelCount | (1ULL << 32U)).succeeded(),
+          "large VIF1 reverse transfer selects 68 PSMCT32 pixels");
+    check(bus.write64(trxdir, 0U).succeeded(),
+          "large VIF1 reverse transfer opens host-to-local mode");
+
+    bool uploaded = true;
+    for (std::uint32_t i = 0U; i < pixelCount; i += 2U) {
+        const std::uint64_t word =
+            pixels[i] | (static_cast<std::uint64_t>(pixels[i + 1U]) << 32U);
+        uploaded = bus.write64(hwreg, word).succeeded() && uploaded;
+    }
+    check(uploaded, "large VIF1 reverse transfer uploads all 68 pixels");
+
+    const std::uint64_t readbackConfig =
+        static_cast<std::uint64_t>(sourceBlock) |
+        (2ULL << 16U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 24U);
+    check(bus.write64(bitbltbuf, readbackConfig).succeeded(),
+          "large VIF1 reverse transfer selects its source surface");
+    check(bus.write64(trxpos, 0U).succeeded(),
+          "large VIF1 reverse transfer resets its source origin");
+    check(bus.write64(busdir, 1U).succeeded(),
+          "large VIF1 reverse transfer routes data toward the EE");
+
+    // Prepare the device-to-memory DMA while the global DMAC is disabled.
+    check(bus.write32(vif1Madr, destination).succeeded() &&
+              bus.write32(vif1Qwc, 17U).succeeded() &&
+              bus.write32(vif1Chcr, EeDmac::kChcrStartMask).succeeded(),
+          "D1 prepares a 17-QW transfer while DMAC is disabled");
+    check(bus.write32(vif1Stat,
+                      hardware_data::ee::kVif1StatusFields[11].mask).succeeded(),
+          "VIF1 selects FIFO-to-memory direction");
+    check(bus.write64(trxdir, 1U).succeeded(),
+          "GS begins producing the 17-QW local-to-host stream");
+
+    std::uint32_t stat = 0U;
+    check(bus.read32(vif1Stat, stat).succeeded() &&
+              ((stat & hardware_data::ee::kVif1StatusFields[12].mask) >>
+               hardware_data::ee::kVif1StatusFields[12].shift) ==
+                  hardware_data::ee::kVif1FifoQwordCapacity,
+          "VIF1_STAT.FQC reports the 16-QW reverse FIFO capacity");
+
+    check(bus.write32(dmacCtrl, 1U).succeeded(),
+          "enabling DMAC drains the reverse FIFO and refills its last slot");
+    std::uint32_t chcr = 0U;
+    check(bus.read32(vif1Chcr, chcr).succeeded() &&
+              (chcr & EeDmac::kChcrStartMask) == 0U,
+          "D1 completes all 17 QWs after refilling the FIFO");
+    check(bus.read32(vif1Stat, stat).succeeded() &&
+              (stat & hardware_data::ee::kVif1StatusFields[12].mask) == 0U,
+          "VIF1_STAT.FQC reaches zero after D1 drains all data");
+
+    bool allQwordsMatch = true;
+    for (std::uint32_t qword = 0U; qword < 17U; ++qword) {
+        const std::uint32_t pixel = qword * 4U;
+        expectedLow[qword] =
+            pixels[pixel] |
+            (static_cast<std::uint64_t>(pixels[pixel + 1U]) << 32U);
+        expectedHigh[qword] =
+            pixels[pixel + 2U] |
+            (static_cast<std::uint64_t>(pixels[pixel + 3U]) << 32U);
+        std::uint64_t actualLow = 0U;
+        std::uint64_t actualHigh = 0U;
+        allQwordsMatch =
+            bus.read128(0x80000000U | (destination + qword * 16U),
+                        actualLow, actualHigh).succeeded() &&
+            actualLow == expectedLow[qword] &&
+            actualHigh == expectedHigh[qword] &&
+            allQwordsMatch;
+    }
+    check(allQwordsMatch,
+          "all 17 quadwords preserve pixel order across FIFO refill");
+
+    check(bus.read32(dmacStat, stat).succeeded() && (stat & (1U << 1U)) != 0U,
+          "large reverse transfer raises the VIF1 channel completion flag");
+    check(bus.write32(vif1Stat, 0U).succeeded(),
+          "large reverse transfer clears VIF1 FDR");
+    check(bus.write64(busdir, 0U).succeeded(),
+          "large reverse transfer restores BUSDIR");
+}
+
 void testVif1D1ReadbacksAllIndexedFormats() {
     using namespace droidsx2::core::ps2;
 
@@ -2098,6 +2217,7 @@ int main() {
     testVif1D1DmaReadsGsLocalToHostIntoEeRam();
     testVif1D1ReadbacksPsmct16AndPsmct16sToRamAndScratchpad();
     testVif1D1ReadbacksAllIndexedFormats();
+    testVif1ReverseFifoCapsAt16AndRefillsDuringD1();
     testGifDmaChannel2NormalTransfer();
     testGifDmaRegListDispatchesGsRegisters();
     testGifImageUploadPath2Psmct32PageWrap();

@@ -166,6 +166,11 @@ public:
         bool inBranchDelaySlot) noexcept;
 
 private:
+    struct Vif1FifoQword final {
+        std::uint64_t low = 0U;
+        std::uint64_t high = 0U;
+    };
+
     static EeMemoryFault mapTlbFault(EeTlbFault fault) noexcept;
     static EeMemoryAccessResult accessFailure(
         std::uint32_t virtualAddress,
@@ -180,6 +185,10 @@ private:
                            std::uint8_t width,
                            std::uint64_t value) noexcept;
     void resetVif1Registers() noexcept;
+    void clearVif1ReverseFifo() noexcept;
+    void refillVif1ReverseFifo() noexcept;
+    bool popVif1ReverseFifoQword(std::uint64_t& low,
+                                 std::uint64_t& high) noexcept;
     bool readDevice(
         std::uint32_t physicalAddress,
         std::uint8_t width,
@@ -244,6 +253,11 @@ private:
     std::array<std::uint8_t, 0x1000U> iopHardwarePage3_{};
     std::array<std::uint8_t, 0x1000U> gsRegisterPage0_{};
     std::array<std::uint32_t, 24U> vif1Registers_{};
+    std::array<Vif1FifoQword, hardware_data::ee::kVif1FifoQwordCapacity>
+        vif1ReverseFifo_{};
+    std::uint32_t vif1ReverseFifoReadIndex_ = 0U;
+    std::uint32_t vif1ReverseFifoWriteIndex_ = 0U;
+    std::uint32_t vif1ReverseFifoCount_ = 0U;
     std::array<std::uint8_t, 0x1000U> gsPrivilegedPage1_{};
     GsLocalMemory gsLocalMemory_{};
     GsClut gsClut_{};

@@ -287,6 +287,7 @@ void EeMemoryBus::resetGsRegisters() noexcept {
     gsTransferReadPixelBitOffset_ = 0U;
     gsHostToLocalTransferActive_ = false;
     gsLocalToHostTransferActive_ = false;
+    clearVif1ReverseFifo();
     gif_.setBusDirectionToEe(false);
 }
 
@@ -373,6 +374,7 @@ bool EeMemoryBus::writeGsRegister(
         gif_.setBusDirectionToEe(directionToEe);
         if (!directionToEe) {
             gsLocalToHostTransferActive_ = false;
+            clearVif1ReverseFifo();
         }
         for (std::uint8_t byte = 0U; byte < width; ++byte) {
             gsPrivilegedPage1_[offset + byte] = static_cast<std::uint8_t>(
@@ -502,7 +504,8 @@ bool EeMemoryBus::readVif1FifoQword(
     if ((bus.vif1Registers_[0U] & kVif1StatusFdrMask) == 0U) {
         return false;
     }
-    return bus.readGsLocalToHostQword(low, high);
+    bus.refillVif1ReverseFifo();
+    return bus.popVif1ReverseFifoQword(low, high);
 }
 
 bool EeMemoryBus::writeDmaQword(
@@ -547,6 +550,7 @@ bool EeMemoryBus::writeGifPath3Qword(
 }
 
 void EeMemoryBus::serviceDmac() noexcept {
+    refillVif1ReverseFifo();
     dmac_.service(
         this,
         &EeMemoryBus::readDmaQword,
@@ -659,6 +663,7 @@ void EeMemoryBus::applyGsRegisterValue(
             static_cast<std::uint32_t>((value >> 32U) & 0x0FFFU);
         break;
     case hardware_data::gs::kRegisterTrxdir: {
+        clearVif1ReverseFifo();
         gsTransferDirection_ = static_cast<std::uint32_t>(value & 0x03U);
         gsTransferPixelsWritten_ = 0U;
         gsTransferPixelsRead_ = 0U;
@@ -1417,12 +1422,11 @@ bool EeMemoryBus::readVif1Register(
 
     std::uint32_t raw = vif1Registers_[registerIndex];
     if (registerIndex == 0U) {
-        // FDR is software-selected. FQC reflects the number of GS readback
-        // quadwords currently available, capped by the VIF1 FIFO capacity.
+        // FDR is software-selected. FQC reports actual occupancy of the
+        // reverse FIFO, not the full size of the remaining GS rectangle.
         raw &= ~kVif1StatusFqcMask;
-        if ((raw & kVif1StatusFdrMask) != 0U &&
-            gif_.busDirectionToEe() && gsLocalToHostTransferActive_) {
-            raw |= (gsLocalToHostQwordsAvailable() << kVif1StatusFqcShift) &
+        if ((raw & kVif1StatusFdrMask) != 0U && gif_.busDirectionToEe()) {
+            raw |= (vif1ReverseFifoCount_ << kVif1StatusFqcShift) &
                    kVif1StatusFqcMask;
         }
     }
@@ -1463,9 +1467,14 @@ bool EeMemoryBus::writeVif1Register(
     if (registerIndex == 0U) {
         // Only FDR is writable in STAT; the remaining status fields are
         // maintained by the VIF/GS data path.
+        const std::uint32_t previousFdr =
+            vif1Registers_[0U] & kVif1StatusFdrMask;
+        const std::uint32_t nextFdr = merged & kVif1StatusFdrMask;
+        if (previousFdr != nextFdr) {
+            clearVif1ReverseFifo();
+        }
         vif1Registers_[0U] =
-            (vif1Registers_[0U] & ~kVif1StatusFdrMask) |
-            (merged & kVif1StatusFdrMask);
+            (vif1Registers_[0U] & ~kVif1StatusFdrMask) | nextFdr;
         return true;
     }
     if (registerIndex == 1U &&
@@ -1479,6 +1488,52 @@ bool EeMemoryBus::writeVif1Register(
 
 void EeMemoryBus::resetVif1Registers() noexcept {
     vif1Registers_.fill(0U);
+    clearVif1ReverseFifo();
+}
+
+void EeMemoryBus::clearVif1ReverseFifo() noexcept {
+    vif1ReverseFifo_.fill(Vif1FifoQword{});
+    vif1ReverseFifoReadIndex_ = 0U;
+    vif1ReverseFifoWriteIndex_ = 0U;
+    vif1ReverseFifoCount_ = 0U;
+}
+
+void EeMemoryBus::refillVif1ReverseFifo() noexcept {
+    if ((vif1Registers_[0U] & kVif1StatusFdrMask) == 0U ||
+        !gif_.busDirectionToEe() || gsTransferDirection_ != 1U ||
+        !gsLocalToHostTransferActive_) {
+        return;
+    }
+
+    constexpr std::uint32_t kCapacity =
+        hardware_data::ee::kVif1FifoQwordCapacity;
+    while (vif1ReverseFifoCount_ < kCapacity) {
+        std::uint64_t low = 0U;
+        std::uint64_t high = 0U;
+        if (!readGsLocalToHostQword(low, high)) {
+            break;
+        }
+        vif1ReverseFifo_[vif1ReverseFifoWriteIndex_] = {low, high};
+        vif1ReverseFifoWriteIndex_ =
+            (vif1ReverseFifoWriteIndex_ + 1U) % kCapacity;
+        ++vif1ReverseFifoCount_;
+    }
+}
+
+bool EeMemoryBus::popVif1ReverseFifoQword(
+    std::uint64_t& low,
+    std::uint64_t& high) noexcept {
+    if (vif1ReverseFifoCount_ == 0U) {
+        return false;
+    }
+    const Vif1FifoQword& qword = vif1ReverseFifo_[vif1ReverseFifoReadIndex_];
+    low = qword.low;
+    high = qword.high;
+    vif1ReverseFifoReadIndex_ =
+        (vif1ReverseFifoReadIndex_ + 1U) %
+        hardware_data::ee::kVif1FifoQwordCapacity;
+    --vif1ReverseFifoCount_;
+    return true;
 }
 
 bool EeMemoryBus::readDevice(
