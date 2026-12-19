@@ -208,10 +208,48 @@ inline constexpr RegisterAddress kDmacGlobalRegisters[] = {
     {"DMAC_CTRL", 0x1000E000U}, {"DMAC_STAT", 0x1000E010U},
     {"DMAC_PCR", 0x1000E020U}, {"DMAC_SQWC", 0x1000E030U},
     {"DMAC_RBSR", 0x1000E040U}, {"DMAC_RBOR", 0x1000E050U},
-    {"DMAC_STADR", 0x1000E060U}, {"INTC_STAT", 0x1000F000U},
-    {"INTC_MASK", 0x1000F010U}, {"DMAC_ENABLER", 0x1000F520U},
-    {"DMAC_ENABLEW", 0x1000F590U}
+    {"DMAC_STADR", 0x1000E060U}, {"DMAC_FAKESTAT", 0x1000E100U},
+    {"INTC_STAT", 0x1000F000U}, {"INTC_MASK", 0x1000F010U},
+    {"DMAC_ENABLER", 0x1000F520U}, {"DMAC_ENABLEW", 0x1000F590U}
 };
+
+inline constexpr BitField kDmacCtrlFields[] = {
+    {"DMAE", 0U, 1U, 0x00000001U},
+    {"RELE", 1U, 1U, 0x00000002U},
+    {"MFD", 2U, 2U, 0x0000000CU},
+    {"STS", 4U, 2U, 0x00000030U},
+    {"STD", 6U, 2U, 0x000000C0U},
+    {"RCYC", 8U, 3U, 0x00000700U}
+};
+
+inline constexpr BitField kDmacPcrFields[] = {
+    {"CPC", 0U, 10U, 0x000003FFU},
+    {"CDE", 16U, 10U, 0x03FF0000U},
+    {"PCE", 31U, 1U, 0x80000000U}
+};
+
+inline constexpr BitField kDmacSqwcFields[] = {
+    {"SQWC", 0U, 8U, 0x000000FFU},
+    {"TQWC", 16U, 8U, 0x00FF0000U}
+};
+
+inline constexpr BitField kDmacRbsrFields[] = {
+    {"RMSK", 0U, 31U, 0x7FFFFFFFU}
+};
+
+inline constexpr BitField kDmacRborFields[] = {
+    {"ADDR", 0U, 31U, 0x7FFFFFFFU}
+};
+
+inline constexpr BitField kDmacAddressFields[] = {
+    {"ADDR", 0U, 31U, 0x7FFFFFFFU},
+    {"SPR", 31U, 1U, 0x80000000U}
+};
+
+inline constexpr std::uint32_t kDmacGlobalRegisterStride = 0x10U;
+inline constexpr std::uint32_t kDmacStatusChannelFlagsMask = 0x000003FFU;
+inline constexpr std::uint32_t kDmacStatusChannelMaskMask = 0x03FF0000U;
+inline constexpr std::uint32_t kDmacEnablerSuspendCheckOffset = 2U;
 
 inline constexpr BitField kDmaChcrFields[] = {
     {"DIR", 0U, 1U, 0x00000001U},
@@ -258,15 +296,33 @@ inline constexpr EnumValue kDmaStallDestinationValues[] = {
     {"NONE", 0U}, {"VIF1", 1U}, {"GIF", 2U}, {"SIF1", 3U}
 };
 inline constexpr BitField kDmacStatusFields[] = {
+    {"CIS", 0U, 10U, 0x000003FFU},
     {"SIS", 13U, 1U, 0x00002000U},
     {"MEIS", 14U, 1U, 0x00004000U},
     {"BEIS", 15U, 1U, 0x00008000U},
+    {"CIM", 16U, 10U, 0x03FF0000U},
     {"SIM", 29U, 1U, 0x20000000U},
     {"MEIM", 30U, 1U, 0x40000000U}
 };
 
 inline constexpr EnumValue kDmacMfdModes[] = {
     {"NONE", 0U}, {"RESERVED", 1U}, {"VIF1", 2U}, {"GIF", 3U}
+};
+
+inline constexpr EnumValue kDmacReleaseCycleEncodings[] = {
+    {"8_CYCLES", 0U}, {"16_CYCLES", 1U}, {"32_CYCLES", 2U},
+    {"64_CYCLES", 3U}, {"128_CYCLES", 4U}, {"256_CYCLES", 5U},
+    {"RESERVED_6", 6U}, {"RESERVED_7", 7U}
+};
+
+inline constexpr EnumValue kDmacInterruptFlags[] = {
+    {"BUS_ERROR", 0x00008000U},
+    {"VIF0", 0x00010001U}, {"VIF1", 0x00020002U},
+    {"GIF", 0x00040004U}, {"IPU0", 0x00080008U},
+    {"IPU1", 0x00100010U}, {"SIF0", 0x00200020U},
+    {"SIF1", 0x00400040U}, {"SIF2", 0x00800080U},
+    {"SPR0", 0x01000100U}, {"SPR1", 0x02000200U},
+    {"STALL", 0x20002000U}, {"MFIFO_EMPTY", 0x40004000U}
 };
 } // namespace ee
 

@@ -57,6 +57,24 @@ void testDmaTables() {
     check(ee::kDmaTransferModes[1].value == 1U &&
               ee::kDmacMfdModes[3].value == 3U,
           "DMA chain and GIF MFIFO mode values are included");
+    check(ee::kDmacCtrlFields[0].mask == 0x00000001U &&
+              ee::kDmacCtrlFields[5].mask == 0x00000700U,
+          "DMAC CTRL DMAE and RCYC fields have correct masks");
+    check(ee::kDmacStatusFields[0].name == std::string_view("CIS") &&
+              ee::kDmacStatusFields[4].mask == 0x03FF0000U,
+          "DMAC STAT channel interrupt flags and masks are represented");
+    check(ee::kDmacPcrFields[2].mask == 0x80000000U &&
+              ee::kDmacSqwcFields[1].mask == 0x00FF0000U,
+          "DMAC PCR and SQWC fields are catalogued");
+    check(ee::kDmacRbsrFields[0].mask == 0x7FFFFFFFU &&
+              ee::kDmacAddressFields[1].mask == 0x80000000U,
+          "DMAC MFIFO ring mask and SPR address fields are catalogued");
+    check(ee::kDmacInterruptFlags[2].value == 0x00020002U &&
+              ee::kDmacInterruptFlags[3].value == 0x00040004U,
+          "DMAC interrupt status/mask encodings include VIF1 and GIF");
+    check(ee::kDmacGlobalRegisters[7].address == 0x1000E100U &&
+              ee::kDmacGlobalRegisterStride == 0x10U,
+          "DMAC compatibility status address and register stride are recorded");
     check(iop::kIopDmaChannels[12].chcr == 0x1F801558U &&
               iop::kIopDmaChannels[12].tadr == 0x1F80155CU,
           "IOP DMA channel 12 register table is present");

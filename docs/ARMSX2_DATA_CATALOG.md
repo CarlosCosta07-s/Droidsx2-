@@ -29,7 +29,7 @@ Arquivos de referência:
 |---|---|
 | Memória EE | 32 MiB RAM, espelhos físicos, scratchpad, BIOS/ROM1/ROM2, alias de memória IOP e memória local do GS |
 | Barramento EE | Janelas MMIO de timers, IPU, GIF, VIF, FIFOs, DMA, DMAC, INTC e controladores |
-| DMA EE | Endereços CHCR/MADR/QWC/TADR/ASR/SADR dos canais D0–D9, campos CHCR, DMA tags e modos |
+| DMA EE | Endereços CHCR/MADR/QWC/TADR/ASR/SADR dos canais D0–D9; campos CHCR, tags, modos, CTRL/STAT/PCR/SQWC/RBSR/RBOR, enablers e flags de interrupção |
 | GIF | Registradores CTRL/MODE/STAT/TAG/CNT/P3, FIFO de 16 QW, campos de status e formatos GIFtag |
 | GS | Páginas de registradores, offsets, CSR/IMR, identificadores A+D, tipos primitivos e PSM |
 | IOP | Páginas de hardware 1/3/8, registradores SIO/INTC, timers e endereços de DMA 0–12 |
