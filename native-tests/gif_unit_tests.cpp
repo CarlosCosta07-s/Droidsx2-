@@ -154,8 +154,11 @@ void testRegListAndImagePacketLengths() {
               ignoredDescriptorsTag, 0xBFEU, &writes, captureRegisterWrite) &&
               gif.writePath2Qword(
                   0x1111222233334444ULL, 0x5555666677778888ULL,
+                  &writes, captureRegisterWrite) &&
+              gif.writePath2Qword(
+                  0x9999AAAABBBBCCCCULL, 0xDDDDEEEEFFFF0000ULL,
                   &writes, captureRegisterWrite),
-          "REGLIST consumes A+D, reserved and NOP descriptor slots");
+          "REGLIST consumes all qwords for A+D, reserved and NOP descriptor slots");
     check(writes.count == 0U && gif.path2Format() == GifUnit::Path2Format::Idle,
           "REGLIST does not misinterpret special, reserved or NOP descriptors as GS register IDs");
 
