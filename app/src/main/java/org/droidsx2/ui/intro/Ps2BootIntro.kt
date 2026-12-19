@@ -1,8 +1,11 @@
 package org.droidsx2.ui.intro
 
+import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -28,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -63,7 +68,8 @@ import kotlin.random.Random
  * 3. **Marca:** os símbolos convergem no losango dos botões de ação, há um
  *    clarão e o wordmark DROIDSX2 se revela.
  *
- * Toque na tela (depois do primeiro segundo) para pular.
+ * Para pular, é preciso segurar a tela por 3 segundos (depois do primeiro segundo
+ * de abertura), com um anel de progresso; assim um toque sem querer não pula.
  */
 @Composable
 fun Ps2BootIntro(
@@ -73,6 +79,8 @@ fun Ps2BootIntro(
 ) {
     val currentOnFinished by rememberUpdatedState(onFinished)
     val timeline = remember { mutableFloatStateOf(-1f) }
+    // Instante (uptime, ms) em que o dedo encostou; -1 quando não há toque segurando.
+    val holdStartMs = remember { mutableLongStateOf(-1L) }
     var done by remember { mutableStateOf(false) }
     val towers = remember { buildTowers() }
     val motes = remember { buildMotes() }
@@ -112,12 +120,29 @@ fun Ps2BootIntro(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
+            // Para pular é preciso segurar a tela por 3 s: um toque sem querer não faz nada.
             .pointerInput(Unit) {
-                detectTapGestures { if (timeline.floatValue > 1.2f) finish() }
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    if (timeline.floatValue < 1.2f) return@awaitEachGesture
+                    val start = SystemClock.uptimeMillis()
+                    holdStartMs.longValue = start
+                    withTimeoutOrNull(SKIP_HOLD_MS) { waitForUpOrCancellation() }
+                    holdStartMs.longValue = -1L
+                    // Só pula se o dedo ficou na tela pelo tempo todo (soltar antes, ou o
+                    // toque ser cancelado, não conta).
+                    if (SystemClock.uptimeMillis() - start >= SKIP_HOLD_MS - 30 && !done) finish()
+                }
             }
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            drawIntro(timeline.floatValue, towers, motes)
+            // Ler a linha do tempo aqui redesenha a cada quadro, inclusive o anel de progresso.
+            val tick = timeline.floatValue
+            drawIntro(tick, towers, motes)
+            val hold = holdStartMs.longValue
+            if (hold >= 0L) {
+                drawSkipRing((SystemClock.uptimeMillis() - hold) / SKIP_HOLD_MS.toFloat())
+            }
         }
 
         // Ato 1: frase de homenagem, abaixo da fileira de símbolos.
@@ -208,16 +233,16 @@ fun Ps2BootIntro(
             )
         }
 
-        // Dica para pular.
+        // Dica para pular: é preciso segurar a tela.
         Text(
-            "TOQUE PARA PULAR",
+            "SEGURE A TELA POR 3 SEGUNDOS PARA PULAR",
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 18.dp)
                 .graphicsLayer {
                     val t = timeline.floatValue
                     alpha = 0.35f * smooth(1.5f, 2.2f, t) *
-                        (1f - smooth(IntroTimeline.LOGO - 0.4f, IntroTimeline.LOGO + 0.3f, t))
+                        (1f - smooth(IntroTimeline.FADE_OUT - 0.6f, IntroTimeline.FADE_OUT, t))
                 },
             style = TextStyle(
                 fontFamily = Ps2Fonts.Ui,
@@ -237,6 +262,31 @@ fun Ps2BootIntro(
                 .background(Color.Black)
         )
     }
+}
+
+/** Tempo que o dedo precisa ficar na tela para pular a abertura. */
+private const val SKIP_HOLD_MS = 3_000L
+
+/** Anel que enche enquanto o usuário segura a tela, acima da dica de rodapé. */
+private fun DrawScope.drawSkipRing(progress: Float) {
+    val p = progress.coerceIn(0f, 1f)
+    val radius = 15f * density
+    val center = Offset(size.width / 2f, size.height - 64f * density)
+    drawCircle(
+        color = Ps2Colors.Ice.copy(alpha = 0.18f),
+        radius = radius,
+        center = center,
+        style = Stroke(width = 2.5f * density)
+    )
+    drawArc(
+        color = Ps2Colors.Cyan,
+        startAngle = -90f,
+        sweepAngle = 360f * p,
+        useCenter = false,
+        topLeft = Offset(center.x - radius, center.y - radius),
+        size = Size(radius * 2f, radius * 2f),
+        style = Stroke(width = 2.5f * density, cap = StrokeCap.Round)
+    )
 }
 
 // ---------------------------------------------------------------------------

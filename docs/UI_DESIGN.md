@@ -9,7 +9,7 @@ da Sony no projeto.
 
 ## Fluxo
 
-1. **Primeira execução:** abertura animada (`ui/intro`). Toque para pular.
+1. **Primeira execução:** abertura animada (`ui/intro`). Para pular, é preciso segurar a tela por 3 s (com anel de progresso), para não pular sem querer.
 2. **Início:** abas JOGOS e AJUSTES (`ui/home`).
 3. **Jogo:** superfície nativa em tela cheia com menu de pausa (`ui/game`).
 
