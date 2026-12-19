@@ -2,6 +2,7 @@
 
 #include "droidsx2/core/ps2/iop_memory.hpp"
 #include "droidsx2/core/ps2/iop_intc.hpp"
+#include "droidsx2/core/ps2/iop_timers.hpp"
 
 #include <array>
 #include <cstdint>
@@ -48,6 +49,11 @@ public:
     const IopMemory& memory() const noexcept { return memory_; }
     void raiseInterrupt(std::uint8_t source) noexcept { interruptController_.raise(source); }
     bool interruptPending() const noexcept { return interruptController_.interruptPending(); }
+    void advanceIopCycles(std::uint64_t cycles) noexcept { timers_.advanceSystemCycles(cycles); }
+    bool advanceExternalTimerTicks(std::uint8_t timerIndex, std::uint64_t ticks) noexcept {
+        return timers_.advanceExternalTicks(timerIndex, ticks);
+    }
+    const IopTimers& timers() const noexcept { return timers_; }
     const IopInterruptController& interruptController() const noexcept { return interruptController_; }
 
 private:
@@ -59,6 +65,7 @@ private:
 
     IopMemory& memory_;
     IopInterruptController interruptController_{};
+    IopTimers timers_{interruptController_};
     std::array<std::uint8_t, kHardwarePage3Bytes> hardwarePage3_{};
 };
 
