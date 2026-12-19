@@ -233,7 +233,7 @@ void testSifControlRegisterReadbackViews() {
     cop0.reset();
     EeMemoryBus eeBus(eeMemory, cop0);
     const std::uint32_t eeAddress =
-        IopSif::kEeRegisterBase + IopSif::kControlOffset;
+        0xB0000000U | IopSif::kEeRegisterBase | IopSif::kControlOffset;
     const std::uint32_t iopAddress =
         IopSif::kIopRegisterBase + IopSif::kControlOffset;
 
