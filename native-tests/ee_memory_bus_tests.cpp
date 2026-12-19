@@ -619,6 +619,39 @@ void testGifDmaChannel2NormalTransfer() {
           "DMAC_STAT clears the channel completion flag with write-one-to-clear");
 }
 
+void testGifDmaPhysicalAddressAliasMask() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t physicalSource = 0x00002000U;
+    constexpr std::uint32_t dmaAddressAlias = 0x20002000U;
+    constexpr std::uint64_t payload = 0x76543210FEDCBA98ULL;
+    writeGifTestPacket(memory, physicalSource, payload,
+                       "seed a GIF packet at the normalized EE RAM address");
+
+    check(bus.write32(0xB000E000U, 1U).succeeded() &&
+              bus.write32(0xB000A010U, dmaAddressAlias).succeeded() &&
+              bus.write32(0xB000A020U, 2U).succeeded() &&
+              bus.write32(0xB000A000U, 0x101U).succeeded(),
+          "start normal GIF DMA through a high-bit physical address alias");
+
+    check(!bus.dmacUnit().gifTransferActive() &&
+              bus.dmacUnit().gifMadr() == dmaAddressAlias + 32U &&
+              bus.dmacUnit().gifQwc() == 0U,
+          "EE DMA applies the physical bus mask before reading RAM");
+    check(bus.gifUnit().adWriteCount() == 1U &&
+              bus.gifUnit().lastAdRegister() == 0x60U &&
+              bus.gifUnit().lastAdValue() == payload,
+          "aliased DMA address delivers the same GIF packet as its physical address");
+    std::uint32_t status = 0U;
+    check(bus.read32(0xB000E010U, status).succeeded() &&
+              (status & EeDmac::kBusErrorInterruptMask) == 0U,
+          "a valid normalized DMA alias does not raise a bus error");
+}
+
 void testGifDmaInvalidSourceRaisesBusError() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -982,6 +1015,7 @@ int main() {
     testGifRegistersAndPath2Fifo();
     testBootstrapMmioAndEeRootCounters();
     testGifDmaChannel2NormalTransfer();
+    testGifDmaPhysicalAddressAliasMask();
     testGifDmaInvalidSourceRaisesBusError();
     testGifDmaPathArbitrationAndFifoBackpressure();
     testGifDmaChainScratchpadSourceWrap();

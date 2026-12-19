@@ -413,11 +413,13 @@ bool EeMemoryBus::readDmaQword(
                bus.memory_.read64(scratchpadAddress + 8U, high);
     }
 
-    if (physicalAddress > EeMemory::kMainRamSize - 16U) {
+    const std::uint32_t ramAddress =
+        physicalAddress & hardware_data::ee::kDmaPhysicalAddressMask;
+    if (ramAddress > EeMemory::kMainRamSize - 16U) {
         return false;
     }
-    return bus.memory_.read64(physicalAddress, low) &&
-           bus.memory_.read64(physicalAddress + 8U, high);
+    return bus.memory_.read64(ramAddress, low) &&
+           bus.memory_.read64(ramAddress + 8U, high);
 }
 
 bool EeMemoryBus::writeGifPath3Qword(

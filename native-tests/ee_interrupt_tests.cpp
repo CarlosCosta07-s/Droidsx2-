@@ -97,6 +97,47 @@ void testTimerEventsFeedIntc() {
           "a new TargetReached transition raises Timer 0 again after re-arming");
 }
 
+void testAllTimerOverflowSourcesReachTheirMatchingIntcBits() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t kKseg1Base = 0xA0000000U;
+    constexpr std::uint32_t kIntcStatus = 0xB000F000U;
+    constexpr std::uint32_t kIntcMask = 0xB000F010U;
+
+    for (std::uint8_t timer = 0U; timer < 4U; ++timer) {
+        const std::uint32_t timerBase = kKseg1Base |
+            (EeTimers::kCounterBase +
+             static_cast<std::uint32_t>(timer) * EeTimers::kCounterStride);
+        const std::uint32_t counter = timerBase;
+        const std::uint32_t mode = timerBase + 0x10U;
+        const std::uint32_t source = 9U + timer;
+        const std::uint32_t sourceMask = 1U << source;
+
+        check(bus.write32(counter, 0xFFFFU).succeeded() &&
+                  bus.write32(mode, 0x280U).succeeded(),
+              "configure a root counter for overflow IRQ");
+        bus.advanceCycles(2U);
+        check((bus.intcUnit().status() & sourceMask) != 0U,
+              "each root counter overflow raises its own INTC source");
+
+        check(bus.write32(kIntcMask, sourceMask).succeeded() &&
+                  bus.pendingCpuInterruptMask() == EeCop0::kStatusIntcEnable,
+              "each root counter source can independently assert the INTC line");
+        check(bus.write32(kIntcStatus, sourceMask).succeeded() &&
+                  bus.pendingCpuInterruptMask() == 0U,
+              "each root counter source can be independently acknowledged");
+
+        check(bus.write32(mode, 0xA80U).succeeded(),
+              "clear the local OverflowReached flag before the next test");
+        check((bus.timers().mode(timer) & (1U << 11U)) == 0U,
+              "the local overflow flag acknowledges independently of INTC");
+    }
+}
+
 void testDmacInterruptIsSeparateAndGated() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -293,6 +334,7 @@ void testInterpreterDefersInterruptUntilAfterDelaySlot() {
 int main() {
     testIntcRegistersAndMasking();
     testTimerEventsFeedIntc();
+    testAllTimerOverflowSourcesReachTheirMatchingIntcBits();
     testDmacInterruptIsSeparateAndGated();
     testCop0HardwareInterruptEntry();
     testGsSignalAndFinishRespectGsImrBeforeRaisingIntc();

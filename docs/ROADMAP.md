@@ -56,6 +56,7 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [x] Separar as linhas externas INTC/DMAC no COP0: Status.IE/EIE e gates 0x400/0x800, Cause.IP, vetor de interrupção e amostragem na fronteira de instruções sem interromper branch delay slot.
 - [x] Encaminhar eventos de target/overflow dos quatro timers ao INTC; manter a interrupção DMAC independente, condicionada aos masks CIS/BEIS, DMAE e master enable.
 - [x] Gerar IRQ dos timers apenas na transição 0→1 de TargetReached/OverflowReached; flags latched não reapresentam interrupções a cada lote de ciclos.
+- [x] Testar as quatro linhas de overflow dos root counters e confirmar o mapeamento independente para INTC sources 9–12.
 - [ ] Implementar MMIO completo, registradores DMA e semântica real de todos os dispositivos.
 
 Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o subconjunto inicial do interpretador EE estão integrados em `Ps2System` e cobertos por testes host. A ponte JNI também registra falhas de execução no Logcat Android com o contexto COP0 para facilitar a validação no aparelho. O interpretador ainda não é completo, as fontes especiais ERL, caches funcionais e controladora de interrupções continuam pendentes. A cache de código ARM64 já publica páginas RW→RX no alvo Android, mas essas páginas ainda não são executadas; a validação em aparelho e a comparação diferencial continuam pendentes. RCNT, PADDUW, HI1/LO1 e POR cobrem parte do trecho de reset com sincronismo provisório; a BIOS real ainda não foi executada ponta a ponta.
@@ -134,6 +135,7 @@ Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte 
 - [x] Implementar DMAC encadeado do canal GIF (D2) com REFE/CNT/NEXT/REF/REFS/CALL/RET/END, atualização de TADR/MADR, pilha ASR0/ASR1, CHCR.TAG e interrupção TIE+IRQ.
 - [x] Implementar bloqueio inicial de REFS pelo destino GIF/STADR, com retomada quando STADR é atualizado e testes de regressão.
 - [x] Suportar origem SPR do canal GIF em tags encadeadas, incluindo leitura QW na scratchpad de 16 KiB e wrap circular de MADR.
+- [x] Normalizar endereços DMA EE pelo mask físico de 29 bits depois de tratar o seletor SPR; validar alias de endereço em teste.
 - [ ] Implementar TTE quando a integração VIF1 existir; manter interleave/MFIFO, timing real de stall e demais canais pendentes.
 - [x] Encaminhar IRQ do DMAC por seu sinal de CPU/COP0 próprio, sem misturá-lo às fontes INTC; reconhecer máscara CIS e BEIS, DMAE e master enable.
 - [ ] Completar TTE no caminho VIF1, temporização/arbitragem entre canais, interleave e MFIFO.

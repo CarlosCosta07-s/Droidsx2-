@@ -505,6 +505,7 @@ inline constexpr BitField kDmacAddressFields[] = {
 
 inline constexpr std::uint32_t kDmaQwordBytes = 0x10U;
 inline constexpr std::uint32_t kDmaQwordAlignmentMask = 0x0FU;
+inline constexpr std::uint32_t kDmaPhysicalAddressMask = 0x1FFFFFF0U;
 inline constexpr std::uint32_t kDmacMasterDisableMask = 0x00010000U;
 inline constexpr std::uint32_t kDmacNormalZeroQwcTransferCount = 0x00010000U;
 inline constexpr std::uint32_t kDmacGlobalRegisterStride = 0x10U;
