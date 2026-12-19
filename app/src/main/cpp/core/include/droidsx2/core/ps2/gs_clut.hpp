@@ -1,0 +1,56 @@
+#pragma once
+
+#include "droidsx2/core/ps2/gs_clut_control.hpp"
+#include "droidsx2/core/ps2/gs_local_memory.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
+namespace droidsx2::core::ps2 {
+
+struct GsClutEntry final {
+    std::uint32_t rawValue = 0U;
+    std::uint8_t colorStorageMode = 0U;
+    bool valid = false;
+};
+
+/**
+ * Temporary GS CLUT storage. CSM2 reads raw palette entries from GS VRAM;
+ * color expansion (including TEXA) belongs to the future texture pipeline.
+ */
+class GsClut final {
+public:
+    static constexpr std::size_t kEntryCount = 512U;
+
+    void reset() noexcept;
+
+    bool loadCsm2(const GsLocalMemory& localMemory,
+                  std::uint64_t tex0,
+                  std::uint64_t texclut) noexcept;
+
+    bool readEntry(std::uint32_t index, GsClutEntry& entry) const noexcept;
+
+    std::uint16_t cachedBasePointer0() const noexcept {
+        return control_.cachedCbp0();
+    }
+    std::uint16_t cachedBasePointer1() const noexcept {
+        return control_.cachedCbp1();
+    }
+    std::uint64_t loadCount() const noexcept { return loadCount_; }
+    std::uint32_t lastLoadedEntryCount() const noexcept {
+        return lastLoadedEntryCount_;
+    }
+    std::uint32_t lastLoadedDestinationBase() const noexcept {
+        return lastLoadedDestinationBase_;
+    }
+
+private:
+    std::array<GsClutEntry, kEntryCount> entries_{};
+    GsClutControl control_{};
+    std::uint64_t loadCount_ = 0U;
+    std::uint32_t lastLoadedEntryCount_ = 0U;
+    std::uint32_t lastLoadedDestinationBase_ = 0U;
+};
+
+} // namespace droidsx2::core::ps2

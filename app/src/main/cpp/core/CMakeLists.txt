@@ -7,6 +7,7 @@ add_library(droidsx2_engine STATIC
     src/ps2/ee_intc.cpp
     src/ps2/gif_unit.cpp
     src/ps2/gs_local_memory.cpp
+    src/ps2/gs_clut.cpp
     src/ps2/ee_timers.cpp
     src/ps2/ee_interpreter.cpp
     src/ps2/ps2_system.cpp

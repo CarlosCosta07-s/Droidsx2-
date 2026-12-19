@@ -254,6 +254,9 @@ bool EeMemoryBus::writeGsRegister128(
 void EeMemoryBus::resetGsRegisters() noexcept {
     gsRegisterPage0_.fill(0U);
     gsPrivilegedPage1_.fill(0U);
+    gsClut_.reset();
+    gsTextureRegisters_.fill(0U);
+    gsTexclutRegister_ = 0U;
     gsCsrStatus_ = kGsCsrResetReadback;
     gsImr_ = hardware_data::gs::kImrResetValue;
     gsTransferBaseBlock_ = 0U;
@@ -535,6 +538,33 @@ void EeMemoryBus::applyGsRegisterValue(
     }
 
     switch (gsRegister) {
+    case hardware_data::gs::kRegisterTex0_1:
+        gsTextureRegisters_[0] = value;
+        (void)gsClut_.loadCsm2(
+            gsLocalMemory_, gsTextureRegisters_[0], gsTexclutRegister_);
+        break;
+    case hardware_data::gs::kRegisterTex0_2:
+        gsTextureRegisters_[1] = value;
+        (void)gsClut_.loadCsm2(
+            gsLocalMemory_, gsTextureRegisters_[1], gsTexclutRegister_);
+        break;
+    case hardware_data::gs::kRegisterTex2_1:
+        gsTextureRegisters_[0] =
+            (gsTextureRegisters_[0] & ~hardware_data::gs::kTex2RegisterUpdateMask) |
+            (value & hardware_data::gs::kTex2RegisterUpdateMask);
+        (void)gsClut_.loadCsm2(
+            gsLocalMemory_, gsTextureRegisters_[0], gsTexclutRegister_);
+        break;
+    case hardware_data::gs::kRegisterTex2_2:
+        gsTextureRegisters_[1] =
+            (gsTextureRegisters_[1] & ~hardware_data::gs::kTex2RegisterUpdateMask) |
+            (value & hardware_data::gs::kTex2RegisterUpdateMask);
+        (void)gsClut_.loadCsm2(
+            gsLocalMemory_, gsTextureRegisters_[1], gsTexclutRegister_);
+        break;
+    case hardware_data::gs::kRegisterTexclut:
+        gsTexclutRegister_ = value;
+        break;
     case hardware_data::gs::kRegisterBitbltbuf:
         gsTransferBaseBlock_ =
             static_cast<std::uint32_t>((value >> 32U) & 0x3FFFU);
@@ -839,6 +869,12 @@ bool EeMemoryBus::readGsLocalMemoryPsmt4(
     std::uint8_t& index) const noexcept {
     return gsLocalMemory_.readPsmt4Pixel(
         basePointer, bufferWidthUnits64, x, y, index);
+}
+
+bool EeMemoryBus::readGsClutEntry(
+    std::uint32_t index,
+    GsClutEntry& entry) const noexcept {
+    return gsClut_.readEntry(index, entry);
 }
 
 std::uint64_t EeMemoryBus::gsImageTransferPixelsRemaining() const noexcept {

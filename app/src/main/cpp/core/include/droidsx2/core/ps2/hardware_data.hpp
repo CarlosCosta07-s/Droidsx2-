@@ -722,6 +722,19 @@ inline constexpr std::uint8_t kAdRegisterLabel = 0x62U;
 inline constexpr std::uint32_t kImrWritableMask = 0x00001F00U;
 inline constexpr std::uint32_t kImrUndefinedOneMask = 0x00006000U;
 inline constexpr std::uint32_t kLocalMemoryBytes = 0x00400000U;
+inline constexpr std::uint8_t kRegisterTex0_1 = 0x06U;
+inline constexpr std::uint8_t kRegisterTex0_2 = 0x07U;
+inline constexpr std::uint8_t kRegisterTex2_1 = 0x16U;
+inline constexpr std::uint8_t kRegisterTex2_2 = 0x17U;
+inline constexpr std::uint8_t kRegisterTexclut = 0x1CU;
+inline constexpr std::uint8_t kRegisterTexflush = 0x3FU;
+inline constexpr std::uint64_t kTex2RegisterUpdateMask =
+    (0x3FULL << 20U) | (0x3FFFULL << 37U) | (0x0FULL << 51U) |
+    (0x01ULL << 55U) | (0x1FULL << 56U) | (0x07ULL << 61U);
+inline constexpr std::uint8_t kClutPsmct32 = 0x00U;
+inline constexpr std::uint8_t kClutPsmct24 = 0x01U;
+inline constexpr std::uint8_t kClutPsmct16 = 0x02U;
+inline constexpr std::uint8_t kClutPsmct16s = 0x0AU;
 inline constexpr std::uint8_t kRegisterBitbltbuf = 0x50U;
 inline constexpr std::uint8_t kRegisterTrxpos = 0x51U;
 inline constexpr std::uint8_t kRegisterTrxreg = 0x52U;

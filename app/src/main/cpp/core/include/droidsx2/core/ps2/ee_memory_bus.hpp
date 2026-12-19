@@ -5,6 +5,7 @@
 #include "droidsx2/core/ps2/ee_intc.hpp"
 #include "droidsx2/core/ps2/gif_unit.hpp"
 #include "droidsx2/core/ps2/gs_local_memory.hpp"
+#include "droidsx2/core/ps2/gs_clut.hpp"
 #include "droidsx2/core/ps2/ee_memory.hpp"
 #include "droidsx2/core/ps2/ee_timers.hpp"
 
@@ -135,6 +136,8 @@ public:
                                 std::uint32_t x,
                                 std::uint32_t y,
                                 std::uint8_t& index) const noexcept;
+    bool readGsClutEntry(std::uint32_t index,
+                         GsClutEntry& entry) const noexcept;
     std::uint64_t gsImageTransferPixelsRemaining() const noexcept;
 
     /** Converts a failed bus access into the corresponding R5900 exception. */
@@ -208,6 +211,9 @@ private:
     std::array<std::uint8_t, 0x1000U> gsRegisterPage0_{};
     std::array<std::uint8_t, 0x1000U> gsPrivilegedPage1_{};
     GsLocalMemory gsLocalMemory_{};
+    GsClut gsClut_{};
+    std::array<std::uint64_t, 2U> gsTextureRegisters_{};
+    std::uint64_t gsTexclutRegister_ = 0U;
     std::uint32_t gsTransferBaseBlock_ = 0U;
     std::uint32_t gsTransferBufferWidth_ = 0U;
     std::uint32_t gsTransferPixelStorageMode_ = 0U;

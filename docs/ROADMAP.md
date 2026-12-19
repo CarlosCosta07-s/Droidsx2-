@@ -137,8 +137,8 @@ Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte 
 - [x] Implementar transferências host→local PSMCT24: fluxo RGB de 24 bits contínuo entre QWs, endereçamento swizzled compartilhado com PSMCT32 e preservação do byte superior da VRAM.
 - [x] Armazenar índices PSMT8 em transferências GIF IMAGE/IMAGE2, com páginas de 128×64, blocos de 16×16, bytes swizzled e wrap de VRAM. A leitura CLUT/TEXCLUT para produzir cores ainda não está conectada ao renderizador.
 - [x] Armazenar índices PSMT4 em transferências GIF IMAGE/IMAGE2, com páginas de 128×128, blocos de 32×16, empacotamento de dois índices por byte, swizzle de nibbles, preservação da meia-palavra adjacente e wrap de VRAM. A leitura CLUT/TEXCLUT para produzir cores ainda não está conectada ao renderizador.
-- [x] Modelar e testar a política CLD dos registradores TEX0/TEX2: CLD 0/6/7 sem carga, CLD 1–3 com carga e atualização CBP0/CBP1, CLD 4/5 condicionais; PSMs não indexados não alteram o cache. Ainda não lê a paleta da VRAM nem implementa CSM1/CSM2.
-- [ ] Implementar PSMT8H/PSMT4HL/PSMT4HH e formatos indexados restantes, CLUT/TEXCLUT, outras direções TRXPOS, transferências local→host/local→local, HWREG e temporização real.
+- [x] Implementar carregamento CSM2 da CLUT por TEX0/TEX2/TEXCLUT: linhas horizontais de 256 entradas PSMT8 ou 16 PSMT4, CPSM PSMCT32/24/16, banco CSA×16, valores crus preservados e política CLD com atualização transacional dos caches CBP0/CBP1.
+- [ ] Implementar CSM1 e validar seu swizzle de CLUT; adicionar CPSM PSMCT16S, PSMT8H/PSMT4HL/PSMT4HH e formatos indexados restantes, outras direções TRXPOS, transferências local→host/local→local, HWREG e temporização real. Conversão TEXA e rasterização de texturas ainda não estão implementadas.
 
 ## DMAC — estado de implementação
 - [x] Implementar DMAC canal 2 (GIF) nos modos normal e encadeado EE→GIF, com Path 3, avanço MADR/QWC, tags REFE/CNT/NEXT/REF/REFS/CALL/RET/END, pilha ASR0/ASR1, CHCR.TAG, TIE+IRQ, bloqueio master, arbitragem/FIFO e gate inicial STADR para REFS.
