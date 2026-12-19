@@ -392,6 +392,7 @@ void testSifDmaInterruptsReachIopCpu() {
                   fixture.iopBus.write32(IopSifDma::kDma9Chcr,
                                          IopSifDma::kStartMask),
               "complete DMA9 through its real MMIO registers");
+        fixture.iopBus.advanceIopCycles(3U);
         std::uint32_t dicr = 0U;
         check(fixture.iopBus.read32(IopSifDma::kDmaInterruptControl, dicr) &&
                   (dicr & IopSifDma::kDmaMasterFlagMask) != 0U &&
@@ -439,6 +440,7 @@ void testSifDmaInterruptsReachIopCpu() {
         check(fixture.iopBus.write32(IopSifDma::kDma10Chcr,
                                      IopSifDma::kStartMask),
               "complete DMA10 through its real MMIO register");
+        fixture.iopBus.advanceIopCycles(2U);
         std::uint32_t dicr = 0U;
         check(fixture.iopBus.read32(IopSifDma::kDmaInterruptControl, dicr) &&
                   (dicr & IopSifDma::kDmaMasterFlagMask) != 0U &&
