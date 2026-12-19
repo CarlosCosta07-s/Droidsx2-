@@ -140,28 +140,25 @@ bool EeMemoryBus::readGsRegister(
         return false;
     }
 
-    if (page0) {
-        const std::uint32_t offset = physicalAddress - kGsRegisterPage0Start;
-        value = 0U;
-        for (std::uint8_t byte = 0U; byte < width; ++byte) {
-            value |= static_cast<std::uint64_t>(gsRegisterPage0_[offset + byte]) <<
-                     (static_cast<std::uint32_t>(byte) * 8U);
+    if (page1) {
+        const std::uint32_t offset = physicalAddress - kGsPrivilegedPage1Start;
+        if ((offset & ~0x0FU) == 0x80U) {
+            // SIGLBLID is directly readable. Other privileged-page reads
+            // follow the established CSR mirror behavior.
+            value = 0U;
+            for (std::uint8_t byte = 0U; byte < width; ++byte) {
+                value |= static_cast<std::uint64_t>(gsPrivilegedPage1_[offset + byte]) <<
+                         (static_cast<std::uint32_t>(byte) * 8U);
+            }
+            return true;
         }
-        return true;
     }
 
-    const std::uint32_t offset = physicalAddress - kGsPrivilegedPage1Start;
-    if ((offset & ~0x0FU) == 0x80U) {
-        // SIGLBLID is directly readable. Other privileged-page reads
-        // follow PCSX2 and mirror CSR.
-        value = 0U;
-        for (std::uint8_t byte = 0U; byte < width; ++byte) {
-            value |= static_cast<std::uint64_t>(gsPrivilegedPage1_[offset + byte]) <<
-                     (static_cast<std::uint32_t>(byte) * 8U);
-        }
-        return true;
-    }
-
+    // The current EE bus model follows the GS's CSR readback behavior for
+    // ordinary 32/64-bit page reads. Raw storage inspection is provided by
+    // the aligned 128-bit page transfer path used by the diagnostic tests.
+    const std::uint32_t offset = physicalAddress - (page0
+        ? kGsRegisterPage0Start : kGsPrivilegedPage1Start);
     const std::uint32_t csrLane =
         (offset & 0x0FU) & ~(static_cast<std::uint32_t>(width) - 1U);
     value = csrLane < 8U ? (gsCsrStatus_ >> (csrLane * 8U)) : 0U;

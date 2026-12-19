@@ -653,12 +653,10 @@ void testGifDmaRegListDispatchesGsRegisters() {
 
     std::uint64_t firstRead = 0U;
     std::uint64_t secondRead = 0U;
-    check(bus.read64(0xB2000060U, firstRead).succeeded() &&
-              firstRead == firstRegisterValue,
-          "REGLIST descriptor TEX0_1 updates its matching GS register slot");
-    check(bus.read64(0xB2000070U, secondRead).succeeded() &&
+    check(bus.read128(0xB2000060U, firstRead, secondRead).succeeded() &&
+              firstRead == firstRegisterValue &&
               secondRead == secondRegisterValue,
-          "REGLIST descriptor TEX0_2 updates its matching GS register slot");
+          "REGLIST descriptor TEX0_1/TEX0_2 update adjacent GS slots while raw page reads remain available through the 128-bit path");
     check(!bus.dmacUnit().gifTransferActive() &&
               bus.dmacUnit().gifQwc() == 0U &&
               bus.gifUnit().adWriteCount() == 0U,
