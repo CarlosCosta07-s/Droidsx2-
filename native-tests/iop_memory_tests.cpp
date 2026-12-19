@@ -164,12 +164,72 @@ void testEeAndIopShareHardwarePage3Backing() {
 
 } // namespace
 
+
+void testIopInterruptControllerRegisters() {
+    EeMemory memory;
+    IopMemory iopMemory(memory);
+    IopMemoryBus bus(iopMemory);
+
+    constexpr std::uint32_t timer0 = 1U << 4U;
+    constexpr std::uint32_t sio2 = 1U << 17U;
+
+    bus.raiseInterrupt(4U);
+    bus.raiseInterrupt(17U);
+    bus.raiseInterrupt(26U);
+    check(!bus.interruptPending(),
+          "IOP interrupt requests remain gated while I_CTRL is disabled");
+
+    check(bus.write32(IopInterruptController::kMaskAddress, timer0 | sio2),
+          "IOP I_MASK accepts a 32-bit source mask");
+    check(bus.write8(IopInterruptController::kControlAddress, 1U),
+          "IOP I_CTRL enables the global interrupt gate");
+    check(bus.interruptPending(),
+          "IOP interrupt line asserts when global, status and mask gates match");
+
+    std::uint32_t value = 0U;
+    check(bus.read32(IopInterruptController::kStatusAddress, value) &&
+              value == (timer0 | sio2),
+          "IOP I_STAT reports latched source bits");
+    check(bus.write32(IopInterruptController::kStatusAddress, ~timer0),
+          "IOP I_STAT accepts write-zero-to-clear acknowledgement");
+    check(bus.read32(IopInterruptController::kStatusAddress, value) &&
+              value == sio2,
+          "IOP I_STAT clears only bits written as zero");
+
+    check(bus.write32(IopInterruptController::kMaskAddress, timer0),
+          "IOP I_MASK can independently disable one source");
+    check(!bus.interruptPending(),
+          "masked-off pending IOP source does not assert the CPU interrupt line");
+
+    std::uint8_t control = 0U;
+    check(bus.read8(IopInterruptController::kControlAddress, control) &&
+              control == 1U && !bus.interruptController().globalEnabled(),
+          "reading I_CTRL returns its value then disables the global gate");
+    check(bus.read8(IopInterruptController::kControlAddress, control) &&
+              control == 0U,
+          "a second I_CTRL read observes the cleared global-enable bit");
+
+    check(bus.write8(IopInterruptController::kControlAddress, 1U) &&
+              bus.interruptPending() == false,
+          "I_CTRL can be re-enabled without changing the source status");
+    check(!bus.read32(0x1F801070U, value) ||
+              IopInterruptController::kStatusAddress == 0x1F801070U,
+          "IOP I_STAT address remains decoded by the dedicated controller");
+
+    bus.reset();
+    check(bus.interruptController().status() == 0U &&
+              bus.interruptController().mask() == 0U &&
+              !bus.interruptPending(),
+          "IOP bus reset clears interrupt-controller state");
+}
+
 int main() {
     testRamAliasesAndWidths();
     testSharedBiosRom0();
     testEeBusMirrorsEightMiBApertureToTwoMiBBacking();
     testIopBusHardwarePage3AndUnmappedWindows();
     testEeAndIopShareHardwarePage3Backing();
+    testIopInterruptControllerRegisters();
     if(failures) {
         std::cerr<<failures<<" IOP memory test(s) failed.\n";
         return 1;

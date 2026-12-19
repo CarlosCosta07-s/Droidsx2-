@@ -1,6 +1,7 @@
 #pragma once
 
 #include "droidsx2/core/ps2/iop_memory.hpp"
+#include "droidsx2/core/ps2/iop_intc.hpp"
 
 #include <array>
 #include <cstdint>
@@ -45,6 +46,9 @@ public:
 
     IopMemory& memory() noexcept { return memory_; }
     const IopMemory& memory() const noexcept { return memory_; }
+    void raiseInterrupt(std::uint8_t source) noexcept { interruptController_.raise(source); }
+    bool interruptPending() const noexcept { return interruptController_.interruptPending(); }
+    const IopInterruptController& interruptController() const noexcept { return interruptController_; }
 
 private:
     static std::uint32_t normalizeAddress(std::uint32_t address) noexcept;
@@ -54,6 +58,7 @@ private:
                             std::uint64_t value) noexcept;
 
     IopMemory& memory_;
+    IopInterruptController interruptController_{};
     std::array<std::uint8_t, kHardwarePage3Bytes> hardwarePage3_{};
 };
 
