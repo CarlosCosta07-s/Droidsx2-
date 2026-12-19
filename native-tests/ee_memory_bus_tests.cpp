@@ -628,9 +628,15 @@ void testGifDmaPhysicalAddressAliasMask() {
 
     constexpr std::uint32_t physicalSource = 0x00002000U;
     constexpr std::uint32_t dmaAddressAlias = 0x20002000U;
+    constexpr std::uint64_t gifTag =
+        1ULL | (1ULL << 15U) | (1ULL << 60U);
     constexpr std::uint64_t payload = 0x76543210FEDCBA98ULL;
-    writeGifTestPacket(memory, physicalSource, payload,
-                       "seed a GIF packet at the normalized EE RAM address");
+    writeDmaTestQword(
+        memory, physicalSource, gifTag, 0xEU,
+        "seed an A+D GIFtag at the normalized EE RAM address");
+    writeDmaTestQword(
+        memory, physicalSource + 16U, payload, 0x60U,
+        "seed the payload at the normalized EE RAM address");
 
     check(bus.write32(0xB000E000U, 1U).succeeded() &&
               bus.write32(0xB000A010U, dmaAddressAlias).succeeded() &&
