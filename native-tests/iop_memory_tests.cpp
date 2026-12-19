@@ -472,9 +472,13 @@ void testSifMailboxesAndFlagsAreSharedBetweenEeAndIop() {
     check(!eeBus.write8(eeAlias + IopSif::kMscomOffset, 0xAAU).succeeded() &&
               !iopBus.write16(iopBase + IopSif::kSmcomOffset, 0x1234U),
           "SIF mailbox registers reject partial-width accesses");
-    check(!eeBus.read32(eeAlias + IopSif::kControlOffset, value).succeeded() &&
-              !iopBus.read32(iopBase + IopSif::kControlOffset, value),
-          "undocumented SIF control register remains explicitly unmapped");
+    check(eeBus.read32(eeAlias + IopSif::kControlOffset, value).succeeded() &&
+              value == (IopSif::kControlReadbackOnesMask |
+                        IopSif::kControlMsClockMask),
+          "EE SIF_CTRL exposes fixed bits and the EE MSCLK readback");
+    check(iopBus.read32(iopBase + IopSif::kControlOffset, value) &&
+              value == IopSif::kControlReadbackOnesMask,
+          "IOP SIF_CTRL exposes its processor-specific MSCLK readback");
 
     iopBus.reset();
     check(eeBus.read32(eeAlias + IopSif::kMscomOffset, value).succeeded() &&
