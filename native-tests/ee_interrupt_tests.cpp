@@ -66,6 +66,7 @@ void testTimerEventsFeedIntc() {
     cop0.reset();
     EeMemoryBus bus(memory, cop0);
 
+    constexpr std::uint32_t timer0Count = 0xB0000000U;
     constexpr std::uint32_t timer0Mode = 0xB0000010U;
     constexpr std::uint32_t timer0Target = 0xB0000020U;
     check(bus.write32(timer0Target, 2U).succeeded() &&
