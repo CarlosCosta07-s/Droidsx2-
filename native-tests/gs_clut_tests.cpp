@@ -9,6 +9,8 @@
 #include <iostream>
 
 namespace {
+using namespace droidsx2::core::ps2;
+
 int failures = 0;
 
 void check(bool condition, const char* message) {
@@ -24,341 +26,346 @@ std::uint64_t makeTex0(std::uint32_t texturePsm,
                        std::uint32_t csm,
                        std::uint32_t csa,
                        std::uint32_t cld) {
-    return (static_cast<std::uint64_t>(texturePsm) << 20U) |
-           (static_cast<std::uint64_t>(cbp) << 37U) |
-           (static_cast<std::uint64_t>(cpsm) << 51U) |
-           (static_cast<std::uint64_t>(csm) << 55U) |
-           (static_cast<std::uint64_t>(csa) << 56U) |
-           (static_cast<std::uint64_t>(cld) << 61U);
+    return (static_cast<std::uint64_t>(texturePsm & 0x3FU) << 20U) |
+           (static_cast<std::uint64_t>(cbp & 0x3FFFU) << 37U) |
+           (static_cast<std::uint64_t>(cpsm & 0x0FU) << 51U) |
+           (static_cast<std::uint64_t>(csm & 0x01U) << 55U) |
+           (static_cast<std::uint64_t>(csa & 0x1FU) << 56U) |
+           (static_cast<std::uint64_t>(cld & 0x07U) << 61U);
 }
 
-void testPsmt8Csm2ReadsTheFullHorizontalRow() {
-    using namespace droidsx2::core::ps2;
+std::uint64_t makeTexclut(std::uint32_t cbw,
+                          std::uint32_t cou,
+                          std::uint32_t cov) {
+    return (cbw & 0x3FU) |
+           (static_cast<std::uint64_t>(cou & 0x3FU) << 6U) |
+           (static_cast<std::uint64_t>(cov & 0x03FFU) << 12U);
+}
+
+void testPsmt8Csm2Reads256Psmct16Entries() {
     GsLocalMemory memory;
     constexpr std::uint32_t cbp = 0x21U;
     constexpr std::uint32_t cbw = 5U;
-    constexpr std::uint32_t x0 = 16U;
-    constexpr std::uint32_t y = 5U;
-    for (std::uint32_t i = 0U; i < 256U; ++i) {
-        check(memory.writePsmct32Pixel(
-                  cbp, cbw, x0 + i, y, 0xA5000000U | i),
-              "seed a PSMT8 CSM2 source row in PSMCT32");
+    constexpr std::uint32_t cou = 1U;
+    constexpr std::uint32_t cov = 5U;
+    for (std::uint32_t index = 0U; index < 256U; ++index) {
+        check(memory.writePsmct16Pixel(
+                  cbp, cbw, cou * 16U + index, cov,
+                  static_cast<std::uint16_t>(0xA000U + index)),
+              "seed PSMT8 CSM2's PSMCT16 source row");
     }
 
     GsClut clut;
-    const std::uint64_t texclut =
-        cbw | (1ULL << 6U) | (static_cast<std::uint64_t>(y) << 12U);
     check(clut.loadCsm2(
               memory,
               makeTex0(hardware_data::gs::kPsmt8, cbp,
-                       hardware_data::gs::kClutPsmct32, 1U, 0U, 1U),
-              texclut),
-          "PSMT8 CSM2 loads 256 entries from the TEXCLUT row");
+                       hardware_data::gs::kClutPsmct16, 1U, 0U, 1U),
+              makeTexclut(cbw, cou, cov)),
+          "PSMT8 CSM2 loads 256 PSMCT16 entries from the TEXCLUT row");
     GsClutEntry first{};
     GsClutEntry last{};
-    check(clut.readEntry(0U, first) && first.rawValue == 0xA5000000U &&
-              first.colorStorageMode == hardware_data::gs::kClutPsmct32,
-          "the first PSMT8 entry preserves its raw 32-bit value and CPSM");
-    check(clut.readEntry(255U, last) && last.rawValue == 0xA50000FFU,
-          "the 256th PSMT8 entry is read from the end of the horizontal row");
-    check(!clut.readEntry(256U, last) && clut.lastLoadedEntryCount() == 256U,
-          "a PSMT8 load marks exactly 256 entries valid");
+    check(clut.readEntry(0U, first) && first.valid &&
+              first.rawValue == 0xA000U &&
+              first.colorStorageMode == hardware_data::gs::kClutPsmct16,
+          "PSMT8 CLUT entry zero preserves its raw 16-bit value and CPSM");
+    check(clut.readEntry(255U, last) && last.rawValue == 0xA0FFU,
+          "PSMT8 CLUT entry 255 reads the far end of the horizontal row");
+    check(!clut.readEntry(256U, last) &&
+              clut.lastLoadedEntryCount() == 256U &&
+              clut.lastLoadedDestinationBase() == 0U,
+          "PSMT8 loads exactly 256 entries at temporary-buffer index zero");
 }
 
-void testPsmt4Csm2UsesCsaAndKeepsOtherBanks() {
-    using namespace droidsx2::core::ps2;
+void testPsmt4Csm2RequiresZeroCsa() {
     GsLocalMemory memory;
     constexpr std::uint32_t cbp0 = 0x32U;
     constexpr std::uint32_t cbp1 = 0x33U;
     constexpr std::uint32_t x0 = 32U;
     constexpr std::uint32_t y = 9U;
-    for (std::uint32_t i = 0U; i < 16U; ++i) {
+    for (std::uint32_t index = 0U; index < 16U; ++index) {
         check(memory.writePsmct16Pixel(
-                  cbp0, 1U, x0 + i, y,
-                  static_cast<std::uint16_t>(0x8000U + i * 0x0311U)),
-              "seed the first PSMT4 PSMCT16 row");
+                  cbp0, 1U, x0 + index, y,
+                  static_cast<std::uint16_t>(0x8000U + index * 0x0311U)),
+              "seed a PSMT4 PSMCT16 CSM2 row");
         check(memory.writePsmct16Pixel(
-                  cbp1, 1U, x0 + i, y,
-                  static_cast<std::uint16_t>(0x1234U + i * 0x0101U)),
-              "seed a second PSMT4 PSMCT16 row");
+                  cbp1, 1U, x0 + index, y,
+                  static_cast<std::uint16_t>(0x1234U + index * 0x0101U)),
+              "seed a second PSMT4 PSMCT16 CSM2 row");
     }
-    const std::uint64_t texclut =
-        1ULL | (2ULL << 6U) | (static_cast<std::uint64_t>(y) << 12U);
+
+    const std::uint64_t texclut = makeTexclut(1U, 2U, y);
     GsClut clut;
     check(clut.loadCsm2(
               memory,
               makeTex0(hardware_data::gs::kPsmt4, cbp0,
-                       hardware_data::gs::kClutPsmct16, 1U, 31U, 1U),
+                       hardware_data::gs::kClutPsmct16, 1U, 0U, 2U),
               texclut),
-          "PSMT4 CSM2 loads sixteen PSMCT16 entries into CSA bank 31");
+          "PSMT4 CSM2 loads sixteen PSMCT16 entries with CSA=0");
     GsClutEntry first{};
     GsClutEntry last{};
-    check(clut.readEntry(496U, first) && first.rawValue == 0x8000U &&
+    check(clut.readEntry(0U, first) && first.rawValue == 0x8000U &&
               first.colorStorageMode == hardware_data::gs::kClutPsmct16,
-          "CSA 31 begins at entry 496 and retains raw 16-bit values");
-    check(clut.readEntry(511U, last) &&
-              last.rawValue == 0x8000U + 15U * 0x0311U,
-          "CSA 31 fills entry 511 without wrapping");
+          "PSMT4 CSM2 stores its first color at entry zero");
+    check(clut.readEntry(15U, last) &&
+              last.rawValue == 0x8000U + 15U * 0x0311U &&
+              !clut.readEntry(16U, last),
+          "PSMT4 CSM2 fills exactly sixteen entries");
 
-    check(clut.loadCsm2(
+    check(!clut.loadCsm2(
               memory,
               makeTex0(hardware_data::gs::kPsmt4, cbp1,
-                       hardware_data::gs::kClutPsmct16, 1U, 0U, 1U),
+                       hardware_data::gs::kClutPsmct16, 1U, 1U, 2U),
               texclut),
-          "a second PSMT4 load fills CSA bank zero");
-    check(clut.readEntry(0U, first) && first.rawValue == 0x1234U &&
-              clut.readEntry(511U, last) &&
-              last.rawValue == 0x8000U + 15U * 0x0311U,
-          "loading one PSMT4 bank preserves the unrelated CSA bank");
+          "CSM2 rejects nonzero CSA rather than selecting a CSM1 bank");
+    check(clut.readEntry(0U, first) && first.rawValue == 0x8000U &&
+              clut.cachedBasePointer0() == cbp0 && clut.loadCount() == 1U,
+          "invalid CSM2 CSA leaves the palette and CLD cache unchanged");
 }
 
-void testCsm2Psmct24EntriesRemainRaw24BitValues() {
-    using namespace droidsx2::core::ps2;
-    GsLocalMemory memory;
-    constexpr std::uint32_t cbp = 0x28U;
+void seedPsmct16Row(GsLocalMemory& memory,
+                    std::uint32_t cbp,
+                    std::uint16_t prefix) {
     constexpr std::uint32_t cbw = 4U;
-    constexpr std::uint32_t y = 2U;
     for (std::uint32_t index = 0U; index < 256U; ++index) {
-        check(memory.writePsmct24Pixel(
-                  cbp, cbw, index, y, 0xAB000000U | (0x001234U + index)),
-              "seed PSMCT24 palette row data");
+        check(memory.writePsmct16Pixel(
+                  cbp, cbw, index, 0U,
+                  static_cast<std::uint16_t>(prefix + index)),
+              "seed a complete PSMCT16 CSM2 row for CLD tests");
     }
-
-    GsClut clut;
-    const std::uint64_t texclut =
-        cbw | (static_cast<std::uint64_t>(y) << 12U);
-    check(clut.loadCsm2(
-              memory,
-              makeTex0(hardware_data::gs::kPsmt8, cbp,
-                       hardware_data::gs::kClutPsmct24, 1U, 0U, 1U),
-              texclut),
-          "CSM2 accepts PSMCT24 as a palette storage format");
-    GsClutEntry entry{};
-    check(clut.readEntry(0U, entry) && entry.rawValue == 0x001234U &&
-              entry.colorStorageMode == hardware_data::gs::kClutPsmct24,
-          "PSMCT24 CLUT entries preserve their raw 24-bit payload");
 }
 
 void testCldReloadAndBasePointerCacheRules() {
-    using namespace droidsx2::core::ps2;
     GsLocalMemory memory;
+    seedPsmct16Row(memory, 0x40U, 0xA000U);
+    seedPsmct16Row(memory, 0x41U, 0xB000U);
+    seedPsmct16Row(memory, 0x42U, 0xC000U);
+    seedPsmct16Row(memory, 0x43U, 0xD000U);
     constexpr std::uint32_t cbw = 4U;
-    const auto seed = [&memory, cbw](std::uint32_t cbp, std::uint32_t prefix) {
-        for (std::uint32_t i = 0U; i < 256U; ++i) {
-            check(memory.writePsmct32Pixel(cbp, cbw, i, 0U, prefix | i),
-                  "seed one palette row for CLD cache testing");
-        }
-    };
-    seed(0x40U, 0xA0000000U);
-    seed(0x41U, 0xB0000000U);
-    seed(0x42U, 0xC0000000U);
-    seed(0x43U, 0xD0000000U);
     GsClut clut;
     GsClutEntry entry{};
     const auto tex0 = [](std::uint32_t cbp, std::uint32_t cld) {
         return makeTex0(hardware_data::gs::kPsmt8, cbp,
-                        hardware_data::gs::kClutPsmct32, 1U, 0U, cld);
+                        hardware_data::gs::kClutPsmct16, 1U, 0U, cld);
     };
+    const std::uint64_t texclut = makeTexclut(cbw, 0U, 0U);
 
-    check(clut.loadCsm2(memory, tex0(0x40U, 2U), cbw) &&
+    check(clut.loadCsm2(memory, tex0(0x40U, 2U), texclut) &&
               clut.cachedBasePointer0() == 0x40U && clut.loadCount() == 1U,
-          "CLD 2 always reloads and records CBP0");
-    check(clut.readEntry(0U, entry) && entry.rawValue == 0xA0000000U,
-          "CLD 2 populates the CLUT from its selected source");
-    check(memory.writePsmct32Pixel(0x40U, cbw, 0U, 0U, 0xEEEE0000U),
-          "change data at an already cached CBP0 address");
-    check(!clut.loadCsm2(memory, tex0(0x40U, 4U), cbw) &&
+          "CLD 2 reloads and records CBP0 after a successful palette read");
+    check(clut.readEntry(0U, entry) && entry.rawValue == 0xA000U,
+          "CLD 2 loads the selected PSMCT16 source row");
+
+    check(memory.writePsmct16Pixel(0x40U, cbw, 0U, 0U, 0xEEEEU),
+          "modify source data under the cached CBP0 address");
+    check(!clut.loadCsm2(memory, tex0(0x40U, 4U), texclut) &&
               clut.loadCount() == 1U && clut.readEntry(0U, entry) &&
-              entry.rawValue == 0xA0000000U,
-          "CLD 4 skips loading when CBP equals CBP0");
-    check(clut.loadCsm2(memory, tex0(0x41U, 4U), cbw) &&
+              entry.rawValue == 0xA000U,
+          "CLD 4 skips reload when CBP equals CBP0");
+
+    check(clut.loadCsm2(memory, tex0(0x41U, 4U), texclut) &&
               clut.cachedBasePointer0() == 0x41U &&
-              clut.readEntry(0U, entry) && entry.rawValue == 0xB0000000U,
-          "CLD 4 reloads and updates CBP0 when CBP changes");
-    check(clut.loadCsm2(memory, tex0(0x42U, 3U), cbw) &&
+              clut.readEntry(0U, entry) && entry.rawValue == 0xB000U,
+          "CLD 4 reloads and updates CBP0 when the base pointer changes");
+
+    check(clut.loadCsm2(memory, tex0(0x42U, 3U), texclut) &&
               clut.cachedBasePointer1() == 0x42U,
           "CLD 3 reloads and updates the independent CBP1 cache");
-    check(memory.writePsmct32Pixel(0x42U, cbw, 0U, 0U, 0xEEEE0001U),
-          "change data at the cached CBP1 address");
-    check(!clut.loadCsm2(memory, tex0(0x42U, 5U), cbw) &&
-              clut.readEntry(0U, entry) && entry.rawValue == 0xC0000000U,
-          "CLD 5 skips loading when CBP equals CBP1");
-    check(clut.loadCsm2(memory, tex0(0x43U, 5U), cbw) &&
+    check(memory.writePsmct16Pixel(0x42U, cbw, 0U, 0U, 0xEEEEU),
+          "modify source data under the cached CBP1 address");
+    check(!clut.loadCsm2(memory, tex0(0x42U, 5U), texclut) &&
+              clut.readEntry(0U, entry) && entry.rawValue == 0xC000U,
+          "CLD 5 skips reload when CBP equals CBP1");
+    check(clut.loadCsm2(memory, tex0(0x43U, 5U), texclut) &&
               clut.cachedBasePointer1() == 0x43U &&
-              clut.readEntry(0U, entry) && entry.rawValue == 0xD0000000U,
-          "CLD 5 reloads and updates CBP1 when CBP changes");
-    check(memory.writePsmct32Pixel(0x43U, cbw, 0U, 0U, 0xDDDD0002U) &&
-              clut.loadCsm2(memory, tex0(0x43U, 1U), cbw) &&
+              clut.readEntry(0U, entry) && entry.rawValue == 0xD000U,
+          "CLD 5 reloads and updates CBP1 when the base pointer changes");
+
+    check(memory.writePsmct16Pixel(0x43U, cbw, 0U, 0U, 0xDDDDU) &&
+              clut.loadCsm2(memory, tex0(0x43U, 1U), texclut) &&
               clut.loadCount() == 5U && clut.readEntry(0U, entry) &&
-              entry.rawValue == 0xDDDD0002U,
-          "CLD 1 reloads even when the palette base is unchanged");
-    const std::uint64_t count = clut.loadCount();
-    check(!clut.loadCsm2(memory, tex0(0x43U, 0U), cbw) &&
-              !clut.loadCsm2(memory, tex0(0x43U, 6U), cbw) &&
-              !clut.loadCsm2(memory, tex0(0x43U, 7U), cbw) &&
-              clut.loadCount() == count,
-          "CLD 0, 6 and 7 do not reload the palette");
+              entry.rawValue == 0xDDDDU,
+          "CLD 1 always reloads even when CBP has not changed");
+
+    const std::uint64_t loadCount = clut.loadCount();
+    check(!clut.loadCsm2(memory, tex0(0x43U, 0U), texclut) &&
+              !clut.loadCsm2(memory, tex0(0x43U, 6U), texclut) &&
+              !clut.loadCsm2(memory, tex0(0x43U, 7U), texclut) &&
+              clut.loadCount() == loadCount,
+          "CLD 0, 6 and 7 leave the temporary CLUT buffer unchanged");
 }
 
-void testUnsupportedClutInputsFailWithoutChangingCaches() {
-    using namespace droidsx2::core::ps2;
+void testUnsupportedCsm2InputsFailWithoutCacheMutation() {
     GsLocalMemory memory;
     GsClut clut;
+    const std::uint64_t texclut = makeTexclut(1U, 0U, 0U);
+
     check(!clut.loadCsm2(
               memory,
               makeTex0(hardware_data::gs::kPsmct32, 0x55U,
-                       hardware_data::gs::kClutPsmct32, 1U, 0U, 2U),
-              1U) &&
+                       hardware_data::gs::kClutPsmct16, 1U, 0U, 2U),
+              texclut) &&
               clut.cachedBasePointer0() == 0U,
-          "non-indexed textures do not trigger CLUT loads or CBP updates");
+          "non-indexed texture formats do not trigger CLUT loads");
+
     check(!clut.loadCsm2(
               memory,
               makeTex0(hardware_data::gs::kPsmt8, 0x55U,
-                       hardware_data::gs::kClutPsmct32, 0U, 0U, 2U),
-              1U) &&
+                       hardware_data::gs::kClutPsmct32, 1U, 0U, 2U),
+              texclut) &&
               clut.cachedBasePointer0() == 0U,
-          "CSM1 is not mistaken for a supported CSM2 load");
+          "CSM2 rejects PSMCT32 palette entries");
+
+    check(!clut.loadCsm2(
+              memory,
+              makeTex0(hardware_data::gs::kPsmt8, 0x55U,
+                       hardware_data::gs::kClutPsmct24, 1U, 0U, 2U),
+              texclut) &&
+              clut.cachedBasePointer0() == 0U,
+          "CSM2 rejects PSMCT24 palette entries");
+
     check(!clut.loadCsm2(
               memory,
               makeTex0(hardware_data::gs::kPsmt8, 0x55U,
                        hardware_data::gs::kClutPsmct16s, 1U, 0U, 2U),
-              1U) &&
+              texclut) &&
               clut.cachedBasePointer0() == 0U,
-          "PSMCT16S is rejected until its distinct swizzle is implemented");
+          "CSM2 rejects PSMCT16S palette entries");
+
     check(!clut.loadCsm2(
               memory,
               makeTex0(hardware_data::gs::kPsmt8, 0x55U,
-                       hardware_data::gs::kClutPsmct32, 1U, 0U, 2U),
+                       hardware_data::gs::kClutPsmct16, 0U, 0U, 2U),
+              texclut) &&
+              clut.cachedBasePointer0() == 0U,
+          "CSM1 is not mistakenly handled by the CSM2 loader");
+
+    check(!clut.loadCsm2(
+              memory,
+              makeTex0(hardware_data::gs::kPsmt8, 0x55U,
+                       hardware_data::gs::kClutPsmct16, 1U, 1U, 2U),
+              texclut) &&
+              clut.cachedBasePointer0() == 0U,
+          "nonzero CSA is rejected in CSM2");
+
+    check(!clut.loadCsm2(
+              memory,
+              makeTex0(hardware_data::gs::kPsmt8, 0x55U,
+                       hardware_data::gs::kClutPsmct16, 1U, 0U, 2U),
               0U) &&
-              clut.cachedBasePointer0() == 0U && clut.loadCount() == 0U,
-          "zero-width TEXCLUT input fails atomically without cache mutation");
+              clut.cachedBasePointer0() == 0U &&
+              clut.loadCount() == 0U,
+          "zero-width TEXCLUT fails without updating CLD cache");
 }
 
-void configureHostToLocal32(
-    droidsx2::core::ps2::EeMemoryBus& bus,
-    std::uint32_t basePointer,
-    std::uint32_t x,
-    std::uint32_t y) {
-    using namespace droidsx2::core::ps2;
+void configureHostToLocalPsmct16(EeMemoryBus& bus,
+                                 std::uint32_t basePointer,
+                                 std::uint32_t x,
+                                 std::uint32_t y) {
     const std::uint64_t bitbltbuf =
-        (static_cast<std::uint64_t>(basePointer) << 32U) |
+        (static_cast<std::uint64_t>(basePointer & 0x3FFFU) << 32U) |
         (1ULL << 48U) |
-        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 56U);
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct16) << 56U);
     const std::uint64_t trxpos =
-        (static_cast<std::uint64_t>(x) << 32U) |
-        (static_cast<std::uint64_t>(y) << 48U);
+        (static_cast<std::uint64_t>(x & 0x7FFU) << 32U) |
+        (static_cast<std::uint64_t>(y & 0x7FFU) << 48U);
     const std::uint64_t trxreg = 16ULL | (1ULL << 32U);
     check(bus.write64(0xB2000500U, bitbltbuf).succeeded(),
-          "configure the source palette upload's BITBLTBUF");
+          "configure PSMCT16 palette-source BITBLTBUF");
     check(bus.write64(0xB2000510U, trxpos).succeeded(),
-          "configure the source palette upload's TRXPOS");
+          "configure PSMCT16 palette-source TRXPOS");
     check(bus.write64(0xB2000520U, trxreg).succeeded(),
-          "configure the source palette upload's TRXREG");
+          "configure PSMCT16 palette-source TRXREG");
     check(bus.write64(0xB2000530U, 0U).succeeded(),
-          "start the source palette upload in host-to-local direction");
+          "start host-to-local PSMCT16 palette transfer");
 }
 
-void uploadPaletteRow(
-    droidsx2::core::ps2::EeMemoryBus& bus,
-    std::uint32_t basePointer,
-    const std::array<std::uint32_t, 16U>& values) {
-    configureHostToLocal32(bus, basePointer, 16U, 7U);
+void uploadPaletteRow(EeMemoryBus& bus,
+                      std::uint32_t basePointer,
+                      const std::array<std::uint16_t, 16U>& values) {
+    configureHostToLocalPsmct16(bus, basePointer, 16U, 7U);
     constexpr std::uint64_t imageTag =
-        4ULL | (1ULL << 15U) | (2ULL << 58U);
+        2ULL | (1ULL << 15U) | (2ULL << 58U);
     check(bus.write128(0xB0006000U, imageTag, 0U).succeeded(),
-          "begin four-QW GIF IMAGE for a CLUT source row");
-    for (std::uint32_t qword = 0U; qword < 4U; ++qword) {
-        const std::uint32_t offset = qword * 4U;
-        const std::uint64_t low =
-            values[offset] |
-            (static_cast<std::uint64_t>(values[offset + 1U]) << 32U);
-        const std::uint64_t high =
-            values[offset + 2U] |
-            (static_cast<std::uint64_t>(values[offset + 3U]) << 32U);
+          "begin two-qword GIF IMAGE for a PSMCT16 CLUT source");
+    for (std::uint32_t qword = 0U; qword < 2U; ++qword) {
+        const std::uint32_t offset = qword * 8U;
+        std::uint64_t low = 0U;
+        std::uint64_t high = 0U;
+        for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+            low |= static_cast<std::uint64_t>(values[offset + lane]) <<
+                   (lane * 16U);
+            high |= static_cast<std::uint64_t>(values[offset + 4U + lane]) <<
+                    (lane * 16U);
+        }
         check(bus.write128(0xB0006000U, low, high).succeeded(),
-              "upload one GIF IMAGE quadword of CLUT source data");
+              "upload eight PSMCT16 palette entries through GIF IMAGE");
     }
 }
 
-void testTex0AndTex2RegisterIntegration() {
-    using namespace droidsx2::core::ps2;
+void testTex0Tex2AndTexclutRegisterIntegration() {
     EeMemory memory;
     EeCop0 cop0;
     cop0.reset();
     EeMemoryBus bus(memory, cop0);
-    std::array<std::uint32_t, 16U> first{};
-    std::array<std::uint32_t, 16U> second{};
-    for (std::uint32_t i = 0U; i < 16U; ++i) {
-        first[i] = 0xA1000000U | i;
-        second[i] = 0xB2000000U | i;
+    std::array<std::uint16_t, 16U> first{};
+    std::array<std::uint16_t, 16U> second{};
+    for (std::uint32_t index = 0U; index < 16U; ++index) {
+        first[index] = static_cast<std::uint16_t>(0xA100U + index);
+        second[index] = static_cast<std::uint16_t>(0xB200U + index);
     }
+
     uploadPaletteRow(bus, 0x20U, first);
     uploadPaletteRow(bus, 0x21U, second);
 
-    std::uint32_t uploadedFirst = 0U;
-    std::uint32_t uploadedLast = 0U;
-    check(bus.readGsLocalMemoryPsmct32(
+    std::uint16_t uploadedFirst = 0U;
+    std::uint16_t uploadedLast = 0U;
+    check(bus.readGsLocalMemoryPsmct16(
               0x20U, 1U, 16U, 7U, uploadedFirst) &&
               uploadedFirst == first[0],
-          "GIF upload places the first source color at BP 0x20");
-    check(bus.readGsLocalMemoryPsmct32(
+          "GIF transfer puts the first palette entry at the expected VRAM address");
+    check(bus.readGsLocalMemoryPsmct16(
               0x20U, 1U, 31U, 7U, uploadedLast) &&
               uploadedLast == first[15],
-          "GIF upload places the last source color at BP 0x20");
+          "GIF transfer puts the last palette entry at the expected VRAM address");
 
-    const std::uint64_t texclut =
-        1ULL | (1ULL << 6U) | (7ULL << 12U);
-    check(bus.write64(0xB20001C0U, texclut).succeeded(),
-          "write TEXCLUT before selecting the indexed texture");
-    const std::uint64_t tex0 =
-        (static_cast<std::uint64_t>(hardware_data::gs::kPsmt4) << 20U) |
-        (0x20ULL << 37U) | (1ULL << 55U) |
-        (2ULL << 56U) | (1ULL << 61U);
+    check(bus.write64(0xB20001C0U, makeTexclut(1U, 1U, 7U)).succeeded(),
+          "write TEXCLUT before TEX0 selects a CSM2 source row");
+    const std::uint64_t tex0 = makeTex0(
+        hardware_data::gs::kPsmt4, 0x20U,
+        hardware_data::gs::kClutPsmct16, 1U, 0U, 1U);
     check(bus.write64(0xB2000060U, tex0).succeeded(),
-          "TEX0_1 write triggers a CSM2 PSMT4 palette load");
+          "TEX0_1 triggers the CSM2 PSMT4 palette load");
 
-    GsClutEntry entry32{};
-    GsClutEntry entry47{};
-    const bool bank32Valid = bus.readGsClutEntry(32U, entry32);
-    const bool bank47Valid = bus.readGsClutEntry(47U, entry47);
-    if (!bank32Valid || !bank47Valid ||
-        entry32.rawValue != first[0] || entry47.rawValue != first[15]) {
-        std::cerr << "CLUT integration debug: valid32=" << bank32Valid
-                  << " value32=0x" << std::hex << entry32.rawValue
-                  << " expected32=0x" << first[0]
-                  << " valid47=" << bank47Valid
-                  << " value47=0x" << entry47.rawValue
-                  << " expected47=0x" << first[15] << std::dec << '\\n';
-    }
-    check(bank32Valid && entry32.rawValue == first[0] &&
-              bank47Valid && entry47.rawValue == first[15],
-          "TEX0_1 fills only the selected CSA bank");
-    const std::uint64_t tex2 =
-        (static_cast<std::uint64_t>(hardware_data::gs::kPsmt4) << 20U) |
-        (0x21ULL << 37U) | (1ULL << 55U) |
-        (2ULL << 56U) | (1ULL << 61U);
+    GsClutEntry entry{};
+    check(bus.readGsClutEntry(0U, entry) &&
+              entry.rawValue == first[0] &&
+              bus.readGsClutEntry(15U, entry) &&
+              entry.rawValue == first[15],
+          "TEX0_1 populates the sixteen CSM2 palette entries");
+
+    const std::uint64_t tex2 = makeTex0(
+        hardware_data::gs::kPsmt4, 0x21U,
+        hardware_data::gs::kClutPsmct16, 1U, 0U, 1U);
     check(bus.write64(0xB2000160U, tex2).succeeded(),
-          "TEX2_1 merges its subset into TEX0_1 and requests a reload");
-    check(bus.readGsClutEntry(32U, entry) &&
+          "TEX2_1 merges CLUT state and triggers the palette reload");
+    check(bus.readGsClutEntry(0U, entry) &&
               entry.rawValue == second[0] &&
-              bus.readGsClutEntry(47U, entry) &&
+              bus.readGsClutEntry(15U, entry) &&
               entry.rawValue == second[15],
           "TEX2_1 reloads the palette from its updated CBP");
-    check(!bus.readGsClutEntry(31U, entry) &&
-              !bus.readGsClutEntry(48U, entry),
-          "register-driven PSMT4 loading preserves the adjacent CSA banks");
+    check(!bus.readGsClutEntry(16U, entry),
+          "CSM2 PSMT4 load touches exactly sixteen palette entries");
 }
 } // namespace
 
 int main() {
-    testPsmt8Csm2ReadsTheFullHorizontalRow();
-    testPsmt4Csm2UsesCsaAndKeepsOtherBanks();
-    testCsm2Psmct24EntriesRemainRaw24BitValues();
+    testPsmt8Csm2Reads256Psmct16Entries();
+    testPsmt4Csm2RequiresZeroCsa();
     testCldReloadAndBasePointerCacheRules();
-    testUnsupportedClutInputsFailWithoutChangingCaches();
-    testTex0AndTex2RegisterIntegration();
+    testUnsupportedCsm2InputsFailWithoutCacheMutation();
+    testTex0Tex2AndTexclutRegisterIntegration();
     if (failures != 0) {
-        std::cerr << failures << " GS CLUT test(s) failed.\n";
+        std::cerr << failures << " GS CLUT tests failed.\n";
         return 1;
     }
     std::cout << "All Droidsx2 GS CLUT tests passed.\n";

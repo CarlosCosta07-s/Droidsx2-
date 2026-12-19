@@ -26,12 +26,11 @@ bool GsClut::loadCsm2(const GsLocalMemory& localMemory,
         return false;
     }
 
+    // The GS User's Manual specifies PSMCT16 as the only CSM2 CLUT storage
+    // format. PSMCT32/24 are valid texture/frame formats, not CSM2 CPSM modes.
     const std::uint32_t colorStorageMode =
         static_cast<std::uint32_t>((tex0 >> 51U) & 0x0FU);
-    if (colorStorageMode != hardware_data::gs::kClutPsmct32 &&
-        colorStorageMode != hardware_data::gs::kClutPsmct24 &&
-        colorStorageMode != hardware_data::gs::kClutPsmct16) {
-        // PSMCT16S uses a distinct swizzle and is intentionally not aliased.
+    if (colorStorageMode != hardware_data::gs::kClutPsmct16) {
         return false;
     }
 
@@ -43,10 +42,12 @@ bool GsClut::loadCsm2(const GsLocalMemory& localMemory,
     const std::uint32_t entryCount = indexed4 ? 16U : 256U;
     const std::uint32_t csa =
         static_cast<std::uint32_t>((tex0 >> 56U) & 0x1FU);
-    const std::uint32_t destinationBase = indexed4 ? csa * 16U : 0U;
-    if (destinationBase + entryCount > entries_.size()) {
+    // CSM2 requires CSA=0. Nonzero CSA selects temporary-buffer banks only
+    // in CSM1 and is not a valid CSM2 register configuration.
+    if (csa != 0U) {
         return false;
     }
+    constexpr std::uint32_t destinationBase = 0U;
 
     const std::uint32_t bufferWidth =
         static_cast<std::uint32_t>(texclut & 0x3FU);
@@ -60,35 +61,18 @@ bool GsClut::loadCsm2(const GsLocalMemory& localMemory,
         return false;
     }
 
-    // Stage the entire source row. Failed reads must not mutate the CLUT or
-    // the CBP cache used by CLD 4/5.
+    // Stage the complete source row. Failed reads do not mutate CLUT entries
+    // or the CBP cache used by CLD 4/5.
     std::array<GsClutEntry, 256U> staged{};
     for (std::uint32_t index = 0U; index < entryCount; ++index) {
-        std::uint32_t rawValue = 0U;
-        if (colorStorageMode == hardware_data::gs::kClutPsmct32) {
-            if (!localMemory.readPsmct32Pixel(
-                    decision.basePointer, bufferWidth,
-                    sourceX + index, rowOffset, rawValue)) {
-                return false;
-            }
-        } else if (colorStorageMode == hardware_data::gs::kClutPsmct24) {
-            if (!localMemory.readPsmct24Pixel(
-                    decision.basePointer, bufferWidth,
-                    sourceX + index, rowOffset, rawValue)) {
-                return false;
-            }
-        } else {
-            std::uint16_t raw16 = 0U;
-            if (!localMemory.readPsmct16Pixel(
-                    decision.basePointer, bufferWidth,
-                    sourceX + index, rowOffset, raw16)) {
-                return false;
-            }
-            rawValue = raw16;
+        std::uint16_t raw16 = 0U;
+        if (!localMemory.readPsmct16Pixel(
+                decision.basePointer, bufferWidth,
+                sourceX + index, rowOffset, raw16)) {
+            return false;
         }
-
         staged[index] = GsClutEntry{
-            rawValue, static_cast<std::uint8_t>(colorStorageMode), true};
+            raw16, static_cast<std::uint8_t>(colorStorageMode), true};
     }
 
     for (std::uint32_t index = 0U; index < entryCount; ++index) {
