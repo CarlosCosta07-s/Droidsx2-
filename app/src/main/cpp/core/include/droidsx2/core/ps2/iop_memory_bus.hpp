@@ -23,7 +23,8 @@ public:
     static constexpr std::size_t kHardwarePage3Bytes =
         kHardwarePage3End - kHardwarePage3Base;
 
-    explicit IopMemoryBus(IopMemory& memory) noexcept : memory_(memory) {}
+    explicit IopMemoryBus(IopMemory& memory) noexcept
+        : memory_(memory), timers_(interruptController_) {}
 
     void reset() noexcept;
     bool read(std::uint32_t address, std::uint8_t width,
@@ -65,7 +66,7 @@ private:
 
     IopMemory& memory_;
     IopInterruptController interruptController_{};
-    IopTimers timers_{interruptController_};
+    IopTimers timers_;
     std::array<std::uint8_t, kHardwarePage3Bytes> hardwarePage3_{};
 };
 

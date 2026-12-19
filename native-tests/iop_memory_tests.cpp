@@ -223,6 +223,149 @@ void testIopInterruptControllerRegisters() {
           "IOP bus reset clears interrupt-controller state");
 }
 
+
+void testIopTimersCompareAndModeReadFlags() {
+    EeMemory memory;
+    IopMemory iopMemory(memory);
+    IopMemoryBus bus(iopMemory);
+
+    constexpr std::uint32_t timer0 = IopTimers::kTimerBases[0];
+    constexpr std::uint32_t compareIrq = 1U << 4U;
+    constexpr std::uint32_t repeat = 1U << 6U;
+
+    std::uint32_t value = 0U;
+    check(bus.read32(timer0, value) && value == 0U,
+          "IOP timer 0 COUNT starts at zero");
+    check(bus.write32(timer0 + IopTimers::kTargetOffset, 3U),
+          "IOP timer 0 TARGET accepts a 32-bit value");
+    check(bus.write32(timer0 + IopTimers::kModeOffset, compareIrq | repeat),
+          "IOP timer 0 MODE resets and enables its interrupt latch");
+    check(bus.read32(timer0 + IopTimers::kModeOffset, value) &&
+              (value & (1U << 10U)) != 0U,
+          "writing IOP timer MODE sets the interrupt-enable status bit");
+
+    bus.advanceIopCycles(2U);
+    check(bus.read32(timer0, value) && value == 2U,
+          "IOP timer 0 advances from system cycles");
+    check(bus.interruptController().status() == 0U,
+          "IOP timer compare does not fire before TARGET");
+
+    bus.advanceIopCycles(1U);
+    check(bus.read32(timer0, value) && value == 3U,
+          "IOP timer 0 reaches TARGET");
+    check((bus.interruptController().status() & (1U << 4U)) != 0U,
+          "IOP timer 0 compare raises I_STAT source 4");
+    check(bus.read32(timer0 + IopTimers::kModeOffset, value) &&
+              (value & (1U << 11U)) != 0U,
+          "IOP timer MODE exposes the compare-raised flag");
+    check(bus.read32(timer0 + IopTimers::kModeOffset, value) &&
+              (value & (1U << 11U)) == 0U,
+          "reading timer MODE clears the compare-raised flag");
+
+    bus.advanceIopCycles(3U);
+    check(bus.read32(timer0, value) && value == 6U,
+          "IOP timer continues past TARGET when zero-return is disabled");
+    check((bus.interruptController().status() & (1U << 4U)) != 0U,
+          "repeat compare IRQ remains latched in I_STAT");
+}
+
+void testIopTimersOneShotZeroReturnAndOverflow() {
+    EeMemory memory;
+    IopMemory iopMemory(memory);
+    IopMemoryBus bus(iopMemory);
+
+    constexpr std::uint32_t timer0 = IopTimers::kTimerBases[0];
+    constexpr std::uint32_t timer1 = IopTimers::kTimerBases[1];
+    constexpr std::uint32_t compareIrq = 1U << 4U;
+    constexpr std::uint32_t overflowIrq = 1U << 5U;
+    constexpr std::uint32_t zeroReturn = 1U << 3U;
+
+    std::uint32_t value = 0U;
+    check(bus.write32(timer0 + IopTimers::kTargetOffset, 2U),
+          "timer 0 target configured for one-shot");
+    check(bus.write32(timer0 + IopTimers::kModeOffset,
+                      compareIrq | zeroReturn),
+          "timer 0 one-shot and zero-return mode configured");
+    bus.advanceIopCycles(2U);
+    check(bus.read32(timer0, value) && value == 0U,
+          "zero-return timer resets at TARGET");
+    check(bus.read32(timer0 + IopTimers::kModeOffset, value) &&
+              (value & (1U << 10U)) == 0U,
+          "one-shot compare clears the interrupt-enable status bit");
+
+    bus.advanceIopCycles(4U);
+    check((bus.interruptController().status() & (1U << 4U)) != 0U,
+          "one-shot timer preserves its already-raised I_STAT request");
+    check(bus.read32(timer0 + IopTimers::kModeOffset, value) &&
+              (value & (1U << 11U)) == 0U,
+          "one-shot timer does not raise another compare flag after disabling");
+
+    check(bus.write32(timer1 + IopTimers::kModeOffset, overflowIrq),
+          "timer 1 overflow IRQ enabled");
+    check(bus.write32(timer1, 0xFFFFU),
+          "timer 1 COUNT can be initialized at its 16-bit maximum");
+    bus.advanceIopCycles(1U);
+    check(bus.read32(timer1, value) && value == 0U,
+          "16-bit IOP timer wraps to zero");
+    check((bus.interruptController().status() & (1U << 5U)) != 0U,
+          "timer 1 overflow raises I_STAT source 5");
+    check(bus.read32(timer1 + IopTimers::kModeOffset, value) &&
+              (value & (1U << 12U)) != 0U,
+          "timer MODE exposes the overflow-raised flag");
+}
+
+void testIopTimerWidthsPrescalersAndExternalClock() {
+    EeMemory memory;
+    IopMemory iopMemory(memory);
+    IopMemoryBus bus(iopMemory);
+
+    constexpr std::uint32_t timer2 = IopTimers::kTimerBases[2];
+    constexpr std::uint32_t timer3 = IopTimers::kTimerBases[3];
+    constexpr std::uint32_t timer4 = IopTimers::kTimerBases[4];
+    constexpr std::uint32_t timer1 = IopTimers::kTimerBases[1];
+
+    std::uint32_t value = 0U;
+    check(bus.write32(timer2 + IopTimers::kModeOffset, 1U << 9U),
+          "timer 2 /8 prescaler can be selected");
+    bus.advanceIopCycles(7U);
+    check(bus.read32(timer2, value) && value == 0U,
+          "timer 2 /8 prescaler holds its count for seven source cycles");
+    bus.advanceIopCycles(1U);
+    check(bus.read32(timer2, value) && value == 1U,
+          "timer 2 /8 prescaler advances on its eighth source cycle");
+
+    check(bus.write32(timer4 + IopTimers::kModeOffset, 3U << 13U),
+          "timer 4 /256 prescaler can be selected");
+    bus.advanceIopCycles(255U);
+    check(bus.read32(timer4, value) && value == 0U,
+          "timer 4 /256 prescaler accumulates partial cycles");
+    bus.advanceIopCycles(1U);
+    check(bus.read32(timer4, value) && value == 1U,
+          "timer 4 /256 prescaler emits one timer tick after 256 cycles");
+
+    check(bus.write32(timer3 + IopTimers::kModeOffset, 1U << 5U),
+          "timer 3 overflow IRQ configured");
+    check(bus.write32(timer3, 0xFFFFFFFEU),
+          "timer 3 accepts a full 32-bit starting count");
+    bus.advanceIopCycles(2U);
+    check(bus.read32(timer3, value) && value == 0U,
+          "timer 3 uses a 32-bit counter width");
+
+    check(bus.write32(timer1 + IopTimers::kModeOffset, 1U << 8U),
+          "timer 1 selects its external HBlank clock");
+    bus.advanceIopCycles(100U);
+    check(bus.read32(timer1, value) && value == 0U,
+          "external-clock timer does not consume system cycles");
+    check(bus.advanceExternalTimerTicks(1U, 4U),
+          "timer 1 accepts four explicit external ticks");
+    check(bus.read32(timer1, value) && value == 4U,
+          "timer 1 advances only for externally supplied HBlank ticks");
+    check(!bus.advanceExternalTimerTicks(2U, 1U),
+          "timer 2 rejects an unsupported external clock input");
+    check(!bus.advanceExternalTimerTicks(6U, 1U),
+          "invalid external timer index is rejected");
+}
+
 int main() {
     testRamAliasesAndWidths();
     testSharedBiosRom0();
@@ -230,6 +373,9 @@ int main() {
     testIopBusHardwarePage3AndUnmappedWindows();
     testEeAndIopShareHardwarePage3Backing();
     testIopInterruptControllerRegisters();
+    testIopTimersCompareAndModeReadFlags();
+    testIopTimersOneShotZeroReturnAndOverflow();
+    testIopTimerWidthsPrescalersAndExternalClock();
     if(failures) {
         std::cerr<<failures<<" IOP memory test(s) failed.\n";
         return 1;

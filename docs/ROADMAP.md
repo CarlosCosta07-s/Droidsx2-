@@ -98,7 +98,9 @@ Critério de saída: interpretador EE validado por testes determinísticos, com 
 - [x] Criar um barramento IOP separado para RAM/ROM0 e integrar o interpretador R3000A a ele, com DBE preciso para endereços ainda não mapeados.
 - [x] Compartilhar a página de hardware 3 entre os barramentos EE e IOP, incluindo readbacks de TOOL board ID/config switches e testes cruzados de leitura/escrita.
 - [x] Implementar o controlador IOP I_STAT/I_MASK/I_CTRL, latch e acknowledge W0C, gate global com leitura destrutiva, linha Cause.IP2 e exceção de interrupção no R3000A, incluindo interrupção em branch delay slot.
-- [ ] Conectar eventos reais dos timers, DMA, CDVD, SIO, SPU e SIF ao INTC IOP; completar MMIO/COP0/cache e conectar a CPU ao escalonador sincronizado EE/IOP.
+- [x] Implementar os seis timers IOP com COUNT/MODE/TARGET, largura 16/32 bits, prescalers, flags compare/overflow, zero-return, one-shot/repeat e encaminhamento às fontes I_STAT 4–6 e 14–16.
+- [x] Expor avanço explícito por ciclos de sistema e pulsos externos, sem inventar pixel clock/HBlank na ausência do GS.
+- [ ] Conectar ciclos e pulsos reais do GS/escalonador aos timers (incluindo gate, pixel clock e HBlank); conectar DMA, CDVD, SIO, SPU e SIF ao INTC; completar MMIO/COP0/cache e integrar a CPU ao escalonador EE/IOP.
 - [ ] Implementar VU0/VU1, microprogramas e estado vetorial.
 - [ ] Implementar VIF0/VIF1 e GIF.
 - [ ] Implementar SIF, DMA e interrupções compartilhadas.
