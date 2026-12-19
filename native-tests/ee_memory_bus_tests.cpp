@@ -3652,6 +3652,10 @@ void testSif1EeDmaSourceChainFeedsIopDma10() {
               bus.write32(0xA0000000U | EeDmac::kSif1Chcr,
                           EeDmac::kChcrStartMask | (1U << 2U)).succeeded(),
           "send the SIF1 packet through D6 source-chain mode");
+    const std::size_t queuedWords =
+        bus.iopBus().sif().sif1WordsAvailable();
+    check(queuedWords == 12U,
+          "D6 source-chain emits the packet header and both payload QWs");
     // EeMemoryBus advances EE-side DMA only; the IOP DMA10 consumer is
     // clocked independently by the IOP domain, so tick it explicitly here.
     bus.iopBus().advanceIopCycles(8U);
@@ -3666,10 +3670,25 @@ void testSif1EeDmaSourceChainFeedsIopDma10() {
             destination + static_cast<std::uint32_t>(i * sizeof(std::uint32_t)),
             received[i]) && allWordsMatch;
     }
-    check(!bus.iopBus().sifDmaUnit().channel10Active() && allWordsMatch &&
-              received == expected &&
-              bus.iopBus().sif().sif1WordsAvailable() == 0U,
-          "IOP DMA10 consumes the D6 stream and writes its four payload words to IOP RAM");
+    check(!bus.iopBus().sifDmaUnit().channel10Active(),
+          "IOP DMA10 terminates after receiving the SIF1 payload");
+    check(!bus.iopBus().sifDmaUnit().channel10BusError(),
+          "IOP DMA10 completes without a bus error");
+    check(bus.iopBus().sif().sif1WordsAvailable() == 0U,
+          "IOP DMA10 drains the SIF1 FIFO");
+    check(allWordsMatch,
+          "IOP DMA10 destination addresses are readable after completion");
+    check(received == expected,
+          "IOP DMA10 writes the D6 payload words to IOP RAM in order");
+    if (received != expected) {
+        std::cerr << "[D6->DMA10] queued=" << queuedWords
+                  << " remaining=" << bus.iopBus().sif().sif1WordsAvailable()
+                  << " active=" << bus.iopBus().sifDmaUnit().channel10Active()
+                  << " busError=" << bus.iopBus().sifDmaUnit().channel10BusError()
+                  << " values=" << std::hex << received[0] << ','
+                  << received[1] << ',' << received[2] << ',' << received[3]
+                  << std::dec << '\\n';
+    }
 }
 
 void testSif1EeDmaNormalTransferFeedsIopFifo() {
