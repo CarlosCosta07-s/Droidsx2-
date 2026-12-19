@@ -252,6 +252,58 @@ void testIopInterpreterUsesMmioBusAndReportsUnmappedDeviceFaults() {
           "unmapped IOP MMIO records DBE and the faulting address in the step result");
 }
 
+
+void testIopInterruptControllerDeliversCp0Interrupt() {
+    Fixture fixture;
+    fixture.program({
+        encodeI(0x09U, 0U, 2U, 0x1234U),
+        0U
+    });
+
+    fixture.cpu.stateForTesting().cop0[12] = (1U << 10U) | 1U;
+    check(fixture.iopBus.write32(IopInterruptController::kMaskAddress,
+                                  1U << 17U),
+          "IOP test enables the SIO2 interrupt mask");
+    fixture.iopBus.raiseInterrupt(17U);
+    check(fixture.iopBus.write8(IopInterruptController::kControlAddress, 1U),
+          "IOP test enables the global interrupt controller");
+
+    const IopStepResult interrupt = fixture.cpu.step();
+    check(interrupt.status == IopStepStatus::Exception &&
+              interrupt.exceptionCode == IopExceptionCode::Interrupt,
+          "IOP external interrupt enters the R3000A exception path");
+    check(fixture.cpu.state().pc == 0x80000080U &&
+              fixture.cpu.state().cop0[14] == 0x80000000U,
+          "IOP interrupt uses the general vector and saves the interrupted PC");
+    check((fixture.cpu.state().cop0[13] & (1U << 10U)) != 0U &&
+              ((fixture.cpu.state().cop0[13] >> 2U) & 0x1FU) == 0U,
+          "IOP external line is reflected in Cause.IP2 with ExcCode zero");
+    check(fixture.cpu.state().gpr[2] == 0U,
+          "IOP interrupt is sampled before the next instruction executes");
+
+    Fixture delayFixture;
+    delayFixture.program({
+        encodeI(0x04U, 0U, 0U, 1U),
+        encodeI(0x09U, 0U, 3U, 7U),
+        0U
+    });
+    delayFixture.cpu.stateForTesting().cop0[12] = (1U << 10U) | 1U;
+    check(delayFixture.cpu.step().status == IopStepStatus::Executed &&
+              delayFixture.cpu.state().branchPending,
+          "IOP branch establishes a delay slot before asynchronous interrupt");
+    check(delayFixture.iopBus.write32(IopInterruptController::kMaskAddress,
+                                      1U << 4U),
+          "IOP test enables a timer interrupt mask");
+    delayFixture.iopBus.raiseInterrupt(4U);
+    delayFixture.iopBus.write8(IopInterruptController::kControlAddress, 1U);
+    const IopStepResult delayInterrupt = delayFixture.cpu.step();
+    check(delayInterrupt.status == IopStepStatus::Exception &&
+              delayInterrupt.inBranchDelaySlot &&
+              (delayFixture.cpu.state().cop0[13] & (1U << 31U)) != 0U &&
+              delayFixture.cpu.state().cop0[14] == 0x80000000U,
+          "IOP interrupt during a branch delay slot preserves BD and the branch EPC");
+}
+
 } // namespace
 
 int main() {
@@ -262,6 +314,7 @@ int main() {
     testOverflowAndBranchDelayExceptionState();
     testCop0MovesAndRfe();
     testIopInterpreterUsesMmioBusAndReportsUnmappedDeviceFaults();
+    testIopInterruptControllerDeliversCp0Interrupt();
 
     if (failures != 0) {
         std::cerr << failures << " IOP interpreter test(s) failed.\n";

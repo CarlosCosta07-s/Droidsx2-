@@ -14,6 +14,9 @@ constexpr std::uint32_t kEpcRegister = 14U;
 constexpr std::uint32_t kBadVaddrRegister = 8U;
 constexpr std::uint32_t kStatusBev = 1U << 22U;
 constexpr std::uint32_t kStatusUserMode = 1U << 1U;
+constexpr std::uint32_t kStatusInterruptEnable = 1U << 0U;
+constexpr std::uint32_t kStatusInterruptMask2 = 1U << 10U;
+constexpr std::uint32_t kCauseHardwareInterrupt2 = 1U << 10U;
 constexpr std::uint32_t kCauseBranchDelay = 1U << 31U;
 constexpr std::uint32_t kCauseExceptionMask = 0x7CU;
 constexpr std::uint32_t kCauseSoftwareInterruptMask = 0x300U;
@@ -130,6 +133,21 @@ IopStepResult IopInterpreter::step() noexcept {
 
     state_.branchPending = false;
     state_.delayedLoadPending = false;
+
+    const bool iopInterruptPending = bus_.interruptPending();
+    std::uint32_t& cause = state_.cop0[kCauseRegister];
+    if (iopInterruptPending) {
+        cause |= kCauseHardwareInterrupt2;
+    } else {
+        cause &= ~kCauseHardwareInterrupt2;
+    }
+    const std::uint32_t status = state_.cop0[kStatusRegister];
+    if (iopInterruptPending &&
+        (status & (kStatusInterruptEnable | kStatusInterruptMask2)) ==
+            (kStatusInterruptEnable | kStatusInterruptMask2)) {
+        return raiseException(IopExceptionCode::Interrupt,
+                              instructionPc, inDelaySlot, 0U);
+    }
 
     if ((instructionPc & 0x3U) != 0U) {
         return raiseException(IopExceptionCode::AddressLoad,

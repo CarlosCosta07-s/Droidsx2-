@@ -97,7 +97,8 @@ Critério de saída: interpretador EE validado por testes determinísticos, com 
 - [x] Criar o primeiro interpretador R3000A/IOP: subconjunto inteiro MIPS-I, HI/LO, CP0 MFC0/MTC0/RFE, loads/stores byte/halfword/word, LWL/LWR/SWL/SWR, branch delay, load delay e exceções síncronas básicas.
 - [x] Criar um barramento IOP separado para RAM/ROM0 e integrar o interpretador R3000A a ele, com DBE preciso para endereços ainda não mapeados.
 - [x] Compartilhar a página de hardware 3 entre os barramentos EE e IOP, incluindo readbacks de TOOL board ID/config switches e testes cruzados de leitura/escrita.
-- [ ] Completar instruções/semântica COP0 e o MMIO IOP (timers, DMA, CDVD, SPU e SIF), implementar interrupções/cache e conectar a CPU ao escalonador sincronizado EE/IOP.
+- [x] Implementar o controlador IOP I_STAT/I_MASK/I_CTRL, latch e acknowledge W0C, gate global com leitura destrutiva, linha Cause.IP2 e exceção de interrupção no R3000A, incluindo interrupção em branch delay slot.
+- [ ] Conectar eventos reais dos timers, DMA, CDVD, SIO, SPU e SIF ao INTC IOP; completar MMIO/COP0/cache e conectar a CPU ao escalonador sincronizado EE/IOP.
 - [ ] Implementar VU0/VU1, microprogramas e estado vetorial.
 - [ ] Implementar VIF0/VIF1 e GIF.
 - [ ] Implementar SIF, DMA e interrupções compartilhadas.

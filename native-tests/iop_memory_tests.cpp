@@ -212,9 +212,9 @@ void testIopInterruptControllerRegisters() {
     check(bus.write8(IopInterruptController::kControlAddress, 1U) &&
               bus.interruptPending() == false,
           "I_CTRL can be re-enabled without changing the source status");
-    check(!bus.read32(0x1F801070U, value) ||
-              IopInterruptController::kStatusAddress == 0x1F801070U,
-          "IOP I_STAT address remains decoded by the dedicated controller");
+    check(bus.read32(IopInterruptController::kStatusAddress, value) &&
+              value == sio2,
+          "re-enabling I_CTRL does not alter the latched I_STAT source bits");
 
     bus.reset();
     check(bus.interruptController().status() == 0U &&
