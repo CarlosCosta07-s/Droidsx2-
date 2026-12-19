@@ -20,6 +20,7 @@ void testDma9(){
                    IopSifDma::kDma2TagInterruptDma9Mask|IopSifDma::kDma2Channel9Mask),
        "enable DMA9 completion and tag interrupts");
  check(bus.write32(IopSifDma::kDma9Tadr,t)&&bus.write32(IopSifDma::kDma9Chcr,IopSifDma::kStartMask),"start DMA9");
+  bus.advanceIopCycles(3U);
  check(!bus.sifDmaUnit().channel9Active()&&!bus.sifDmaUnit().channel9BusError()&&bus.sifDmaUnit().channel9Madr()==s+24U&&bus.sifDmaUnit().channel9Tadr()==t+16U,"DMA9 completes and updates addresses");
  check(bus.sif().sif0WordsAvailable()==12U,"DMA9 emits tag, payload and padding");
  std::array<std::uint32_t,12> got{};bus.sif().popSif0ForEe(got.data(),got.size());
@@ -53,6 +54,7 @@ void testDma10(){
                    IopSifDma::kDma2TagInterruptDma10Mask|IopSifDma::kDma2Channel10Mask),
        "enable DMA10 completion and tag interrupts");
  check(bus.write32(IopSifDma::kDma10Chcr,IopSifDma::kStartMask),"start DMA10");
+  bus.advanceIopCycles(2U);
  check(!bus.sifDmaUnit().channel10Active()&&!bus.sifDmaUnit().channel10BusError()&&bus.sifDmaUnit().channel10Madr()==dst+16U&&bus.sif().sif1WordsAvailable()==0U,"DMA10 drains SIF1 to RAM");
  for(std::size_t i=0;i<4U;++i){std::uint32_t v=0;check(mem.read32(dst+static_cast<std::uint32_t>(i*4U),v)&&v==p[4U+i],"DMA10 payload order");}
  check((bus.interruptController().status()&(1U<<3U))!=0U,"DMA10 raises DMA IRQ");
@@ -70,6 +72,7 @@ void testDma10StallResume(){
  const std::array<std::uint32_t,6> first{0xC0000000U|dst,4U,0U,0U,0x11112222U,0x33334444U};
  bus.sif().pushSif1FromEe(first.data(),first.size());
  check(bus.write32(IopSifDma::kDma10Chcr,IopSifDma::kStartMask),"start partial DMA10");
+  bus.advanceIopCycles(2U);
  check(bus.sifDmaUnit().channel10Active()&&bus.sifDmaUnit().channel10Madr()==dst+8U&&bus.sif().sif1WordsAvailable()==0U,"DMA10 waits on underflow");
  const std::array<std::uint32_t,2> rest{0x55556666U,0x77778888U};bus.sif().pushSif1FromEe(rest.data(),rest.size());bus.advanceIopCycles(1U);
  check(!bus.sifDmaUnit().channel10Active()&&bus.sifDmaUnit().channel10Madr()==dst+16U,"DMA10 resumes at saved address");
@@ -86,6 +89,7 @@ void testDma10TagInterruptDoesNotEndChannel(){
        "push SIF1 IRQ tag without END bit");
  check(bus.write32(IopSifDma::kDma10Chcr,IopSifDma::kStartMask),
        "start DMA10 on a tag-IRQ-only packet");
+  bus.advanceIopCycles(1U);
  check(bus.sifDmaUnit().channel10Active()&&
        bus.sif().sif1WordsAvailable()==0U&&
        (bus.interruptController().status()&(1U<<3U))!=0U,
@@ -99,7 +103,7 @@ void testDma10TagInterruptDoesNotEndChannel(){
  const std::array<std::uint32_t,4> endTag{0x80000000U|dst,0U,0U,0U};
  check(bus.sif().pushSif1FromEe(endTag.data(),endTag.size())==endTag.size(),
        "push a separate SIF1 END tag");
- bus.advanceIopCycles(1U);
+ bus.advanceIopCycles(2U);
  check(!bus.sifDmaUnit().channel10Active()&&!bus.sifDmaUnit().channel10BusError(),
        "DMA10 only terminates after the separate END tag");
 }
@@ -119,6 +123,7 @@ void testDmacIntenSeparatesMasterFlagFromIopIrqDelivery(){
        "enable DICR master and SIF1 completion while globally suppressing IRQ3");
  check(bus.write32(IopSifDma::kDma10Chcr,IopSifDma::kStartMask),
        "complete DMA10 with global IRQ3 suppression active");
+  bus.advanceIopCycles(2U);
  std::uint32_t dicr=0U,dicr2=0U,dmacInten=0U;
  check(bus.read32(IopSifDma::kDmaInterruptControl,dicr)&&
        (dicr&IopSifDma::kDmaMasterFlagMask)!=0U&&
@@ -147,6 +152,7 @@ void testDmacMasterFlagOnlyRaisesIrqOnRisingEdge(){
        "enable DICR and SIF1 completion interrupts");
  check(bus.write32(IopSifDma::kDma10Chcr,IopSifDma::kStartMask),
        "complete DMA10 to raise the DICR master flag");
+  bus.advanceIopCycles(2U);
  check((bus.interruptController().status()&(1U<<3U))!=0U,
        "the DICR master-flag rising edge asserts IOP IRQ3");
  check(bus.write32(IopInterruptController::kStatusAddress,~(1U<<3U)),
@@ -169,6 +175,7 @@ void testCompletionInterruptRequiresEnabledChannelFlags(){
         "seed SIF1 completion packet without an IRQ tag");
   check(bus.write32(IopSifDma::kDma10Chcr,IopSifDma::kStartMask),
         "complete DMA10 without enabling completion interrupts");
+  bus.advanceIopCycles(2U);
   std::uint32_t dicr=0U,dicr2=0U;
   check(bus.read32(IopSifDma::kDmaInterruptControl,dicr)&&
         bus.read32(IopSifDma::kDmaInterruptControl2,dicr2)&&
@@ -191,6 +198,7 @@ void testCompletionInterruptRequiresEnabledChannelFlags(){
         "enable DICR master and SIF1 channel mask without DMACINTEN bit zero");
   check(bus.write32(IopSifDma::kDma10Chcr,IopSifDma::kStartMask),
         "complete SIF1 with global channel interrupts disabled");
+  bus.advanceIopCycles(2U);
   std::uint32_t dicr=0U,dicr2=0U;
   check(bus.read32(IopSifDma::kDmaInterruptControl,dicr)&&
         (dicr&IopSifDma::kDmaMasterFlagMask)==0U&&
@@ -215,6 +223,7 @@ void testCompletionInterruptRequiresEnabledChannelFlags(){
         "enable DMACINTEN, DICR master and SIF1 channel completion mask");
   check(bus.write32(IopSifDma::kDma10Chcr,IopSifDma::kStartMask),
         "complete SIF1 with every completion interrupt gate enabled");
+  bus.advanceIopCycles(2U);
   std::uint32_t dicr=0U,dicr2=0U;
   check(bus.read32(IopSifDma::kDmaInterruptControl,dicr)&&
         (dicr&IopSifDma::kDmaMasterFlagMask)!=0U&&
@@ -229,6 +238,7 @@ void testDma10InvalidDestination(){
  EeMemory ee;IopMemory mem(ee);IopMemoryBus bus(mem);const std::uint32_t bad=static_cast<std::uint32_t>(IopMemory::kRamSize);
  const std::array<std::uint32_t,8> p{0xC0000000U|bad,4U,0U,0U,1U,2U,3U,4U};bus.sif().pushSif1FromEe(p.data(),p.size());
  bus.write32(IopSifDma::kDma10Chcr,IopSifDma::kStartMask);
+ bus.advanceIopCycles(2U);
  check(!bus.sifDmaUnit().channel10Active()&&bus.sifDmaUnit().channel10BusError()&&bus.sif().sif1WordsAvailable()==4U,"invalid destination preserves payload and sets bus error");
  std::uint32_t dicr=0U,dicr2=0U;
  check(bus.read32(IopSifDma::kDmaInterruptControl,dicr)&&
