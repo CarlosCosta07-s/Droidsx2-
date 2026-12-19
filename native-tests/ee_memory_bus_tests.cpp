@@ -1882,6 +1882,175 @@ void testVif1D1DestinationChainWrapsScratchpad() {
           "scratchpad-chain test restores VIF1 and GS directions");
 }
 
+
+void testVif1D1DestinationChainStallsAndResumesAfterSourceUnderrun() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t bitbltbuf = 0xB2000500U;
+    constexpr std::uint32_t trxpos = 0xB2000510U;
+    constexpr std::uint32_t trxreg = 0xB2000520U;
+    constexpr std::uint32_t trxdir = 0xB2000530U;
+    constexpr std::uint32_t hwreg = 0xB2000540U;
+    constexpr std::uint32_t busdir = 0xB2001040U;
+    constexpr std::uint32_t dmacCtrl = 0xB000E000U;
+    constexpr std::uint32_t dmacStat = 0xB000E010U;
+    constexpr std::uint32_t vif1Stat = 0xB0003C00U;
+    constexpr std::uint32_t vif1Madr = 0xB0009010U;
+    constexpr std::uint32_t vif1Qwc = 0xB0009020U;
+    constexpr std::uint32_t vif1Chcr = 0xB0009000U;
+    constexpr std::uint32_t sourceBlock = 0x520U;
+    constexpr std::uint32_t resumeSourceBlock = 0x540U;
+    constexpr std::uint32_t destination = 0x10000U;
+    constexpr std::uint32_t payloadQwordsInitiallyAvailable = 17U;
+    constexpr std::uint32_t totalPayloadQwords = 18U;
+    constexpr std::uint64_t finalPayloadLow = 0x0123456789ABCDEFULL;
+    constexpr std::uint64_t finalPayloadHigh = 0xFEDCBA9876543210ULL;
+
+    const auto makeTag = [](std::uint32_t qwc, std::uint32_t id,
+                            std::uint32_t target) noexcept {
+        return static_cast<std::uint64_t>(qwc) |
+            (static_cast<std::uint64_t>(id) << 28U) |
+            (static_cast<std::uint64_t>(target) << 32U);
+    };
+    const std::uint64_t tag = makeTag(totalPayloadQwords, 7U, destination);
+    std::array<std::uint64_t, 2U * (payloadQwordsInitiallyAvailable + 1U)> firstSource{};
+    firstSource[0U] = tag;
+    firstSource[1U] = 0U;
+
+    std::array<std::uint64_t, totalPayloadQwords> expectedLow{};
+    std::array<std::uint64_t, totalPayloadQwords> expectedHigh{};
+    for (std::uint32_t i = 0U; i < payloadQwordsInitiallyAvailable; ++i) {
+        expectedLow[i] = 0x1020304050607080ULL ^
+            (static_cast<std::uint64_t>(i) * 0x0101010101010101ULL);
+        expectedHigh[i] = 0x8877665544332211ULL ^
+            (static_cast<std::uint64_t>(i) * 0x0011223344556677ULL);
+        firstSource[2U + i * 2U] = expectedLow[i];
+        firstSource[3U + i * 2U] = expectedHigh[i];
+    }
+    expectedLow[totalPayloadQwords - 1U] = finalPayloadLow;
+    expectedHigh[totalPayloadQwords - 1U] = finalPayloadHigh;
+
+    const std::uint64_t firstUploadConfig =
+        (static_cast<std::uint64_t>(sourceBlock) << 32U) |
+        (2ULL << 48U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 56U);
+    check(bus.write64(bitbltbuf, firstUploadConfig).succeeded() &&
+              bus.write64(trxpos, 0U).succeeded() &&
+              bus.write64(trxreg,
+                          (payloadQwordsInitiallyAvailable + 1U) * 4U |
+                          (1ULL << 32U)).succeeded() &&
+              bus.write64(trxdir, 0U).succeeded(),
+          "destination-chain underrun test configures one tag and 17 payload QWs");
+    bool firstUploadOk = true;
+    for (const std::uint64_t half : firstSource) {
+        firstUploadOk = bus.write64(hwreg, half).succeeded() && firstUploadOk;
+    }
+    check(firstUploadOk,
+          "destination-chain underrun test uploads its descriptor and first 17 QWs");
+
+    const std::uint64_t firstReadbackConfig =
+        static_cast<std::uint64_t>(sourceBlock) |
+        (2ULL << 16U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 24U);
+    check(bus.write64(bitbltbuf, firstReadbackConfig).succeeded() &&
+              bus.write64(trxpos, 0U).succeeded() &&
+              bus.write64(busdir, 1U).succeeded() &&
+              bus.write32(dmacCtrl, 1U).succeeded() &&
+              bus.write32(vif1Madr, 0x2000U).succeeded() &&
+              bus.write32(vif1Qwc, 0U).succeeded() &&
+              bus.write32(vif1Chcr,
+                          (1U << hardware_data::ee::kDmaChcrFields[1].shift) |
+                          EeDmac::kChcrStartMask).succeeded() &&
+              bus.write32(vif1Stat,
+                          hardware_data::ee::kVif1StatusFields[11].mask).succeeded() &&
+              bus.write64(trxdir, 1U).succeeded(),
+          "D1 consumes the first part of a destination-chain block");
+
+    std::uint32_t value = 0U;
+    check(bus.read32(vif1Chcr, value).succeeded() &&
+              (value & EeDmac::kChcrStartMask) != 0U,
+          "D1 remains active when the peripheral source runs out before QWC");
+    check(bus.read32(vif1Qwc, value).succeeded() &&
+              value == totalPayloadQwords - payloadQwordsInitiallyAvailable,
+          "D1 preserves the one remaining QW count during source underrun");
+    check(bus.read32(vif1Madr, value).succeeded() &&
+              value == destination + payloadQwordsInitiallyAvailable * 16U,
+          "D1 MADR stops exactly after the last available payload QW");
+    check(bus.read32(vif1Stat, value).succeeded() &&
+              (value & hardware_data::ee::kVif1StatusFields[12].mask) == 0U,
+          "D1 waits with an empty VIF1 reverse FIFO rather than raising BEIS");
+
+    bool firstPayloadsMatch = true;
+    for (std::uint32_t i = 0U; i < payloadQwordsInitiallyAvailable; ++i) {
+        std::uint64_t actualLow = 0U;
+        std::uint64_t actualHigh = 0U;
+        const std::uint32_t address = destination + i * 16U;
+        firstPayloadsMatch = memory.read64(address, actualLow) &&
+            memory.read64(address + 8U, actualHigh) &&
+            actualLow == expectedLow[i] && actualHigh == expectedHigh[i] &&
+            firstPayloadsMatch;
+    }
+    check(firstPayloadsMatch,
+          "all payload QWs available before the underrun reach their destinations");
+
+    // Refill a separate GS surface while D1 remains armed. This resumes the
+    // stalled peripheral stream without rewriting CHCR, MADR or QWC.
+    const std::uint64_t resumeUploadConfig =
+        (static_cast<std::uint64_t>(resumeSourceBlock) << 32U) |
+        (1ULL << 48U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 56U);
+    check(bus.write64(busdir, 0U).succeeded() &&
+              bus.write64(bitbltbuf, resumeUploadConfig).succeeded() &&
+              bus.write64(trxpos, 0U).succeeded() &&
+              bus.write64(trxreg, 4U | (1ULL << 32U)).succeeded() &&
+              bus.write64(trxdir, 0U).succeeded() &&
+              bus.write64(hwreg, finalPayloadLow).succeeded() &&
+              bus.write64(hwreg, finalPayloadHigh).succeeded(),
+          "a second GS surface receives the final QW needed to resume D1");
+
+    const std::uint64_t resumeReadbackConfig =
+        static_cast<std::uint64_t>(resumeSourceBlock) |
+        (1ULL << 16U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct32) << 24U);
+    check(bus.write64(bitbltbuf, resumeReadbackConfig).succeeded() &&
+              bus.write64(trxpos, 0U).succeeded() &&
+              bus.write64(busdir, 1U).succeeded() &&
+              bus.write64(trxdir, 1U).succeeded(),
+          "the resumed GS source releases one more QW to the waiting D1 channel");
+
+    std::uint64_t finalActualLow = 0U;
+    std::uint64_t finalActualHigh = 0U;
+    const bool finalMatches =
+        memory.read64(destination + (totalPayloadQwords - 1U) * 16U,
+                      finalActualLow) &&
+        memory.read64(destination + (totalPayloadQwords - 1U) * 16U + 8U,
+                      finalActualHigh) &&
+        finalActualLow == finalPayloadLow &&
+        finalActualHigh == finalPayloadHigh;
+    check(finalMatches,
+          "the final QW is delivered at the preserved MADR after the stall");
+
+    check(bus.read32(vif1Qwc, value).succeeded() && value == 0U,
+          "resumed destination-chain QWC reaches zero");
+    check(bus.read32(vif1Madr, value).succeeded() &&
+              value == destination + totalPayloadQwords * 16U,
+          "resumed destination-chain MADR advances after the final QW");
+    check(bus.read32(vif1Chcr, value).succeeded() &&
+              (value & EeDmac::kChcrStartMask) == 0U,
+          "D1 completes the END tag after the stalled payload resumes");
+    check(bus.read32(dmacStat, value).succeeded() &&
+              (value & (1U << hardware_data::ee::kEeDmaChannels[1].number)) != 0U &&
+              (value & hardware_data::ee::kDmacStatusFields[3].mask) == 0U,
+          "source-underrun recovery completes D1 without BEIS");
+    check(bus.write32(vif1Stat, 0U).succeeded() &&
+              bus.write64(busdir, 0U).succeeded(),
+          "source-underrun test restores VIF1 and GS directions");
+}
+
 void testGifDmaChannel2NormalTransfer() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -3022,6 +3191,7 @@ int main() {
     testVif1D1DestinationChainTransfersInitialQwcBeforeFirstTag();
     testVif1D1DestinationChainRejectsInvalidDestinationWithoutConsumingPayload();
     testVif1D1DestinationChainWrapsScratchpad();
+    testVif1D1DestinationChainStallsAndResumesAfterSourceUnderrun();
     testGifDmaChannel2NormalTransfer();
     testGifDmaRegListDispatchesGsRegisters();
     testGifImageUploadPath2Psmct32PageWrap();
