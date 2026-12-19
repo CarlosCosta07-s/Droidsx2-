@@ -134,7 +134,7 @@ void testIopBusHardwarePage3AndUnmappedWindows() {
           "IOP bus routes boot ROM reads to the shared EE BIOS");
     check(!bus.write32(0xBFC00000U, 0xFFFFFFFFU),
           "IOP bus keeps the shared BIOS read-only");
-    check(!bus.read32(0x1F801100U, word),
+    check(!bus.read32(0x1F801130U, word),
           "unimplemented timer MMIO must not return fabricated zero");
     check(!bus.read32(0x1F808260U, word),
           "unimplemented page-8 SIO2 MMIO remains unmapped");

@@ -241,14 +241,14 @@ void testIopInterpreterUsesMmioBusAndReportsUnmappedDeviceFaults() {
     fixture.program({
         encodeI(0x23U, 1U, 2U, 0U)
     });
-    fixture.cpu.stateForTesting().gpr[1] = 0x1F801100U;
+    fixture.cpu.stateForTesting().gpr[1] = 0x1F801130U;
     const IopStepResult fault = fixture.cpu.step();
     check(fault.status == IopStepStatus::Exception &&
               fault.exceptionCode == IopExceptionCode::DataBusError &&
-              fault.badAddress == 0x1F801100U,
+              fault.badAddress == 0x1F801130U,
           "unimplemented IOP timer access raises a precise DBE");
     check(((fixture.cpu.state().cop0[13] >> 2U) & 0x1FU) == 7U &&
-              fault.badAddress == 0x1F801100U,
+              fault.badAddress == 0x1F801130U,
           "unmapped IOP MMIO records DBE and the faulting address in the step result");
 }
 
