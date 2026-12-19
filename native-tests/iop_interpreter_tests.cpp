@@ -1,4 +1,7 @@
 #include "droidsx2/core/ps2/iop_interpreter.hpp"
+#include "droidsx2/core/ps2/ee_cop0.hpp"
+#include "droidsx2/core/ps2/ee_memory_bus.hpp"
+#include "droidsx2/core/ps2/iop_sif.hpp"
 
 #include <cstdint>
 #include <iostream>
@@ -223,6 +226,66 @@ void testCop0MovesAndRfe() {
 }
 
 
+
+void testSifControlRegisterReadbackViews() {
+    EeMemory eeMemory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus eeBus(eeMemory, cop0);
+    const std::uint32_t eeAddress =
+        IopSif::kEeRegisterBase + IopSif::kControlOffset;
+    const std::uint32_t iopAddress =
+        IopSif::kIopRegisterBase + IopSif::kControlOffset;
+
+    std::uint32_t eeValue = 0U;
+    std::uint32_t iopValue = 0U;
+    check(eeBus.read32(eeAddress, eeValue).succeeded() &&
+              eeBus.iopBus().read32(iopAddress, iopValue) &&
+              eeValue == (IopSif::kControlReadbackOnesMask |
+                          IopSif::kControlMsClockMask) &&
+              iopValue == IopSif::kControlReadbackOnesMask,
+          "SIF_CTRL exposes the documented processor-dependent bit-8 readback");
+
+    const std::uint32_t eeWritten =
+        IopSif::kControlGpuInterruptMask |
+        IopSif::kControlMsInterruptMask |
+        IopSif::kControlPs1ModeResetMask |
+        IopSif::kControlMsClockMask |
+        0x00000004U |
+        0xA0000000U;
+    check(eeBus.write32(eeAddress, eeWritten).succeeded() &&
+              eeBus.read32(eeAddress, eeValue).succeeded() &&
+              eeBus.iopBus().read32(iopAddress, iopValue) &&
+              (eeValue & (IopSif::kControlGpuInterruptMask |
+                          IopSif::kControlMsInterruptMask |
+                          IopSif::kControlPs1ModeResetMask |
+                          IopSif::kControlMsClockMask)) ==
+                  (IopSif::kControlGpuInterruptMask |
+                   IopSif::kControlMsInterruptMask |
+                   IopSif::kControlPs1ModeResetMask |
+                   IopSif::kControlMsClockMask) &&
+              (iopValue & IopSif::kControlMsClockMask) == 0U &&
+              (eeValue & IopSif::kControlReadbackOnesMask) ==
+                  IopSif::kControlReadbackOnesMask,
+          "EE SIF_CTRL writes retain known control bits and force reserved readback");
+
+    const std::uint32_t iopWritten =
+        IopSif::kControlMsInterruptMask | IopSif::kControlGpuInterruptMask;
+    check(eeBus.iopBus().write32(iopAddress, iopWritten) &&
+              eeBus.read32(eeAddress, eeValue).succeeded() &&
+              eeValue == (IopSif::kControlReadbackOnesMask |
+                          IopSif::kControlMsClockMask | iopWritten),
+          "IOP SIF_CTRL writes share the modeled control state with the EE view");
+
+    eeBus.iopBus().reset();
+    check(eeBus.read32(eeAddress, eeValue).succeeded() &&
+              eeValue == (IopSif::kControlReadbackOnesMask |
+                          IopSif::kControlMsClockMask) &&
+              eeBus.iopBus().read32(iopAddress, iopValue) &&
+              iopValue == IopSif::kControlReadbackOnesMask,
+          "SIF_CTRL control state resets with the SIF mailboxes and FIFOs");
+}
+
 void testIopInterpreterUsesMmioBusAndReportsUnmappedDeviceFaults() {
     Fixture fixture;
     fixture.program({
@@ -411,6 +474,7 @@ int main() {
     testMemoryAccessAndAddressExceptions();
     testOverflowAndBranchDelayExceptionState();
     testCop0MovesAndRfe();
+    testSifControlRegisterReadbackViews();
     testIopInterpreterUsesMmioBusAndReportsUnmappedDeviceFaults();
     testIopInterruptControllerDeliversCp0Interrupt();
     testSifDmaInterruptsReachIopCpu();
