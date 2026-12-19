@@ -149,12 +149,10 @@ void IopTimers::processInterrupt(
     TimerState& timer = timers_[timerIndex];
     const std::uint32_t eventMask =
         compareEvent ? kModeCompareIrq : kModeOverflowIrq;
-    if ((timer.mode & eventMask) == 0U) return;
+    if ((timer.mode & eventMask) == 0U || !timer.interruptEnabled) return;
 
     if (compareEvent) timer.compareRaised = true;
     else timer.overflowRaised = true;
-
-    if (!timer.interruptEnabled) return;
 
     const bool repeat = (timer.mode & kModeRepeat) != 0U;
     const bool toggle = (timer.mode & kModeToggle) != 0U;
