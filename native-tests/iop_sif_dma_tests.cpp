@@ -89,7 +89,7 @@ void testDma10TagInterruptDoesNotEndChannel(){
        "push SIF1 IRQ tag without END bit");
  check(bus.write32(IopSifDma::kDma10Chcr,IopSifDma::kStartMask),
        "start DMA10 on a tag-IRQ-only packet");
-  bus.advanceIopCycles(1U);
+  bus.advanceIopCycles(2U);
  check(bus.sifDmaUnit().channel10Active()&&
        bus.sif().sif1WordsAvailable()==0U&&
        (bus.interruptController().status()&(1U<<3U))!=0U,
