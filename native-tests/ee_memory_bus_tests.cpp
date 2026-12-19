@@ -18,6 +18,23 @@ void check(bool condition, const char* message) {
     }
 }
 
+void enableIopSifCompletionInterrupt(
+    droidsx2::core::ps2::IopMemoryBus& bus,
+    bool sif1,
+    const char* description) {
+    using droidsx2::core::ps2::IopSifDma;
+    const std::uint32_t channelMask = sif1
+        ? IopSifDma::kDma2Channel10Mask
+        : IopSifDma::kDma2Channel9Mask;
+    check(
+        bus.write32(IopSifDma::kDmaInterruptControlGlobal,
+                    IopSifDma::kDmaGlobalInterruptEnableMask) &&
+        bus.write32(IopSifDma::kDmaInterruptControl,
+                    IopSifDma::kDmaMasterEnableMask) &&
+        bus.write32(IopSifDma::kDmaInterruptControl2, channelMask),
+        description);
+}
+
 void installMapping(droidsx2::core::ps2::EeCop0& cop0,
                     std::uint32_t index,
                     std::uint32_t virtualBase,
@@ -3376,6 +3393,8 @@ void testIopDma9Sif0EeD5EndToEndUnderflowResume() {
     EeCop0 cop0;
     cop0.reset();
     EeMemoryBus bus(memory, cop0);
+    enableIopSifCompletionInterrupt(
+        bus.iopBus(), false, "enable IOP DMA9 completion IRQ for backpressure test");
 
     constexpr std::uint32_t descriptor = 0x00004000U;
     constexpr std::uint32_t iopPayload = 0x00008000U;
@@ -3464,6 +3483,8 @@ void testIopDma9Sif0EeD5EndToEndTransfer() {
     EeCop0 cop0;
     cop0.reset();
     EeMemoryBus bus(memory, cop0);
+    enableIopSifCompletionInterrupt(
+        bus.iopBus(), false, "enable IOP DMA9 completion IRQ for end-to-end test");
 
     constexpr std::uint32_t descriptor = 0x00002000U;
     constexpr std::uint32_t iopPayload = 0x00003000U;
@@ -3904,6 +3925,8 @@ void testSif1EeDmaSourceChainFeedsIopDma10AcrossFifoBackpressure() {
     EeCop0 cop0;
     cop0.reset();
     EeMemoryBus bus(memory, cop0);
+    enableIopSifCompletionInterrupt(
+        bus.iopBus(), true, "enable IOP DMA10 completion IRQ for backpressure test");
 
     constexpr std::uint32_t source = 0x00024000U;
     constexpr std::uint32_t destination = 0x00008000U;
