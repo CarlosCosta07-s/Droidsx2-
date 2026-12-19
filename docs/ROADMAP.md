@@ -152,6 +152,8 @@ Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte 
 - [x] Validar readback de índices PSMT8, PSMT4, PSMT8H, PSMT4HL e PSMT4HH pela rota VIF1/FDR + DMAC D1, incluindo a ordem dos bytes/nibbles e os campos altos preservados na RAM EE.
 - [x] Validar wrap circular de destino SPR no canal D1 ao cruzar o limite de 16 KiB da scratchpad.
 - [x] Rejeitar destino D1 fora dos 32 MiB de RAM antes de retirar dados da FIFO VIF1; testar BEIS e preservação do FQC.
+- [x] Implementar a primeira fatia de D1 em destination-chain: ler descritores fornecidos pelo fluxo VIF1, aceitar CNT/CNTS/END, endereçar payloads por ADDR/SPR, atualizar MADR/QWC/CHCR.TAG e encerrar por END ou TIE+IRQ; validar cadeia com três blocos e rejeição dos IDs de source-chain.
+- [ ] Completar D1 destination-chain com CNTS/stall control confirmado por traços, interrupção IRQ por tag, e temporização; implementar MFIFO/interleave separadamente. TTE de source-chain não se aplica ao modo de destino.
 - [ ] Implementar DMA D1 encadeado, validar CSM1 com capturas/traços reais, conversões entre formatos e temporização real. O rasterizador de texturas ainda não está implementado.
 
 ## DMAC — estado de implementação

@@ -44,6 +44,8 @@ void EeDmac::reset() noexcept {
     vif1Asr1_ = 0U;
     vif1TransferRemaining_ = 0U;
     vif1TransferActive_ = false;
+    vif1DestinationTagLoaded_ = false;
+    vif1DestinationStopAfterPayload_ = false;
     gifChcr_ = 0U;
     gifMadr_ = 0U;
     gifQwc_ = 0U;
@@ -173,6 +175,8 @@ bool EeDmac::writeFullRegister(
                     vif1Chcr_ = value;
                     vif1TransferActive_ = false;
                     vif1TransferRemaining_ = 0U;
+                    vif1DestinationTagLoaded_ = false;
+                    vif1DestinationStopAfterPayload_ = false;
                 }
                 return true;
             }
@@ -268,12 +272,15 @@ void EeDmac::startVif1Transfer() noexcept {
         (vif1Chcr_ & kChcrModeMask) >> kChcrModeShift;
     const bool fromVif1ToEe =
         (vif1Chcr_ & kChcrDirectionMask) == 0U;
-    // The first implemented D1 path is normal-mode GS readback through VIF1.
-    // VIF1-to-GS uploads and DMA chains remain unsupported.
-    vif1TransferActive_ = mode == 0U && fromVif1ToEe;
-    vif1TransferRemaining_ = vif1TransferActive_
-        ? (vif1Qwc_ == 0U ? kNormalTransferQwcZero : vif1Qwc_)
-        : 0U;
+
+    // D1 destination-chain descriptors are supplied by the VIF1 peripheral,
+    // unlike GIF source-chain descriptors which are fetched from TADR.
+    vif1TransferActive_ = fromVif1ToEe && (mode == 0U || mode == 1U);
+    vif1TransferRemaining_ = !vif1TransferActive_ || mode == 1U
+        ? 0U
+        : (vif1Qwc_ == 0U ? kNormalTransferQwcZero : vif1Qwc_);
+    vif1DestinationTagLoaded_ = false;
+    vif1DestinationStopAfterPayload_ = false;
 }
 
 void EeDmac::failVif1Transfer() noexcept {
@@ -281,6 +288,8 @@ void EeDmac::failVif1Transfer() noexcept {
     vif1Chcr_ &= ~kChcrStartMask;
     vif1TransferActive_ = false;
     vif1TransferRemaining_ = 0U;
+    vif1DestinationTagLoaded_ = false;
+    vif1DestinationStopAfterPayload_ = false;
 }
 
 void EeDmac::completeVif1Transfer() noexcept {
@@ -288,6 +297,8 @@ void EeDmac::completeVif1Transfer() noexcept {
     status_ |= (1U << hardware_data::ee::kEeDmaChannels[1].number);
     vif1TransferActive_ = false;
     vif1TransferRemaining_ = 0U;
+    vif1DestinationTagLoaded_ = false;
+    vif1DestinationStopAfterPayload_ = false;
 }
 
 void EeDmac::startGifTransfer() noexcept {
@@ -690,9 +701,10 @@ void EeDmac::serviceVif1Readback(
         (vif1Chcr_ & kChcrModeMask) >> kChcrModeShift;
     const bool fromVif1ToEe =
         (vif1Chcr_ & kChcrDirectionMask) == 0U;
-    if (mode != 0U || !fromVif1ToEe) {
+    if (!fromVif1ToEe || (mode != 0U && mode != 1U)) {
         return;
     }
+    const bool destinationChain = mode == 1U;
 
     const auto addAddress = [](std::uint32_t base,
                                std::uint32_t& result) noexcept {
@@ -716,25 +728,100 @@ void EeDmac::serviceVif1Readback(
         return true;
     };
 
-    for (std::size_t transferred = 0U;
-         transferred < qwordBudget && vif1TransferRemaining_ != 0U;
-         ++transferred) {
-        // Preserve the device-to-memory stall while the VIF1 source FIFO is
-        // empty. Destination validation is meaningful only once a QW exists.
+    const std::uint32_t tagQwcMask = hardware_data::ee::kDmaTagFields[0].mask;
+    const std::uint32_t tagIdMask = hardware_data::ee::kDmaTagFields[2].mask;
+    const std::uint32_t tagIdShift = hardware_data::ee::kDmaTagFields[2].shift;
+    const std::uint32_t tagIrqMask = hardware_data::ee::kDmaTagFields[3].mask;
+    const std::uint32_t tagAddressMask =
+        hardware_data::ee::kDmaTagFields[4].mask;
+    const std::uint32_t tagSprMask =
+        hardware_data::ee::kDmaTagFields[5].mask;
+
+    std::size_t workDone = 0U;
+    while (workDone < qwordBudget && vif1TransferActive_) {
+        if (destinationChain && !vif1DestinationTagLoaded_) {
+            // In destination-chain mode the VIF1 peripheral supplies the
+            // descriptor QW. TADR is not a source-chain tag-list pointer.
+            if (!isVif1QwordAvailable(context)) {
+                return;
+            }
+
+            std::uint64_t tagLow = 0U;
+            std::uint64_t tagHigh = 0U;
+            if (!readVif1Qword(context, tagLow, tagHigh)) {
+                return;
+            }
+            (void)tagHigh;
+            ++workDone;
+
+            const std::uint32_t tagHeader =
+                static_cast<std::uint32_t>(tagLow);
+            const std::uint32_t tagId =
+                (tagHeader & tagIdMask) >> tagIdShift;
+            const std::uint32_t tagQwc = tagHeader & tagQwcMask;
+            const bool tagIrq = (tagHeader & tagIrqMask) != 0U;
+
+            // PS2 destination chains define CNT, CNTS and END. Source-chain
+            // IDs such as NEXT/CALL/RET have no meaning in this direction.
+            if (tagId != 0U && tagId != 1U && tagId != 7U) {
+                failVif1Transfer();
+                return;
+            }
+
+            const std::uint32_t tagAddress =
+                static_cast<std::uint32_t>(tagLow >> 32U);
+            vif1Madr_ = tagAddress & (tagAddressMask | tagSprMask);
+            vif1TransferRemaining_ = tagQwc;
+            vif1Qwc_ = tagQwc;
+            vif1Chcr_ = (vif1Chcr_ & 0x0000FFFFU) |
+                (tagHeader & 0xFFFF0000U);
+            vif1DestinationTagLoaded_ = true;
+            vif1DestinationStopAfterPayload_ =
+                tagId == 7U ||
+                (((vif1Chcr_ & kChcrTagInterruptMask) != 0U) && tagIrq);
+
+            if (vif1TransferRemaining_ == 0U) {
+                const bool finish = vif1DestinationStopAfterPayload_;
+                vif1DestinationTagLoaded_ = false;
+                vif1DestinationStopAfterPayload_ = false;
+                if (finish) {
+                    completeVif1Transfer();
+                    return;
+                }
+                continue;
+            }
+        }
+
+        if (!destinationChain && vif1TransferRemaining_ == 0U) {
+            completeVif1Transfer();
+            return;
+        }
+
+        if (destinationChain && vif1TransferRemaining_ == 0U) {
+            const bool finish = vif1DestinationStopAfterPayload_;
+            vif1DestinationTagLoaded_ = false;
+            vif1DestinationStopAfterPayload_ = false;
+            if (finish) {
+                completeVif1Transfer();
+                return;
+            }
+            continue;
+        }
+
+        // An empty peripheral FIFO stalls D1 without consuming QWC or
+        // turning a not-yet-ready GS/VIF1 source into a bus error.
         if (!isVif1QwordAvailable(context)) {
             return;
         }
         if (!isValidVif1DestinationQword(vif1Madr_)) {
-            // Validate before popping the peripheral FIFO: an invalid RAM
-            // address must not destroy readback data that the CPU can retry.
+            // Validate before popping the payload so an invalid destination
+            // does not destroy a source QW that remains in the peripheral.
             failVif1Transfer();
             return;
         }
 
         std::uint64_t low = 0U;
         std::uint64_t high = 0U;
-        // An unavailable FDR word stalls D1 without consuming QWC or
-        // converting a not-yet-ready GS transfer into a DMA bus error.
         if (!readVif1Qword(context, low, high)) {
             return;
         }
@@ -751,9 +838,24 @@ void EeDmac::serviceVif1Readback(
         vif1Madr_ = nextAddress;
         --vif1TransferRemaining_;
         vif1Qwc_ = vif1TransferRemaining_ & 0x0000FFFFU;
+        ++workDone;
+
+        if (!destinationChain && vif1TransferRemaining_ == 0U) {
+            completeVif1Transfer();
+            return;
+        }
+        if (destinationChain && vif1TransferRemaining_ == 0U) {
+            const bool finish = vif1DestinationStopAfterPayload_;
+            vif1DestinationTagLoaded_ = false;
+            vif1DestinationStopAfterPayload_ = false;
+            if (finish) {
+                completeVif1Transfer();
+                return;
+            }
+        }
     }
 
-    if (vif1TransferRemaining_ == 0U) {
+    if (!destinationChain && vif1TransferRemaining_ == 0U) {
         completeVif1Transfer();
     }
 }

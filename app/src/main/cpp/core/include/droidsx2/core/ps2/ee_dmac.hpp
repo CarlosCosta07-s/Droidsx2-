@@ -161,6 +161,8 @@ private:
     std::uint32_t vif1Asr1_ = 0U;
     std::uint32_t vif1TransferRemaining_ = 0U;
     bool vif1TransferActive_ = false;
+    bool vif1DestinationTagLoaded_ = false;
+    bool vif1DestinationStopAfterPayload_ = false;
 
     std::uint32_t gifChcr_ = 0U;
     std::uint32_t gifMadr_ = 0U;
