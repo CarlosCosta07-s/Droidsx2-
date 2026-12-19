@@ -162,7 +162,8 @@ void testGifAndGsTables() {
               gs::kA_DRegisters[54].value == 0x62U,
           "GS A+D table spans primitive and LABEL register identifiers");
     check(gs::kPsmct32 == 0U && gs::kPsmct24 == 1U &&
-              gs::kPsmct16 == 2U && gs::kPsmt8 == 19U &&
+              gs::kPsmct16 == 2U && gs::kPsmct16s == 0x0AU &&
+              gs::kPsmt8 == 19U &&
               gs::kPsmt4 == 20U,
           "named GS color and indexed storage modes match the PSM register enumeration");
 }

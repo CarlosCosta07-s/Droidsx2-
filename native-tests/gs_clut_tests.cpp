@@ -461,6 +461,75 @@ void uploadPaletteRow(EeMemoryBus& bus,
     }
 }
 
+
+void testGifImageUploadsPsmct16sThroughItsSwizzledAddressPath() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t paletteBase = 0x2AU;
+    constexpr std::uint32_t paletteX = 32U;
+    constexpr std::uint32_t paletteY = 7U;
+    std::array<std::uint16_t, 16U> palette{};
+    for (std::uint32_t i = 0U; i < palette.size(); ++i) {
+        palette[i] = static_cast<std::uint16_t>(0x8101U + i * 0x0101U);
+    }
+
+    const std::uint64_t bitbltbuf =
+        (static_cast<std::uint64_t>(paletteBase) << 32U) |
+        (1ULL << 48U) |
+        (static_cast<std::uint64_t>(hardware_data::gs::kPsmct16s) << 56U);
+    const std::uint64_t trxpos =
+        (static_cast<std::uint64_t>(paletteX) << 32U) |
+        (static_cast<std::uint64_t>(paletteY) << 48U);
+    const std::uint64_t trxreg = 16ULL | (1ULL << 32U);
+    check(bus.write64(0xB2000500U, bitbltbuf).succeeded() &&
+              bus.write64(0xB2000510U, trxpos).succeeded() &&
+              bus.write64(0xB2000520U, trxreg).succeeded() &&
+              bus.write64(0xB2000530U, 0U).succeeded(),
+          "configure a 16-pixel PSMCT16S host-to-local transfer");
+    check(bus.gsImageTransferPixelsRemaining() == 16U,
+          "TRXDIR accepts PSMCT16S as a supported 16-bit transfer");
+
+    constexpr std::uint64_t imageTag =
+        2ULL | (1ULL << 15U) | (2ULL << 58U);
+    check(bus.write128(0xB0006000U, imageTag, 0U).succeeded(),
+          "begin a two-qword GIF IMAGE transfer for PSMCT16S");
+    for (std::uint32_t qword = 0U; qword < 2U; ++qword) {
+        const std::uint32_t offset = qword * 8U;
+        std::uint64_t low = 0U;
+        std::uint64_t high = 0U;
+        for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+            low |= static_cast<std::uint64_t>(palette[offset + lane]) <<
+                   (lane * 16U);
+            high |= static_cast<std::uint64_t>(palette[offset + 4U + lane]) <<
+                    (lane * 16U);
+        }
+        check(bus.write128(0xB0006000U, low, high).succeeded(),
+              "upload eight PSMCT16S pixels through each GIF IMAGE qword");
+    }
+    check(bus.gsImageTransferPixelsRemaining() == 0U,
+          "GIF IMAGE consumes the full PSMCT16S transfer rectangle");
+
+    const std::uint64_t tex0 = makeTex0(
+        hardware_data::gs::kPsmt4, paletteBase,
+        hardware_data::gs::kClutPsmct16s, 1U, 2U, 1U);
+    const std::uint64_t texclut = makeTexclut(1U, 2U, paletteY);
+    check(bus.write64(0xB20001C0U, texclut).succeeded() &&
+              bus.write64(0xB2000060U, tex0).succeeded(),
+          "load CSM2 CPSM16S entries from the GIF-uploaded swizzled row");
+
+    for (std::uint32_t i = 0U; i < palette.size(); ++i) {
+        GsClutEntry entry{};
+        check(bus.readGsClutEntry(32U + i, entry) &&
+                  entry.valid &&
+                  entry.colorStorageMode == hardware_data::gs::kClutPsmct16s &&
+                  entry.rawValue == palette[i],
+              "CPSM16S CLUT lookup reads each uploaded PSMCT16S palette entry");
+    }
+}
+
 void testPsmt8hAndPsmt4hExtractIndicesFromPsmct32HighLanes() {
     GsLocalMemory memory;
     constexpr std::uint32_t paletteBase = 0x30U;
@@ -1135,6 +1204,7 @@ int main() {
     testPsmt8Csm2CsaUsesExtendedTemporaryClutAndResolvesIndices();
     testPsmt4Csm2HonorsCsaAndResolvesNibbleIndices();
     testCsm2SupportsPsmct32AndPsmct24Palettes();
+    testGifImageUploadsPsmct16sThroughItsSwizzledAddressPath();
     testPsmt8hAndPsmt4hExtractIndicesFromPsmct32HighLanes();
     testPsmct16sSwizzleAndCsm2PaletteLookup();
     testTexaExpandsCpsm16AndCpsm24AndPreservesCpsm32();

@@ -602,6 +602,7 @@ void EeMemoryBus::applyGsRegisterValue(
             validTransferGeometry = (gsTransferWidth_ & 7U) == 0U;
             break;
         case hardware_data::gs::kPsmct16:
+        case hardware_data::gs::kPsmct16s:
             validTransferGeometry = (gsTransferWidth_ & 3U) == 0U;
             break;
         case hardware_data::gs::kPsmt8:
@@ -706,7 +707,8 @@ void EeMemoryBus::applyGifImageWrite(
         return;
     }
 
-    if (gsTransferPixelStorageMode_ == hardware_data::gs::kPsmct16) {
+    if (gsTransferPixelStorageMode_ == hardware_data::gs::kPsmct16 ||
+        gsTransferPixelStorageMode_ == hardware_data::gs::kPsmct16s) {
         const std::uint16_t pixels[8] = {
             static_cast<std::uint16_t>(low),
             static_cast<std::uint16_t>(low >> 16U),
@@ -819,6 +821,11 @@ void EeMemoryBus::applyGsTransferPixel(std::uint32_t pixel) noexcept {
         break;
     case hardware_data::gs::kPsmct16:
         stored = gsLocalMemory_.writePsmct16Pixel(
+            gsTransferBaseBlock_, gsTransferBufferWidth_, x, y,
+            static_cast<std::uint16_t>(pixel));
+        break;
+    case hardware_data::gs::kPsmct16s:
+        stored = gsLocalMemory_.writePsmct16sPixel(
             gsTransferBaseBlock_, gsTransferBufferWidth_, x, y,
             static_cast<std::uint16_t>(pixel));
         break;

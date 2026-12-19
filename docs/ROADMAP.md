@@ -98,7 +98,7 @@ Critério de saída: interpretador EE validado por testes determinísticos, com 
 - [ ] Validar sincronização entre EE, IOP, VUs e dispositivos.
 
 ## M4 — Vídeo, áudio e mídia
-- [ ] Completar o conjunto de registradores e o caminho de comandos do GS; os uploads host→local PSMCT32/PSMCT16 por GIF IMAGE têm cobertura determinística, mas ainda não existe rasterizador.
+- [ ] Completar o conjunto de registradores e o caminho de comandos do GS; os uploads host→local PSMCT32/PSMCT16/PSMCT16S por GIF IMAGE têm cobertura determinística, mas ainda não existe rasterizador.
 - [ ] Criar backend gráfico Android próprio, inicialmente com caminho de diagnóstico.
 - [ ] Implementar SPU2, mixagem e saída Android.
 - [ ] Implementar leitura de mídia CD/DVD através de URIs concedidas pelo usuário.
@@ -134,6 +134,7 @@ Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte 
 - [x] Decodificar descritores REGLIST e encaminhar escritas de registradores GS pelos caminhos Path 2 e Path 3, com cobertura unitária e integração DMAC→GIF→GS.
 - [x] Encaminhar payloads IMAGE/IMAGE2 Path 2/Path 3 para transferências host→local PSMCT32, incluindo BITBLTBUF, TRXPOS, TRXREG, TRXDIR, empacotamento de QWs e mapeamento local swizzled por página/bloco/coluna.
 - [x] Implementar transferências host→local PSMCT16, com páginas 64×64, blocos 16×8, armazenamento de dois pixels por palavra de 32 bits e regressão de limites de página/VRAM.
+- [ ] Integrar PSMCT16S a GIF IMAGE/IMAGE2 com a permutação de blocos própria e validar a leitura subsequente pela CLUT CSM2 CPSM16S.
 - [x] Implementar transferências host→local PSMCT24: fluxo RGB de 24 bits contínuo entre QWs, endereçamento swizzled compartilhado com PSMCT32 e preservação do byte superior da VRAM.
 - [x] Armazenar índices PSMT8 em transferências GIF IMAGE/IMAGE2, com páginas de 128×64, blocos de 16×16, bytes swizzled e wrap de VRAM. O núcleo já resolve os índices via CLUT CSM2 e TEXA; a amostragem ainda não alimenta um rasterizador.
 - [x] Armazenar índices PSMT4 em transferências GIF IMAGE/IMAGE2, com páginas de 128×128, blocos de 32×16, empacotamento de dois índices por byte, swizzle de nibbles, preservação da meia-palavra adjacente e wrap de VRAM. O núcleo já resolve os índices via CLUT CSM2 e TEXA; a amostragem ainda não alimenta um rasterizador.

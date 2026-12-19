@@ -743,6 +743,7 @@ inline constexpr std::uint8_t kRegisterTrxdir = 0x53U;
 inline constexpr std::uint8_t kPsmct32 = 0x00U;
 inline constexpr std::uint8_t kPsmct24 = 0x01U;
 inline constexpr std::uint8_t kPsmct16 = 0x02U;
+inline constexpr std::uint8_t kPsmct16s = 0x0AU;
 inline constexpr std::uint8_t kPsmt8 = 0x13U;
 inline constexpr std::uint8_t kPsmt4 = 0x14U;
 inline constexpr std::uint8_t kPsmt8h = 0x1BU;
