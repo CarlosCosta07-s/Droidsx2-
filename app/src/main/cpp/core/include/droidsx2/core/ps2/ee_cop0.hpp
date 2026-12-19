@@ -57,6 +57,12 @@ public:
     static constexpr std::uint32_t kStatusExl = 1U << 1U;
     static constexpr std::uint32_t kStatusErl = 1U << 2U;
     static constexpr std::uint32_t kStatusBev = 1U << 22U;
+    static constexpr std::uint32_t kStatusInterruptEnable = 1U << 0U;
+    static constexpr std::uint32_t kStatusIntcEnable = 1U << 10U;
+    static constexpr std::uint32_t kStatusDmacEnable = 1U << 11U;
+    static constexpr std::uint32_t kStatusExtendedInterruptEnable = 1U << 16U;
+    static constexpr std::uint32_t kHardwareInterruptMask =
+        kStatusIntcEnable | kStatusDmacEnable;
     static constexpr std::uint32_t kCauseBranchDelay = 1U << 31U;
     static constexpr std::uint32_t kEeProcessorId = 0x00002E20U;
 
@@ -101,6 +107,12 @@ public:
         std::uint32_t badAddress = 0U) noexcept;
 
     EeEretResult returnFromException() noexcept;
+
+    bool hardwareInterruptsEnabled(std::uint32_t pendingMask) const noexcept;
+    EeExceptionResult enterHardwareInterrupt(
+        std::uint32_t pendingMask,
+        std::uint32_t currentPc,
+        bool inBranchDelaySlot) noexcept;
 
     EeTlbResult translate(std::uint32_t virtualAddress, EeTlbAccess access) const noexcept;
     const EeTlb& tlb() const noexcept { return tlb_; }

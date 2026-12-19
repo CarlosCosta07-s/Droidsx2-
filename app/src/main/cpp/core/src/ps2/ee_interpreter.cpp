@@ -234,6 +234,29 @@ EeStepResult EeInterpreter::raiseMemoryException(
 
 EeStepResult EeInterpreter::step() noexcept {
     const std::uint32_t instructionPc = state_.pc;
+
+    // External EE interrupts are sampled at instruction boundaries. A pending
+    // branch must retire its delay slot before the interrupt is taken.
+    if (!state_.branchPending) {
+        const std::uint32_t pendingInterrupts =
+            memoryBus_.pendingCpuInterruptMask();
+        if (cop0_.hardwareInterruptsEnabled(pendingInterrupts)) {
+            const EeExceptionResult exception = cop0_.enterHardwareInterrupt(
+                pendingInterrupts, instructionPc, false);
+            state_.branchPending = false;
+
+            EeStepResult result{};
+            result.status = exception.entered ? EeStepStatus::Exception :
+                            EeStepStatus::BlockedByErrorLevel;
+            result.pcBefore = instructionPc;
+            result.pcAfter = exception.entered ? exception.vectorAddress :
+                                                 instructionPc;
+            result.exception = exception;
+            state_.pc = result.pcAfter;
+            return result;
+        }
+    }
+
     const bool inDelaySlot = state_.branchPending;
     const std::uint32_t delayedBranchTarget = state_.branchTarget;
     state_.branchPending = false;

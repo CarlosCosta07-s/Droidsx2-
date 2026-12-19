@@ -339,7 +339,26 @@ void EeMemoryBus::dispatchGifAdWrite(
 
 void EeMemoryBus::advanceCycles(std::uint32_t cycles) noexcept {
     timers_.advanceCycles(cycles);
+    constexpr std::uint32_t kTimerInterruptFlags = (1U << 10U) | (1U << 11U);
+    for (std::uint8_t timer = 0U; timer < 4U; ++timer) {
+        if ((timers_.mode(timer) & kTimerInterruptFlags) != 0U) {
+            intc_.raise(static_cast<std::uint8_t>(9U + timer));
+        }
+    }
     serviceDmac();
+}
+
+std::uint32_t EeMemoryBus::pendingCpuInterruptMask() const noexcept {
+    constexpr std::uint32_t kIntcCpuInterrupt = 1U << 10U;
+    constexpr std::uint32_t kDmacCpuInterrupt = 1U << 11U;
+    std::uint32_t pending = 0U;
+    if (intc_.interruptPending()) {
+        pending |= kIntcCpuInterrupt;
+    }
+    if (dmac_.interruptPending()) {
+        pending |= kDmacCpuInterrupt;
+    }
+    return pending;
 }
 
 bool EeMemoryBus::readDmaQword(
@@ -411,6 +430,9 @@ bool EeMemoryBus::readDevice(
     std::uint32_t physicalAddress,
     std::uint8_t width,
     std::uint64_t& value) const noexcept {
+    if (intc_.readRegister(physicalAddress, width, value)) {
+        return true;
+    }
     if (dmac_.readRegister(physicalAddress, width, value)) {
         return true;
     }
@@ -470,6 +492,9 @@ bool EeMemoryBus::writeDevice(
     std::uint32_t physicalAddress,
     std::uint8_t width,
     std::uint64_t value) noexcept {
+    if (intc_.writeRegister(physicalAddress, width, value)) {
+        return true;
+    }
     if (dmac_.writeRegister(physicalAddress, width, value)) {
         serviceDmac();
         return true;

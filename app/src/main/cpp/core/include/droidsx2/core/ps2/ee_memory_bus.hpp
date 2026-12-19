@@ -2,6 +2,7 @@
 
 #include "droidsx2/core/ps2/ee_cop0.hpp"
 #include "droidsx2/core/ps2/ee_dmac.hpp"
+#include "droidsx2/core/ps2/ee_intc.hpp"
 #include "droidsx2/core/ps2/gif_unit.hpp"
 #include "droidsx2/core/ps2/ee_memory.hpp"
 #include "droidsx2/core/ps2/ee_timers.hpp"
@@ -101,7 +102,10 @@ public:
     /** Advances the provisional EE clock and services pending device DMA. */
     void advanceCycles(std::uint32_t cycles) noexcept;
     const EeTimers& timers() const noexcept { return timers_; }
+    const EeIntc& intcUnit() const noexcept { return intc_; }
     const EeDmac& dmacUnit() const noexcept { return dmac_; }
+    void raiseIntcInterrupt(std::uint8_t source) noexcept { intc_.raise(source); }
+    std::uint32_t pendingCpuInterruptMask() const noexcept;
     const GifUnit& gifUnit() const noexcept { return gif_; }
     bool gsBusDirectionToEe() const noexcept { return gif_.busDirectionToEe(); }
     bool gsOperationHeld() const noexcept { return gif_.operationHeld(); }
@@ -164,6 +168,7 @@ private:
     EeMemory& memory_;
     EeCop0& cop0_;
     EeTimers timers_{};
+    EeIntc intc_{};
     std::array<std::uint8_t, 0x100U> dmacExtension_{};
     std::array<std::uint8_t, 0x1000U> iopHardwarePage3_{};
     std::array<std::uint8_t, 0x1000U> gsRegisterPage0_{};

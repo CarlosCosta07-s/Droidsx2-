@@ -96,6 +96,20 @@ public:
     std::uint32_t gifMadr() const noexcept { return gifMadr_; }
     std::uint32_t gifQwc() const noexcept { return gifQwc_; }
     std::uint32_t status() const noexcept { return status_; }
+    bool interruptPending() const noexcept {
+        if ((control_ & kDmaEnableMask) == 0U ||
+            (enableRead_ & kMasterDisableMask) != 0U) {
+            return false;
+        }
+        constexpr std::uint32_t maskShift =
+            hardware_data::ee::kDmacStatusFields[4].shift;
+        const std::uint32_t flags =
+            status_ & hardware_data::ee::kDmacStatusFields[0].mask;
+        const std::uint32_t masks =
+            (status_ & hardware_data::ee::kDmacStatusFields[4].mask) >> maskShift;
+        return (flags & masks) != 0U ||
+               (status_ & kBusErrorInterruptMask) != 0U;
+    }
 
 private:
     bool registerValue(std::uint32_t alignedAddress,

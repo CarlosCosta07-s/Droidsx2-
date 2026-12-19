@@ -52,6 +52,9 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [x] Fazer memória EE, timers, controlador GIF e barramento GS/IOP consumirem a tabela de dados centralizada, mantendo toda a lógica de emulação em código próprio.
 - [x] Adicionar testes host para endereços, máscaras, valores de reset e enumerações do catálogo de hardware.
 - [x] Implementar banco inicial RCNT0–3 com count/mode/target/hold e divisores de clock.
+- [x] Implementar banco inicial INTC com INTC_STAT write-one-to-clear, INTC_MASK toggle-on-write e quinze fontes EE catalogadas.
+- [x] Separar as linhas externas INTC/DMAC no COP0: Status.IE/EIE e gates 0x400/0x800, Cause.IP, vetor de interrupção e amostragem na fronteira de instruções sem interromper branch delay slot.
+- [x] Encaminhar eventos de target/overflow dos quatro timers ao INTC; manter a interrupção DMAC independente, condicionada aos masks CIS/BEIS, DMAE e master enable.
 - [ ] Implementar MMIO completo, registradores DMA e semântica real de todos os dispositivos.
 
 Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o subconjunto inicial do interpretador EE estão integrados em `Ps2System` e cobertos por testes host. A ponte JNI também registra falhas de execução no Logcat Android com o contexto COP0 para facilitar a validação no aparelho. O interpretador ainda não é completo, as fontes especiais ERL, caches funcionais e controladora de interrupções continuam pendentes. A cache de código ARM64 já publica páginas RW→RX no alvo Android, mas essas páginas ainda não são executadas; a validação em aparelho e a comparação diferencial continuam pendentes. RCNT, PADDUW, HI1/LO1 e POR cobrem parte do trecho de reset com sincronismo provisório; a BIOS real ainda não foi executada ponta a ponta.
@@ -76,7 +79,7 @@ Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o sub
 - [ ] Completar a cobertura de instruções do interpretador EE, priorizando a execução real da BIOS antes de JIT.
 - [x] Medir blocos básicos concluídos no runner e expor os candidatos quentes no diagnóstico Android, preservando blocos que atravessam lotes de execução.
 - [x] Implementar branch delay, exceções iniciais e loads/stores escalares no subconjunto atual.
-- [ ] Completar exceções ERL, interrupções, instruções de memória especiais e comportamento completo de loads/stores.
+- [ ] Completar exceções ERL, demais fontes de interrupção e instruções de memória especiais e comportamento completo de loads/stores.
 - [x] Integrar avanço provisório de ciclos ao runner e registrar o banco RCNT0–3.
 - [ ] Substituir HBlank sintético de 18.800 ciclos por eventos reais do GS, implementar gates e encaminhar IRQs dos timers.
 - [ ] Criar testes de instruções e programas de teste controlados.
@@ -130,4 +133,5 @@ Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte 
 - [x] Implementar DMAC encadeado do canal GIF (D2) com REFE/CNT/NEXT/REF/REFS/CALL/RET/END, atualização de TADR/MADR, pilha ASR0/ASR1, CHCR.TAG e interrupção TIE+IRQ.
 - [x] Implementar bloqueio inicial de REFS pelo destino GIF/STADR, com retomada quando STADR é atualizado e testes de regressão.
 - [ ] Completar TTE, scratchpad SPR, política de stall/timing real e modos interleave/MFIFO; expandir para os demais canais.
-- [ ] Integrar interrupções DMAC ao INTC/COP0 e modelar temporização/arbitragem entre canais; completar TTE, scratchpad SPR, interleave e MFIFO.
+- [x] Encaminhar IRQ do DMAC por seu sinal de CPU/COP0 próprio, sem misturá-lo às fontes INTC; reconhecer máscara CIS e BEIS, DMAE e master enable.
+- [ ] Completar TTE, fontes SPR/scratchpad, temporização/arbitragem entre canais, interleave e MFIFO.

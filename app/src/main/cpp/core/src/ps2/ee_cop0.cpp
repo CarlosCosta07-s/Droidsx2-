@@ -17,6 +17,7 @@ constexpr std::uint32_t kContextBadVpnValueMask = 0x007FFFF0U;
 constexpr std::uint32_t kEntryHiVpn2Mask = 0xFFFFE000U;
 constexpr std::uint32_t kEntryHiAsidAndLowMask = 0x00001FFFU;
 constexpr std::uint32_t kGeneralExceptionOffset = 0x180U;
+constexpr std::uint32_t kInterruptExceptionOffset = 0x200U;
 constexpr std::uint32_t kTlbRefillOffset = 0x000U;
 constexpr std::uint32_t kNormalExceptionBase = 0x80000000U;
 constexpr std::uint32_t kBootstrapExceptionBase = 0xBFC00200U;
@@ -196,7 +197,10 @@ EeExceptionResult EeCop0::enterException(
     // general exception vector.
     const bool refill = !nested &&
         (code == EeExceptionCode::TlbLoad || code == EeExceptionCode::TlbStore);
-    const std::uint32_t offset = refill ? kTlbRefillOffset : kGeneralExceptionOffset;
+    const std::uint32_t offset = nested ? kGeneralExceptionOffset :
+        (refill ? kTlbRefillOffset :
+         (code == EeExceptionCode::Interrupt ? kInterruptExceptionOffset :
+                                               kGeneralExceptionOffset));
     const std::uint32_t base = (status & kStatusBev) != 0U ?
         kBootstrapExceptionBase : kNormalExceptionBase;
     const std::uint32_t vector = base + offset;
@@ -215,6 +219,34 @@ EeEretResult EeCop0::returnFromException() noexcept {
     status &= ~kStatusExl;
     registers_[Status] = status;
     return {true, false, registers_[Epc]};
+}
+
+bool EeCop0::hardwareInterruptsEnabled(
+    std::uint32_t pendingMask) const noexcept {
+    const std::uint32_t status = registers_[Status];
+    if ((status & (kStatusInterruptEnable | kStatusExtendedInterruptEnable)) !=
+            (kStatusInterruptEnable | kStatusExtendedInterruptEnable) ||
+        (status & (kStatusExl | kStatusErl)) != 0U) {
+        return false;
+    }
+    return (status & pendingMask & kHardwareInterruptMask) != 0U;
+}
+
+EeExceptionResult EeCop0::enterHardwareInterrupt(
+    std::uint32_t pendingMask,
+    std::uint32_t currentPc,
+    bool inBranchDelaySlot) noexcept {
+    const std::uint32_t causeMask = pendingMask & kHardwareInterruptMask;
+    if (causeMask == 0U) {
+        return {false, false, false, currentPc};
+    }
+
+    // INTC and DMAC are distinct EE interrupt inputs. The selected source
+    // appears in Cause.IP while ExcCode remains the architectural interrupt
+    // exception code (zero).
+    registers_[Cause] = causeMask;
+    return enterException(
+        EeExceptionCode::Interrupt, currentPc, inBranchDelaySlot);
 }
 
 EeTlbResult EeCop0::translate(std::uint32_t virtualAddress, EeTlbAccess access) const noexcept {

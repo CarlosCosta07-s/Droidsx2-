@@ -1,0 +1,223 @@
+#include "droidsx2/core/ps2/ee_cop0.hpp"
+#include "droidsx2/core/ps2/ee_interpreter.hpp"
+#include "droidsx2/core/ps2/ee_memory.hpp"
+#include "droidsx2/core/ps2/ee_memory_bus.hpp"
+
+#include <cstdint>
+#include <iostream>
+
+namespace {
+int failures = 0;
+
+void check(bool condition, const char* message) {
+    if (!condition) {
+        ++failures;
+        std::cerr << "[FAIL] " << message << '\n';
+    }
+}
+
+void testIntcRegistersAndMasking() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    bus.raiseIntcInterrupt(2U);
+    std::uint32_t value = 0U;
+    check(bus.read32(0xB000F000U, value).succeeded() && value == (1U << 2U),
+          "INTC_STAT latches source 2 independently of its mask");
+    check(bus.pendingCpuInterruptMask() == 0U,
+          "a pending but masked INTC source does not assert the CPU line");
+
+    check(bus.write32(0xB000F010U, 1U << 2U).succeeded(),
+          "INTC_MASK accepts a 32-bit toggle write");
+    check(bus.read32(0xB000F010U, value).succeeded() && value == (1U << 2U),
+          "INTC_MASK toggles the selected source on");
+    check(bus.pendingCpuInterruptMask() == EeCop0::kStatusIntcEnable,
+          "an unmasked INTC source asserts the distinct INTC CPU input");
+
+    check(bus.write32(0xB000F010U, 1U << 2U).succeeded() &&
+              bus.pendingCpuInterruptMask() == 0U,
+          "a second INTC_MASK write toggles the source off");
+
+    check(bus.write32(0xB000F010U, 1U << 2U).succeeded(),
+          "re-enable source 2 before clearing its status");
+    check(bus.write32(0xB000F000U, 1U << 2U).succeeded(),
+          "INTC_STAT clears a latched source with write-one-to-clear");
+    check(bus.read32(0xB000F000U, value).succeeded() && value == 0U &&
+              bus.pendingCpuInterruptMask() == 0U,
+          "cleared INTC_STAT no longer asserts the CPU input");
+
+    bus.raiseIntcInterrupt(14U);
+    check(bus.write8(0xB000F011U, 0x40U).succeeded(),
+          "byte write to INTC_MASK selects source 14 through lane one");
+    check(bus.pendingCpuInterruptMask() == EeCop0::kStatusIntcEnable,
+          "subword INTC_MASK write updates the corresponding source bit");
+    check(bus.write8(0xB000F001U, 0x40U).succeeded() &&
+              bus.pendingCpuInterruptMask() == 0U,
+          "subword INTC_STAT write clears source 14 through write-one-to-clear");
+}
+
+void testTimerEventsFeedIntc() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t timer0Mode = 0xB0000010U;
+    constexpr std::uint32_t timer0Target = 0xB0000020U;
+    check(bus.write32(timer0Target, 2U).succeeded() &&
+              bus.write32(timer0Mode, 0x180U).succeeded(),
+          "Timer 0 is configured to count and latch target interrupts");
+    bus.advanceCycles(4U);
+    check((bus.intcUnit().status() & (1U << 9U)) != 0U,
+          "Timer 0 target event raises INTC source 9");
+
+    check(bus.write32(0xB000F010U, 1U << 9U).succeeded(),
+          "unmask Timer 0 in INTC_MASK");
+    check(bus.pendingCpuInterruptMask() == EeCop0::kStatusIntcEnable,
+          "unmasked Timer 0 event asserts the INTC CPU input");
+}
+
+void testDmacInterruptIsSeparateAndGated() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t source = 0x00002000U;
+    check(memory.write64(source, 0U) && memory.write64(source + 8U, 0U),
+          "seed one GIF DMA source qword");
+    check(bus.write32(0xB000E000U, 1U).succeeded(),
+          "enable DMAC before the interrupt test");
+    check(bus.write32(0xB000E010U, 1U << 18U).succeeded(),
+          "toggle the channel-2 completion interrupt mask");
+    check(bus.write32(0xB000A010U, source).succeeded() &&
+              bus.write32(0xB000A020U, 1U).succeeded() &&
+              bus.write32(0xB000A000U, 0x101U).succeeded(),
+          "complete a normal one-qword GIF DMA");
+    check((bus.dmacUnit().status() & (1U << 2U)) != 0U,
+          "GIF DMA completion latches CIS for channel 2");
+    check(bus.pendingCpuInterruptMask() == EeCop0::kStatusDmacEnable,
+          "masked-in DMAC completion asserts the separate DMAC CPU input");
+
+    check(bus.write32(0xB000E000U, 0U).succeeded() &&
+              bus.pendingCpuInterruptMask() == 0U,
+          "clearing DMAE suppresses the DMAC CPU input without clearing CIS");
+    check(bus.write32(0xB000E000U, 1U).succeeded() &&
+              bus.pendingCpuInterruptMask() == EeCop0::kStatusDmacEnable,
+          "re-enabling DMAE restores the still-pending DMAC CPU input");
+    check(bus.write32(0xB000F590U, 1U << 16U).succeeded() &&
+              bus.pendingCpuInterruptMask() == 0U,
+          "the DMAC master-disable gate suppresses its CPU input");
+    check(bus.write32(0xB000F590U, 0U).succeeded() &&
+              bus.pendingCpuInterruptMask() == EeCop0::kStatusDmacEnable,
+          "clearing master-disable restores the DMAC CPU input");
+}
+
+void testCop0HardwareInterruptEntry() {
+    using namespace droidsx2::core::ps2;
+    EeCop0 cop0;
+    cop0.reset();
+
+    constexpr std::uint32_t status =
+        EeCop0::kStatusInterruptEnable |
+        EeCop0::kStatusExtendedInterruptEnable |
+        EeCop0::kStatusIntcEnable;
+    check(cop0.writeRegister(EeCop0::Status, status),
+          "enable IE, EIE and the INTC source gate");
+    check(cop0.hardwareInterruptsEnabled(EeCop0::kStatusIntcEnable),
+          "COP0 accepts the enabled INTC interrupt input");
+    check(!cop0.hardwareInterruptsEnabled(EeCop0::kStatusDmacEnable),
+          "COP0 keeps the DMAC input disabled when its Status gate is clear");
+
+    constexpr std::uint32_t interruptedPc = 0x80001000U;
+    const auto entered = cop0.enterHardwareInterrupt(
+        EeCop0::kStatusIntcEnable, interruptedPc, false);
+    check(entered.entered && entered.vectorAddress == 0x80000200U,
+          "level-0 INTC interrupt selects the normal interrupt vector");
+    check(cop0.readRegister(EeCop0::Cause) == EeCop0::kStatusIntcEnable,
+          "Cause records the INTC IP bit while ExcCode remains zero");
+    check(cop0.readRegister(EeCop0::Epc) == interruptedPc,
+          "hardware interrupt records the next instruction in EPC");
+    check((cop0.readRegister(EeCop0::Status) & EeCop0::kStatusExl) != 0U,
+          "hardware interrupt sets EXL");
+
+    cop0.reset();
+    cop0.writeRegister(EeCop0::Status,
+        EeCop0::kStatusBev | EeCop0::kStatusInterruptEnable |
+        EeCop0::kStatusExtendedInterruptEnable | EeCop0::kStatusDmacEnable);
+    const auto bootstrap = cop0.enterHardwareInterrupt(
+        EeCop0::kStatusDmacEnable, interruptedPc, false);
+    check(bootstrap.entered && bootstrap.vectorAddress == 0xBFC00400U,
+          "BEV selects the bootstrap interrupt vector");
+
+    cop0.reset();
+    cop0.writeRegister(EeCop0::Status, status | EeCop0::kStatusExl);
+    check(!cop0.hardwareInterruptsEnabled(EeCop0::kStatusIntcEnable),
+          "EXL masks further level-0 hardware interrupt entry");
+}
+
+void testInterpreterDefersInterruptUntilAfterDelaySlot() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+    interpreter.reset();
+
+    constexpr std::uint32_t branchPhysical = 0x00001000U;
+    constexpr std::uint32_t branchVirtual = 0x80001000U;
+    constexpr std::uint32_t beqZeroZeroOffsetOne = 0x10000001U;
+    check(memory.write32(branchPhysical, beqZeroZeroOffsetOne) &&
+              memory.write32(branchPhysical + 4U, 0U),
+          "seed a branch instruction and its delay-slot NOP");
+    interpreter.stateForTesting().pc = branchVirtual;
+
+    const auto branch = interpreter.step();
+    check(branch.status == EeStepStatus::Executed &&
+              interpreter.state().branchPending &&
+              interpreter.state().pc == branchVirtual + 4U,
+          "taken branch schedules its delay slot");
+
+    cop0.writeRegister(EeCop0::Status,
+        EeCop0::kStatusInterruptEnable |
+        EeCop0::kStatusExtendedInterruptEnable |
+        EeCop0::kStatusIntcEnable);
+    bus.raiseIntcInterrupt(0U);
+
+    const auto delaySlot = interpreter.step();
+    check(delaySlot.status == EeStepStatus::Executed &&
+              delaySlot.inBranchDelaySlot &&
+              interpreter.state().pc == branchVirtual + 8U,
+          "pending hardware interrupt does not skip the branch delay slot");
+
+    const auto interrupt = interpreter.step();
+    check(interrupt.status == EeStepStatus::Exception &&
+              interrupt.exception.vectorAddress == 0x80000200U,
+          "pending hardware interrupt is accepted at the next instruction boundary");
+    check(cop0.readRegister(EeCop0::Epc) == branchVirtual + 8U &&
+              cop0.readRegister(EeCop0::Cause) == EeCop0::kStatusIntcEnable,
+          "delay-slot retirement leaves the correct interrupt EPC and Cause");
+}
+
+} // namespace
+
+int main() {
+    testIntcRegistersAndMasking();
+    testTimerEventsFeedIntc();
+    testDmacInterruptIsSeparateAndGated();
+    testCop0HardwareInterruptEntry();
+    testInterpreterDefersInterruptUntilAfterDelaySlot();
+
+    if (failures != 0) {
+        std::cerr << failures << " EE interrupt test(s) failed.\n";
+        return 1;
+    }
+    std::cout << "All Droidsx2 EE interrupt tests passed.\n";
+    return 0;
+}
