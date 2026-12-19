@@ -810,6 +810,154 @@ void testVif1D1ReadbacksPsmct16AndPsmct16sToRamAndScratchpad() {
     runFormat(hardware_data::gs::kPsmct16s, 0x260U, 0U, true);
 }
 
+void testVif1D1ReadbacksPsmt8AndPsmt4Indices() {
+    using namespace droidsx2::core::ps2;
+
+    constexpr std::array<std::uint8_t, 16U> psmt8Indices{{
+        0x03U, 0x16U, 0x29U, 0x3CU, 0x4FU, 0x52U, 0x65U, 0x78U,
+        0x8BU, 0x9EU, 0xA1U, 0xB4U, 0xC7U, 0xDAU, 0xEDU, 0xF0U
+    }};
+    constexpr std::array<std::uint8_t, 32U> psmt4Indices{{
+        0x01U, 0x03U, 0x05U, 0x07U, 0x09U, 0x0BU, 0x0DU, 0x0FU,
+        0x0EU, 0x0CU, 0x0AU, 0x08U, 0x06U, 0x04U, 0x02U, 0x00U,
+        0x0FU, 0x0DU, 0x0BU, 0x09U, 0x07U, 0x05U, 0x03U, 0x01U,
+        0x00U, 0x02U, 0x04U, 0x06U, 0x08U, 0x0AU, 0x0CU, 0x0EU
+    }};
+
+    const auto runIndexedFormat = [](
+        std::uint32_t psm,
+        std::uint32_t sourceBlock,
+        const std::uint8_t* indices,
+        std::uint32_t pixelCount,
+        std::uint32_t bitsPerPixel,
+        std::uint32_t destination) {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        EeMemoryBus bus(memory, cop0);
+
+        constexpr std::uint32_t bitbltbuf = 0xB2000500U;
+        constexpr std::uint32_t trxpos = 0xB2000510U;
+        constexpr std::uint32_t trxreg = 0xB2000520U;
+        constexpr std::uint32_t trxdir = 0xB2000530U;
+        constexpr std::uint32_t hwreg = 0xB2000540U;
+        constexpr std::uint32_t busdir = 0xB2001040U;
+        constexpr std::uint32_t dmacCtrl = 0xB000E000U;
+        constexpr std::uint32_t dmacStat = 0xB000E010U;
+        constexpr std::uint32_t vif1Stat = 0xB0003C00U;
+        constexpr std::uint32_t vif1Madr = 0xB0009010U;
+        constexpr std::uint32_t vif1Qwc = 0xB0009020U;
+        constexpr std::uint32_t vif1Chcr = 0xB0009000U;
+
+        const std::uint64_t uploadConfig =
+            (static_cast<std::uint64_t>(sourceBlock) << 32U) |
+            (2ULL << 48U) |
+            (static_cast<std::uint64_t>(psm) << 56U);
+        check(bus.write64(bitbltbuf, uploadConfig).succeeded(),
+              "indexed D1 setup configures a two-unit GS destination buffer");
+        check(bus.write64(trxpos, 0U).succeeded(),
+              "indexed D1 setup selects the aligned destination origin");
+        check(bus.write64(trxreg,
+                          static_cast<std::uint64_t>(pixelCount) |
+                          (1ULL << 32U)).succeeded(),
+              "indexed D1 setup selects one complete readback quadword");
+        check(bus.write64(trxdir, 0U).succeeded(),
+              "indexed D1 setup opens host-to-local upload");
+
+        const std::uint32_t pixelsPerWord = 64U / bitsPerPixel;
+        const std::uint32_t uploadWordCount = pixelCount / pixelsPerWord;
+        bool uploadSucceeded = true;
+        for (std::uint32_t wordIndex = 0U;
+             wordIndex < uploadWordCount; ++wordIndex) {
+            std::uint64_t word = 0U;
+            for (std::uint32_t lane = 0U; lane < pixelsPerWord; ++lane) {
+                const std::uint32_t pixelIndex =
+                    wordIndex * pixelsPerWord + lane;
+                const std::uint32_t shift = lane * bitsPerPixel;
+                const std::uint32_t mask = (1U << bitsPerPixel) - 1U;
+                word |= static_cast<std::uint64_t>(indices[pixelIndex] & mask)
+                        << shift;
+            }
+            uploadSucceeded =
+                bus.write64(hwreg, word).succeeded() && uploadSucceeded;
+        }
+        check(uploadSucceeded,
+              "indexed D1 setup uploads every packed index through HWREG");
+
+        const std::uint64_t readbackConfig =
+            static_cast<std::uint64_t>(sourceBlock) |
+            (2ULL << 16U) |
+            (static_cast<std::uint64_t>(psm) << 24U);
+        check(bus.write64(bitbltbuf, readbackConfig).succeeded(),
+              "BITBLTBUF selects the indexed local-to-host source");
+        check(bus.write64(trxpos, 0U).succeeded(),
+              "TRXPOS selects the indexed source origin");
+        check(bus.write64(busdir, 1U).succeeded(),
+              "BUSDIR routes indexed GS data toward the EE");
+
+        check(bus.write32(vif1Madr, destination).succeeded() &&
+                  bus.write32(vif1Qwc, 1U).succeeded() &&
+                  bus.write32(vif1Chcr, EeDmac::kChcrStartMask).succeeded(),
+              "D1 starts a one-QW indexed readback before the GS is armed");
+        check(bus.write32(vif1Stat,
+                          hardware_data::ee::kVif1StatusFields[11].mask).succeeded(),
+              "VIF1 FDR selects FIFO-to-memory mode for indexed data");
+        check(bus.write64(trxdir, 1U).succeeded(),
+              "TRXDIR=1 opens the indexed local-to-host stream");
+
+        std::uint32_t stat = 0U;
+        check(bus.read32(vif1Stat, stat).succeeded() &&
+                  (stat & hardware_data::ee::kVif1StatusFields[11].mask) != 0U &&
+                  ((stat & hardware_data::ee::kVif1StatusFields[12].mask) >>
+                   hardware_data::ee::kVif1StatusFields[12].shift) == 1U,
+              "VIF1_STAT reports FDR and one indexed QW available in FQC");
+
+        // The device-to-RAM channel remains stalled while DMAC is disabled.
+        std::uint32_t chcr = 0U;
+        check(bus.read32(vif1Chcr, chcr).succeeded() &&
+                  (chcr & EeDmac::kChcrStartMask) != 0U,
+              "indexed D1 waits while the global DMA enable is clear");
+        check(bus.write32(dmacCtrl, 1U).succeeded(),
+              "enabling the DMAC resumes the indexed readback");
+
+        std::uint64_t actualLow = 0U;
+        std::uint64_t actualHigh = 0U;
+        const std::uint32_t destinationVirtual = 0x80000000U | destination;
+        check(bus.read128(destinationVirtual, actualLow, actualHigh).succeeded(),
+              "indexed D1 destination quadword can be read from EE RAM");
+
+        std::array<std::uint64_t, 2U> expected{};
+        for (std::uint32_t pixel = 0U; pixel < pixelCount; ++pixel) {
+            const std::uint32_t bitOffset = pixel * bitsPerPixel;
+            const std::uint64_t mask = (1ULL << bitsPerPixel) - 1ULL;
+            expected[bitOffset / 64U] |=
+                (static_cast<std::uint64_t>(indices[pixel]) & mask) <<
+                (bitOffset % 64U);
+        }
+        check(actualLow == expected[0U] && actualHigh == expected[1U],
+              "indexed D1 preserves the exact byte/nibble order in EE RAM");
+        check(bus.read32(vif1Chcr, chcr).succeeded() &&
+                  (chcr & EeDmac::kChcrStartMask) == 0U,
+              "indexed D1 clears STR after the readback quadword");
+        check(bus.read32(dmacStat, stat).succeeded() &&
+                  (stat & (1U << 1U)) != 0U,
+              "indexed D1 completion raises the channel-1 interrupt");
+        check(bus.readGsLocalToHostQword(actualLow, actualHigh) == false,
+              "indexed GS readback stream is exhausted after one QW");
+        check(bus.write32(vif1Stat, 0U).succeeded(),
+              "indexed D1 test clears FDR");
+        check(bus.write64(busdir, 0U).succeeded(),
+              "indexed D1 test restores BUSDIR");
+    };
+
+    runIndexedFormat(
+        hardware_data::gs::kPsmt8, 0x280U, psmt8Indices.data(),
+        static_cast<std::uint32_t>(psmt8Indices.size()), 8U, 0x6000U);
+    runIndexedFormat(
+        hardware_data::gs::kPsmt4, 0x2A0U, psmt4Indices.data(),
+        static_cast<std::uint32_t>(psmt4Indices.size()), 4U, 0x6020U);
+}
+
 void testGifDmaChannel2NormalTransfer() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -1940,6 +2088,7 @@ int main() {
     testBootstrapMmioAndEeRootCounters();
     testVif1D1DmaReadsGsLocalToHostIntoEeRam();
     testVif1D1ReadbacksPsmct16AndPsmct16sToRamAndScratchpad();
+    testVif1D1ReadbacksPsmt8AndPsmt4Indices();
     testGifDmaChannel2NormalTransfer();
     testGifDmaRegListDispatchesGsRegisters();
     testGifImageUploadPath2Psmct32PageWrap();
