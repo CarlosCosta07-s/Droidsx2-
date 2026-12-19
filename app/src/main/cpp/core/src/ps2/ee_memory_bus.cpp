@@ -1655,25 +1655,8 @@ bool EeMemoryBus::readDevice(
     }
 
     if (physicalAddress >= kIopHardwarePage3Start &&
-        physicalAddress < kIopHardwarePage3End &&
-        width <= 8U &&
-        physicalAddress + width <= kIopHardwarePage3End) {
-        const std::uint32_t offset = physicalAddress - kIopHardwarePage3Start;
-        if (width == 1U && physicalAddress == hardware_data::iop::kToolConfigSwitches) {
-            value = hardware_data::iop::kToolConfigSwitchesReadback;
-            return true;
-        }
-        if (width == 1U && physicalAddress == hardware_data::iop::kToolBoardId) {
-            value = hardware_data::iop::kToolBoardIdReadback;
-            return true;
-        }
-
-        value = 0U;
-        for (std::uint8_t byte = 0U; byte < width; ++byte) {
-            value |= static_cast<std::uint64_t>(iopHardwarePage3_[offset + byte]) <<
-                     (static_cast<std::uint32_t>(byte) * 8U);
-        }
-        return true;
+        physicalAddress < kIopHardwarePage3End) {
+        return iopBus_.read(physicalAddress, width, value);
     }
 
     if (physicalAddress >= kDmacExtensionStart &&
@@ -1739,15 +1722,8 @@ bool EeMemoryBus::writeDevice(
     }
 
     if (physicalAddress >= kIopHardwarePage3Start &&
-        physicalAddress < kIopHardwarePage3End &&
-        width <= 8U &&
-        physicalAddress + width <= kIopHardwarePage3End) {
-        const std::uint32_t offset = physicalAddress - kIopHardwarePage3Start;
-        for (std::uint8_t byte = 0U; byte < width; ++byte) {
-            iopHardwarePage3_[offset + byte] = static_cast<std::uint8_t>(
-                (value >> (static_cast<std::uint32_t>(byte) * 8U)) & 0xFFU);
-        }
-        return true;
+        physicalAddress < kIopHardwarePage3End) {
+        return iopBus_.write(physicalAddress, width, value);
     }
 
     if (physicalAddress >= kDmacExtensionStart &&

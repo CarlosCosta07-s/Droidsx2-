@@ -7,7 +7,7 @@
 #include "droidsx2/core/ps2/gs_local_memory.hpp"
 #include "droidsx2/core/ps2/gs_clut.hpp"
 #include "droidsx2/core/ps2/ee_memory.hpp"
-#include "droidsx2/core/ps2/iop_memory.hpp"
+#include "droidsx2/core/ps2/iop_memory_bus.hpp"
 #include "droidsx2/core/ps2/ee_timers.hpp"
 
 #include <array>
@@ -66,7 +66,7 @@ struct EeMemoryAccessResult final {
 class EeMemoryBus final {
 public:
     EeMemoryBus(EeMemory& memory, EeCop0& cop0)
-        : memory_(memory), cop0_(cop0), iopMemory_(memory) {}
+        : memory_(memory), cop0_(cop0), iopMemory_(memory), iopBus_(iopMemory_) {}
 
     static EeMmioRegion classifyMmioRegion(std::uint32_t physicalAddress) noexcept;
     static const char* mmioRegionName(EeMmioRegion region) noexcept;
@@ -109,6 +109,8 @@ public:
     const EeDmac& dmacUnit() const noexcept { return dmac_; }
     IopMemory& iopMemory() noexcept { return iopMemory_; }
     const IopMemory& iopMemory() const noexcept { return iopMemory_; }
+    IopMemoryBus& iopBus() noexcept { return iopBus_; }
+    const IopMemoryBus& iopBus() const noexcept { return iopBus_; }
     void raiseIntcInterrupt(std::uint8_t source) noexcept { intc_.raise(source); }
     std::uint32_t pendingCpuInterruptMask() const noexcept;
     const GifUnit& gifUnit() const noexcept { return gif_; }
@@ -259,10 +261,10 @@ private:
     EeMemory& memory_;
     EeCop0& cop0_;
     IopMemory iopMemory_;
+    IopMemoryBus iopBus_;
     EeTimers timers_{};
     EeIntc intc_{};
     std::array<std::uint8_t, 0x100U> dmacExtension_{};
-    std::array<std::uint8_t, 0x1000U> iopHardwarePage3_{};
     std::array<std::uint8_t, 0x1000U> gsRegisterPage0_{};
     std::array<std::uint32_t, 24U> vif1Registers_{};
     std::array<Vif1FifoQword, hardware_data::ee::kVif1FifoQwordCapacity>

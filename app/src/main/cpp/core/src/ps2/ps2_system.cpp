@@ -19,7 +19,7 @@ bool Ps2System::initialize(const std::string& biosPath, std::string* error) {
 
         auto candidateBus = std::make_unique<EeMemoryBus>(*candidateMemory, *candidateCop0);
         auto candidateIopInterpreter =
-            std::make_unique<IopInterpreter>(candidateBus->iopMemory());
+            std::make_unique<IopInterpreter>(candidateBus->iopBus());
         candidateIopInterpreter->reset();
 
         auto candidateInterpreter = std::make_unique<EeInterpreter>(*candidateBus, *candidateCop0);

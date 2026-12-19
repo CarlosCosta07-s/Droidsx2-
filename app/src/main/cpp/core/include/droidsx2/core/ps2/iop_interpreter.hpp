@@ -1,6 +1,6 @@
 #pragma once
 
-#include "droidsx2/core/ps2/iop_memory.hpp"
+#include "droidsx2/core/ps2/iop_memory_bus.hpp"
 
 #include <array>
 #include <cstdint>
@@ -60,7 +60,7 @@ struct IopStepResult final {
  */
 class IopInterpreter final {
 public:
-    explicit IopInterpreter(IopMemory& memory) noexcept : memory_(memory) {}
+    explicit IopInterpreter(IopMemoryBus& bus) noexcept : bus_(bus) {}
 
     void reset() noexcept;
     IopStepResult step() noexcept;
@@ -75,7 +75,7 @@ private:
                                  std::uint32_t instruction,
                                  std::uint32_t badAddress = 0U) noexcept;
 
-    IopMemory& memory_;
+    IopMemoryBus& bus_;
     IopCpuState state_{};
 };
 

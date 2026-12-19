@@ -142,7 +142,7 @@ IopStepResult IopInterpreter::step() noexcept {
     }
 
     std::uint32_t instruction = 0U;
-    if (!memory_.read32(instructionPc, instruction)) {
+    if (!bus_.read32(instructionPc, instruction)) {
         return raiseException(IopExceptionCode::InstructionBusError,
                               instructionPc, inDelaySlot, 0U, instructionPc);
     }
