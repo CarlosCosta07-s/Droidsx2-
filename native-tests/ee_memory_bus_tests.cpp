@@ -1802,6 +1802,7 @@ void testVif1D1DestinationChainWrapsScratchpad() {
     constexpr std::uint32_t dmacCtrl = 0xB000E000U;
     constexpr std::uint32_t dmacStat = 0xB000E010U;
     constexpr std::uint32_t vif1Stat = 0xB0003C00U;
+    constexpr std::uint32_t vif1Madr = 0xB0009010U;
     constexpr std::uint32_t vif1Qwc = 0xB0009020U;
     constexpr std::uint32_t vif1Chcr = 0xB0009000U;
     constexpr std::uint32_t sourceBlock = 0x4E0U;
