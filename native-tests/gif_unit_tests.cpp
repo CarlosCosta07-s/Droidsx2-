@@ -139,6 +139,7 @@ void testPath3InputAndPathArbitration() {
           "Path 2 accepts a zero-loop EOP tag to release arbitration");
     check(!gif.path2Active() && gif.activePath() == 0U,
           "Path 2 releases the GIF after the EOP tag");
+    resetCallback();
 
     constexpr std::uint64_t path3Tag =
         1ULL | (1ULL << 15U) | (1ULL << 60U);
