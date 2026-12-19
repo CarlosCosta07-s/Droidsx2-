@@ -810,7 +810,7 @@ void testVif1D1ReadbacksPsmct16AndPsmct16sToRamAndScratchpad() {
     runFormat(hardware_data::gs::kPsmct16s, 0x260U, 0U, true);
 }
 
-void testVif1D1ReadbacksPsmt8AndPsmt4Indices() {
+void testVif1D1ReadbacksAllIndexedFormats() {
     using namespace droidsx2::core::ps2;
 
     constexpr std::array<std::uint8_t, 16U> psmt8Indices{{
@@ -956,6 +956,15 @@ void testVif1D1ReadbacksPsmt8AndPsmt4Indices() {
     runIndexedFormat(
         hardware_data::gs::kPsmt4, 0x2A0U, psmt4Indices.data(),
         static_cast<std::uint32_t>(psmt4Indices.size()), 4U, 0x6020U);
+    runIndexedFormat(
+        hardware_data::gs::kPsmt8h, 0x2C0U, psmt8Indices.data(),
+        static_cast<std::uint32_t>(psmt8Indices.size()), 8U, 0x6040U);
+    runIndexedFormat(
+        hardware_data::gs::kPsmt4hl, 0x2E0U, psmt4Indices.data(),
+        static_cast<std::uint32_t>(psmt4Indices.size()), 4U, 0x6060U);
+    runIndexedFormat(
+        hardware_data::gs::kPsmt4hh, 0x300U, psmt4Indices.data(),
+        static_cast<std::uint32_t>(psmt4Indices.size()), 4U, 0x6080U);
 }
 
 void testGifDmaChannel2NormalTransfer() {
@@ -2088,7 +2097,7 @@ int main() {
     testBootstrapMmioAndEeRootCounters();
     testVif1D1DmaReadsGsLocalToHostIntoEeRam();
     testVif1D1ReadbacksPsmct16AndPsmct16sToRamAndScratchpad();
-    testVif1D1ReadbacksPsmt8AndPsmt4Indices();
+    testVif1D1ReadbacksAllIndexedFormats();
     testGifDmaChannel2NormalTransfer();
     testGifDmaRegListDispatchesGsRegisters();
     testGifImageUploadPath2Psmct32PageWrap();

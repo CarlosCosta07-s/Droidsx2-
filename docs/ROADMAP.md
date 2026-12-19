@@ -149,8 +149,8 @@ Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte 
 - [x] Criar o fluxo-base de leitura GS local→host (`TRXDIR=1`) que empacota pixels em quadwords para a futura rota VIF1/FDR; validar PSMCT32 e PSMCT24, incluindo um pixel de 24 bits que atravessa a fronteira entre dois QWs.
 - [x] Integrar a primeira rota VIF1/FDR + DMAC D1 em modo normal, transferindo quadwords local→host do GS para RAM EE; respeitar a seleção de direção por software em VIF1_STAT.FDR, BUSDIR e FQC (até 16 QWs); modos encadeado/interleave e comandos VIF ainda não fazem parte desta etapa.
 - [x] Validar readback PSMCT16 e PSMCT16S pelo fluxo VIF1/FDR + DMAC D1, incluindo escrita de destino na RAM EE e na scratchpad de 16 KiB.
-- [x] Validar readback de índices PSMT8 e PSMT4 pela rota VIF1/FDR + DMAC D1, incluindo a ordem dos bytes e nibbles na RAM EE.
-- [ ] Ampliar a cobertura para PSMT8H/PSMT4HL/PSMT4HH, implementar DMA D1 encadeado, validar CSM1 com capturas/traços reais, conversões entre formatos e temporização real. O rasterizador de texturas ainda não está implementado.
+- [x] Validar readback de índices PSMT8, PSMT4, PSMT8H, PSMT4HL e PSMT4HH pela rota VIF1/FDR + DMAC D1, incluindo a ordem dos bytes/nibbles e os campos altos preservados na RAM EE.
+- [ ] Implementar DMA D1 encadeado, validar CSM1 com capturas/traços reais, conversões entre formatos e temporização real. O rasterizador de texturas ainda não está implementado.
 
 ## DMAC — estado de implementação
 - [x] Implementar DMAC canal 2 (GIF) nos modos normal e encadeado EE→GIF, com Path 3, avanço MADR/QWC, tags REFE/CNT/NEXT/REF/REFS/CALL/RET/END, pilha ASR0/ASR1, CHCR.TAG, TIE+IRQ, bloqueio master, arbitragem/FIFO e gate inicial STADR para REFS.
