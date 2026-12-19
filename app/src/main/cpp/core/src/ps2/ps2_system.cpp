@@ -46,7 +46,8 @@ void Ps2System::shutdown() noexcept {
     activeBlockStartPc_ = 0U;
     activeBlockInstructionCount_ = 0U;
     iopClockDivider_.reset();
-    blockProfiler_.reset();    decodedBlockCache_.reset();
+    blockProfiler_.reset();
+    decodedBlockCache_.reset();
     arm64CodeCache_.reset();
     arm64ExecutableCache_.reset();
     interpreter_.reset();
@@ -92,7 +93,11 @@ EeRunResult Ps2System::runInstructions(std::uint32_t maximumInstructions) noexce
 
     result.startPc = interpreter_->state().pc;
     result.endPc = result.startPc;
+    result.iopStartPc = iopInterpreter_->state().pc;
+    result.iopEndPc = result.iopStartPc;
     const std::uint64_t initialCount = interpreter_->state().instructionsExecuted;
+    const std::uint64_t initialIopCount =
+        iopInterpreter_->state().instructionsExecuted;
     result.reason = EeRunStopReason::InstructionLimitReached;
     std::size_t nextTraceIndex = 0U;
 
@@ -123,9 +128,16 @@ EeRunResult Ps2System::runInstructions(std::uint32_t maximumInstructions) noexce
         memoryBus_->advanceCycles(1U);
         const std::uint64_t iopCycles =
             iopClockDivider_.advanceEeCycles(1U);
-        if (iopCycles != 0U) {
-            memoryBus_->iopBus().advanceIopCycles(iopCycles);
-            result.iopCyclesAdvanced += iopCycles;
+        for (std::uint64_t cycle = 0U; cycle < iopCycles; ++cycle) {
+            // Advance IOP-side devices before the CPU samples interrupt lines
+            // at this cycle boundary.
+            memoryBus_->iopBus().advanceIopCycles(1U);
+            ++result.iopCyclesAdvanced;
+            result.lastIopStep = iopInterpreter_->step();
+            if (result.lastIopStep.status == IopStepStatus::Exception &&
+                result.iopExceptions != 0xFFFFFFFFU) {
+                ++result.iopExceptions;
+            }
         }
         result.endPc = interpreter_->state().pc;
         const std::uint64_t executed =
@@ -173,6 +185,12 @@ EeRunResult Ps2System::runInstructions(std::uint32_t maximumInstructions) noexce
                 wrappedTrace[(nextTraceIndex + index) % EeRunResult::kRecentTraceCapacity];
         }
     }
+
+    result.iopEndPc = iopInterpreter_->state().pc;
+    const std::uint64_t iopExecuted =
+        iopInterpreter_->state().instructionsExecuted - initialIopCount;
+    result.iopInstructionsExecuted = iopExecuted > 0xFFFFFFFFULL
+        ? 0xFFFFFFFFU : static_cast<std::uint32_t>(iopExecuted);
 
     result.hotBlocks = blockProfiler_.hottestBlocks();
     for (const EeHotBlock& hotBlock : result.hotBlocks) {

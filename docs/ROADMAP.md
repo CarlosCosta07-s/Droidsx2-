@@ -101,7 +101,8 @@ Critério de saída: interpretador EE validado por testes determinísticos, com 
 - [x] Implementar os seis timers IOP com COUNT/MODE/TARGET, largura 16/32 bits, prescalers, flags compare/overflow, zero-return, one-shot/repeat e encaminhamento às fontes I_STAT 4–6 e 14–16.
 - [x] Expor avanço explícito por ciclos de sistema e pulsos externos, sem inventar pixel clock/HBlank na ausência do GS.
 - [x] Integrar o domínio de clock 8:1 EE:IOP ao runner, preservar a fração entre lotes e avançar os timers IOP automaticamente; manter a contagem EE por instrução como aproximação explicitamente documentada.
-- [ ] Substituir o custo provisório de 1 ciclo por instrução por custos reais de instruções/stalls; integrar pulsos reais do GS (gate, pixel clock e HBlank), conectar DMA/CDVD/SIO/SPU/SIF ao INTC e escalonar a execução da CPU IOP junto do EE.
+- [x] Escalonar a CPU IOP junto ao EE com um passo R3000A por ciclo IOP entregue pelo divisor; avançar timers antes do passo, amostrar IRQ na fronteira do ciclo e expor contagem de instruções/exceções no resultado do runner.
+- [ ] Substituir o custo provisório de 1 ciclo EE por instrução e 1 passo R3000A por ciclo IOP por custos reais de instruções/stalls; integrar pulsos reais do GS (gate, pixel clock e HBlank) e conectar DMA/CDVD/SIO/SPU/SIF ao INTC.
 - [ ] Implementar VU0/VU1, microprogramas e estado vetorial.
 - [ ] Implementar VIF0/VIF1 e GIF.
 - [ ] Implementar SIF, DMA e interrupções compartilhadas.

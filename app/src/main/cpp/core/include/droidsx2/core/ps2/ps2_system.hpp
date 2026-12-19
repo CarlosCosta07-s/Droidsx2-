@@ -45,6 +45,11 @@ struct EeRunResult final {
     std::uint32_t requestedInstructions = 0;
     std::uint32_t executedInstructions = 0;
     std::uint64_t iopCyclesAdvanced = 0U;
+    std::uint32_t iopInstructionsExecuted = 0U;
+    std::uint32_t iopExceptions = 0U;
+    std::uint32_t iopStartPc = 0U;
+    std::uint32_t iopEndPc = 0U;
+    IopStepResult lastIopStep{};
     std::uint32_t startPc = 0;
     std::uint32_t endPc = 0;
     EeStepResult lastStep{};

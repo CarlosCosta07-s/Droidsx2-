@@ -222,6 +222,50 @@ void testSystemLifecycle() {
               iopTimerCount == 3U,
           "IOP timer receives three cycles from 25 EE cycles across two runner batches");
 
+    check(wrappedRun.iopInstructionsExecuted == 3U &&
+              wrappedRun.iopExceptions == 0U &&
+              wrappedRun.iopStartPc == 0xBFC00000U &&
+              wrappedRun.iopEndPc == 0xBFC0000CU &&
+              system.iopInterpreter()->state().branchPending &&
+              system.iopInterpreter()->state().branchTarget == 0xBFC00010U,
+          "R3000A retires one instruction per delivered IOP clock in the shared BIOS");
+
+    // The timer event must become visible before the IOP CPU samples IRQ at
+    // the same clock boundary, preventing an extra instruction from retiring.
+    constexpr std::uint32_t iopAddiuR5Seven =
+        (0x09U << 26U) | (5U << 16U) | 7U;
+    check(iopBus.write32(0U, iopAddiuR5Seven),
+          "write a synthetic IOP instruction for synchronized IRQ testing");
+    check(iopBus.write32(droidsx2::core::ps2::IopTimers::kTimerBases[0], 0U) &&
+              iopBus.write32(droidsx2::core::ps2::IopTimers::kTimerBases[0] +
+                                 droidsx2::core::ps2::IopTimers::kTargetOffset, 1U) &&
+              iopBus.write32(droidsx2::core::ps2::IopTimers::kTimerBases[0] +
+                                 droidsx2::core::ps2::IopTimers::kModeOffset,
+                             1U << 4U),
+          "configure IOP timer 0 to raise a compare interrupt on its next tick");
+    check(iopBus.write32(droidsx2::core::ps2::IopInterruptController::kMaskAddress,
+                         1U << 4U) &&
+              iopBus.write8(droidsx2::core::ps2::IopInterruptController::kControlAddress,
+                            1U),
+          "enable timer 0 at the IOP interrupt controller");
+    auto& iopState = system.iopInterpreter()->stateForTesting();
+    iopState.pc = 0x80000000U;
+    iopState.branchPending = false;
+    iopState.delayedLoadPending = false;
+    iopState.cop0[12] = (1U << 10U) | 1U; // IE + hardware interrupt 2 mask.
+    iopState.gpr[5] = 0U;
+    const auto iopInterruptRun = system.runInstructions(8U);
+    check(iopInterruptRun.iopCyclesAdvanced == 1U &&
+              iopInterruptRun.iopInstructionsExecuted == 0U &&
+              iopInterruptRun.iopExceptions == 1U &&
+              iopInterruptRun.lastIopStep.status ==
+                  droidsx2::core::ps2::IopStepStatus::Exception &&
+              iopInterruptRun.lastIopStep.exceptionCode ==
+                  droidsx2::core::ps2::IopExceptionCode::Interrupt &&
+              iopInterruptRun.iopEndPc == 0x80000080U &&
+              system.iopInterpreter()->state().gpr[5] == 0U,
+          "IOP timer IRQ is sampled before the next R3000A instruction retires");
+
     const auto invalidZero = system.runInstructions(0U);
     check(invalidZero.reason == droidsx2::core::ps2::EeRunStopReason::InvalidInstructionLimit,
           "bounded runner rejects a zero instruction limit");
