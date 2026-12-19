@@ -38,6 +38,10 @@ void EeDmac::reset() noexcept {
     enableWrite_ = 0U;
     transferRemaining_ = 0U;
     gifTransferActive_ = false;
+    chainModeActive_ = false;
+    chainTagLoaded_ = false;
+    chainStopAfterPayload_ = false;
+    chainAdvanceTadrToMadr_ = false;
 }
 
 bool EeDmac::decodeAccess(
@@ -136,11 +140,16 @@ bool EeDmac::writeFullRegister(
         switch (address) {
         case kGifChcr:
             if (gifTransferActive_) {
-                // The active channel does not accept a new parameter block.
+                // Clearing STR aborts the active channel. Parameter writes
+                // during a transfer are ignored until the channel is stopped.
                 if ((value & kChcrStartMask) == 0U) {
                     gifChcr_ = value;
                     gifTransferActive_ = false;
                     transferRemaining_ = 0U;
+                    chainModeActive_ = false;
+                    chainTagLoaded_ = false;
+                    chainStopAfterPayload_ = false;
+                    chainAdvanceTadrToMadr_ = false;
                 }
                 return true;
             }
@@ -198,7 +207,21 @@ bool EeDmac::writeFullRegister(
 }
 
 void EeDmac::startGifTransfer() noexcept {
-    transferRemaining_ = gifQwc_ == 0U ? kNormalTransferQwcZero : gifQwc_;
+    const std::uint32_t mode =
+        (gifChcr_ & kChcrModeMask) >> kChcrModeShift;
+    chainModeActive_ = mode == 1U;
+    chainTagLoaded_ = false;
+    chainStopAfterPayload_ = false;
+    chainAdvanceTadrToMadr_ = false;
+    if (chainModeActive_) {
+        // Chain-mode QWC comes from each DMA tag, not the channel QWC register.
+        transferRemaining_ = 0U;
+        gifQwc_ = 0U;
+    } else {
+        transferRemaining_ = gifQwc_ == 0U
+            ? kNormalTransferQwcZero
+            : gifQwc_;
+    }
     gifTransferActive_ = true;
 }
 
@@ -207,6 +230,10 @@ void EeDmac::failGifTransfer() noexcept {
     gifChcr_ &= ~kChcrStartMask;
     gifTransferActive_ = false;
     transferRemaining_ = 0U;
+    chainModeActive_ = false;
+    chainTagLoaded_ = false;
+    chainStopAfterPayload_ = false;
+    chainAdvanceTadrToMadr_ = false;
 }
 
 void EeDmac::completeGifTransfer() noexcept {
@@ -214,6 +241,10 @@ void EeDmac::completeGifTransfer() noexcept {
     status_ |= kGifChannelInterruptMask;
     gifTransferActive_ = false;
     transferRemaining_ = 0U;
+    chainModeActive_ = false;
+    chainTagLoaded_ = false;
+    chainStopAfterPayload_ = false;
+    chainAdvanceTadrToMadr_ = false;
 }
 
 void EeDmac::service(
@@ -233,15 +264,277 @@ void EeDmac::service(
     const std::uint32_t mode =
         (gifChcr_ & kChcrModeMask) >> kChcrModeShift;
     const bool fromEeRam = (gifChcr_ & kChcrDirectionMask) != 0U;
-    if (mode != 0U || !fromEeRam) {
-        // Chained and reverse-direction transfers are handled by later stages.
+    if (!fromEeRam) {
         return;
     }
 
-    for (std::size_t transferred = 0U;
-         transferred < qwordBudget && transferRemaining_ != 0U;
-         ++transferred) {
-        if ((gifMadr_ & 0x0FU) != 0U) {
+    const auto addAddress = [](std::uint32_t base,
+                               std::uint64_t bytes,
+                               std::uint32_t& result) noexcept {
+        if ((base & hardware_data::ee::kDmaQwordAlignmentMask) != 0U) {
+            return false;
+        }
+        const std::uint64_t sum = static_cast<std::uint64_t>(base) + bytes;
+        if (sum > kDmaAddressMask) {
+            return false;
+        }
+        result = static_cast<std::uint32_t>(sum);
+        return true;
+    };
+
+    if (mode == 0U) {
+        if (chainModeActive_) {
+            chainModeActive_ = false;
+            chainTagLoaded_ = false;
+            chainStopAfterPayload_ = false;
+            chainAdvanceTadrToMadr_ = false;
+        }
+        for (std::size_t transferred = 0U;
+             transferred < qwordBudget && transferRemaining_ != 0U;
+             ++transferred) {
+            if ((gifMadr_ & hardware_data::ee::kDmaQwordAlignmentMask) != 0U) {
+                failGifTransfer();
+                return;
+            }
+
+            std::uint64_t low = 0U;
+            std::uint64_t high = 0U;
+            if (!readQword(context, gifMadr_, low, high)) {
+                failGifTransfer();
+                return;
+            }
+
+            if (!writeGifQword(context, low, high)) {
+                // Arbitration or FIFO pressure: preserve the current source QW.
+                return;
+            }
+
+            std::uint32_t nextAddress = 0U;
+            if (!addAddress(gifMadr_, kDmaQwordBytes, nextAddress)) {
+                failGifTransfer();
+                return;
+            }
+            gifMadr_ = nextAddress;
+            --transferRemaining_;
+            gifQwc_ = transferRemaining_ & 0x0000FFFFU;
+        }
+
+        if (transferRemaining_ == 0U) {
+            completeGifTransfer();
+        }
+        return;
+    }
+
+    if (mode != 1U || !chainModeActive_) {
+        // Interleave, MFIFO and undefined channel modes are not implemented.
+        return;
+    }
+
+    const std::uint32_t tagQwcMask =
+        hardware_data::ee::kDmaTagFields[0].mask;
+    const std::uint32_t tagIdMask =
+        hardware_data::ee::kDmaTagFields[2].mask;
+    const std::uint32_t tagIdShift =
+        hardware_data::ee::kDmaTagFields[2].shift;
+    const std::uint32_t tagIrqMask =
+        hardware_data::ee::kDmaTagFields[3].mask;
+    const std::uint32_t tagSprMask =
+        hardware_data::ee::kDmaTagFields[5].mask;
+    const std::uint32_t chcrAspMask =
+        hardware_data::ee::kDmaChcrFields[2].mask;
+    const std::uint32_t chcrAspShift =
+        hardware_data::ee::kDmaChcrFields[2].shift;
+    const std::uint32_t dmacStdMask =
+        hardware_data::ee::kDmacCtrlFields[4].mask;
+    const std::uint32_t dmacStdShift =
+        hardware_data::ee::kDmacCtrlFields[4].shift;
+    const std::uint32_t gifStallDestination =
+        hardware_data::ee::kDmaStallDestinationValues[2].value;
+
+    std::size_t workDone = 0U;
+    while (workDone < qwordBudget) {
+        if (!chainTagLoaded_) {
+            const std::uint32_t tagAddress = gifTadr_;
+            if ((tagAddress & hardware_data::ee::kDmaQwordAlignmentMask) != 0U) {
+                failGifTransfer();
+                return;
+            }
+
+            std::uint64_t tagLow = 0U;
+            std::uint64_t tagHigh = 0U;
+            if (!readQword(context, tagAddress, tagLow, tagHigh)) {
+                failGifTransfer();
+                return;
+            }
+            ++workDone;
+
+            const std::uint32_t tagHeader = static_cast<std::uint32_t>(tagLow);
+            const std::uint32_t tagAddressWord =
+                static_cast<std::uint32_t>(tagLow >> 32U);
+            const std::uint32_t tagId =
+                (tagHeader & tagIdMask) >> tagIdShift;
+            const std::uint32_t tagQwc = tagHeader & tagQwcMask;
+            const bool tagIrq = (tagHeader & tagIrqMask) != 0U;
+            if ((tagAddressWord & tagSprMask) != 0U) {
+                // D2 scratchpad-source tags are not mapped by this stage.
+                failGifTransfer();
+                return;
+            }
+
+            std::uint32_t addressAfterTag = 0U;
+            if (!addAddress(tagAddress, kDmaQwordBytes, addressAfterTag)) {
+                failGifTransfer();
+                return;
+            }
+
+            const std::uint32_t tagDataAddress =
+                tagAddressWord & kDmaAddressMask;
+            std::uint32_t selectedDataAddress = 0U;
+            std::uint32_t selectedTagAddress = gifTadr_;
+            std::uint32_t returnAddress = 0U;
+            bool pushReturnAddress = false;
+            bool popReturnAddress = false;
+            bool stopForEmptyReturn = false;
+
+            switch (tagId) {
+            case 0U: // REFE: external packet, then terminate.
+                selectedDataAddress = tagDataAddress;
+                selectedTagAddress = addressAfterTag;
+                chainStopAfterPayload_ = true;
+                break;
+            case 1U: // CNT: payload follows this tag; next tag follows payload.
+                selectedDataAddress = addressAfterTag;
+                selectedTagAddress = addressAfterTag;
+                chainAdvanceTadrToMadr_ = true;
+                break;
+            case 2U: // NEXT: inline payload, then jump to ADDR.
+                selectedDataAddress = addressAfterTag;
+                selectedTagAddress = tagDataAddress;
+                break;
+            case 3U: // REF: external payload; continue after this tag.
+                selectedDataAddress = tagDataAddress;
+                selectedTagAddress = addressAfterTag;
+                break;
+            case 4U: { // REFS: REF with the DMAC GIF stall-address gate.
+                selectedDataAddress = tagDataAddress;
+                selectedTagAddress = addressAfterTag;
+                const std::uint32_t stallDestination =
+                    (control_ & dmacStdMask) >> dmacStdShift;
+                if (stallDestination == gifStallDestination) {
+                    const std::uint64_t transferEnd =
+                        static_cast<std::uint64_t>(selectedDataAddress) +
+                        static_cast<std::uint64_t>(tagQwc) * kDmaQwordBytes;
+                    if (transferEnd > stallAddress_) {
+                        // Keep TADR on the tag so a later STADR update retries it.
+                        return;
+                    }
+                }
+                break;
+            }
+            case 5U: { // CALL: inline payload, then branch and save its return tag.
+                selectedDataAddress = addressAfterTag;
+                const std::uint32_t stackDepth =
+                    (gifChcr_ & chcrAspMask) >> chcrAspShift;
+                if (!addAddress(
+                        addressAfterTag,
+                        static_cast<std::uint64_t>(tagQwc) * kDmaQwordBytes,
+                        returnAddress)) {
+                    failGifTransfer();
+                    return;
+                }
+                if (stackDepth >= 2U) {
+                    failGifTransfer();
+                    return;
+                }
+                pushReturnAddress = true;
+                selectedTagAddress = tagDataAddress;
+                break;
+            }
+            case 6U: { // RET: inline payload, then resume the saved tag address.
+                selectedDataAddress = addressAfterTag;
+                const std::uint32_t stackDepth =
+                    (gifChcr_ & chcrAspMask) >> chcrAspShift;
+                if (stackDepth == 2U) {
+                    selectedTagAddress = gifAsr1_;
+                    gifAsr1_ = 0U;
+                    popReturnAddress = true;
+                } else if (stackDepth == 1U) {
+                    selectedTagAddress = gifAsr0_;
+                    gifAsr0_ = 0U;
+                    popReturnAddress = true;
+                } else {
+                    selectedTagAddress = tagAddress;
+                    stopForEmptyReturn = true;
+                }
+                break;
+            }
+            case 7U: // END: inline payload, then terminate without TADR increment.
+                selectedDataAddress = addressAfterTag;
+                selectedTagAddress = tagAddress;
+                chainStopAfterPayload_ = true;
+                break;
+            default:
+                failGifTransfer();
+                return;
+            }
+
+            if ((selectedDataAddress &
+                 hardware_data::ee::kDmaQwordAlignmentMask) != 0U) {
+                failGifTransfer();
+                return;
+            }
+
+            if (pushReturnAddress) {
+                const std::uint32_t stackDepth =
+                    (gifChcr_ & chcrAspMask) >> chcrAspShift;
+                if (stackDepth == 0U) {
+                    gifAsr0_ = returnAddress;
+                } else {
+                    gifAsr1_ = returnAddress;
+                }
+                const std::uint32_t nextDepth = stackDepth + 1U;
+                gifChcr_ = (gifChcr_ & ~chcrAspMask) |
+                    ((nextDepth << chcrAspShift) & chcrAspMask);
+            } else if (popReturnAddress) {
+                const std::uint32_t stackDepth =
+                    (gifChcr_ & chcrAspMask) >> chcrAspShift;
+                const std::uint32_t nextDepth = stackDepth - 1U;
+                gifChcr_ = (gifChcr_ & ~chcrAspMask) |
+                    ((nextDepth << chcrAspShift) & chcrAspMask);
+            }
+
+            if ((gifChcr_ & kChcrTagInterruptMask) != 0U && tagIrq) {
+                chainStopAfterPayload_ = true;
+            }
+            if (stopForEmptyReturn) {
+                chainStopAfterPayload_ = true;
+            }
+
+            gifMadr_ = selectedDataAddress;
+            gifTadr_ = selectedTagAddress;
+            gifChcr_ = (gifChcr_ & 0x0000FFFFU) |
+                (tagHeader & 0xFFFF0000U);
+            transferRemaining_ = tagQwc;
+            gifQwc_ = tagQwc;
+            chainTagLoaded_ = true;
+        }
+
+        if (transferRemaining_ == 0U) {
+            if (chainAdvanceTadrToMadr_) {
+                gifTadr_ = gifMadr_;
+            }
+            const bool finishChain = chainStopAfterPayload_;
+            chainTagLoaded_ = false;
+            chainStopAfterPayload_ = false;
+            chainAdvanceTadrToMadr_ = false;
+            if (finishChain) {
+                completeGifTransfer();
+                return;
+            }
+            continue;
+        }
+
+        if ((gifMadr_ & hardware_data::ee::kDmaQwordAlignmentMask) != 0U) {
             failGifTransfer();
             return;
         }
@@ -252,20 +545,34 @@ void EeDmac::service(
             failGifTransfer();
             return;
         }
-
         if (!writeGifQword(context, low, high)) {
-            // Path arbitration or GIF FIFO pressure: leave the QW in EE RAM
-            // and retry it on the next service opportunity.
+            // Path arbitration or FIFO pressure: retry this exact source QW.
             return;
         }
 
-        gifMadr_ += kDmaQwordBytes;
+        std::uint32_t nextAddress = 0U;
+        if (!addAddress(gifMadr_, kDmaQwordBytes, nextAddress)) {
+            failGifTransfer();
+            return;
+        }
+        gifMadr_ = nextAddress;
         --transferRemaining_;
         gifQwc_ = transferRemaining_ & 0x0000FFFFU;
-    }
+        ++workDone;
 
-    if (transferRemaining_ == 0U) {
-        completeGifTransfer();
+        if (transferRemaining_ == 0U) {
+            if (chainAdvanceTadrToMadr_) {
+                gifTadr_ = gifMadr_;
+            }
+            const bool finishChain = chainStopAfterPayload_;
+            chainTagLoaded_ = false;
+            chainStopAfterPayload_ = false;
+            chainAdvanceTadrToMadr_ = false;
+            if (finishChain) {
+                completeGifTransfer();
+                return;
+            }
+        }
     }
 }
 

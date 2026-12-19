@@ -10,8 +10,8 @@ namespace droidsx2::core::ps2 {
 /**
  * First-stage EE DMAC controller.
  *
- * This implementation currently executes channel 2 (GIF) in normal mode.
- * Other channels and chained/MFIFO transfer modes remain register-only.
+ * This implementation executes channel 2 (GIF) in normal and chained modes.
+ * Other channels, interleave mode and MFIFO remain outside this first stage.
  */
 class EeDmac final {
 public:
@@ -63,6 +63,8 @@ public:
         hardware_data::ee::kDmaChcrFields[1].mask;
     static constexpr std::uint32_t kChcrStartMask =
         hardware_data::ee::kDmaChcrFields[5].mask;
+    static constexpr std::uint32_t kChcrTagInterruptMask =
+        hardware_data::ee::kDmaChcrFields[4].mask;
     static constexpr std::uint32_t kDmaEnableMask =
         hardware_data::ee::kDmacCtrlFields[0].mask;
     static constexpr std::uint32_t kMasterDisableMask = hardware_data::ee::kDmacMasterDisableMask;
@@ -127,6 +129,10 @@ private:
 
     std::uint32_t transferRemaining_ = 0U;
     bool gifTransferActive_ = false;
+    bool chainModeActive_ = false;
+    bool chainTagLoaded_ = false;
+    bool chainStopAfterPayload_ = false;
+    bool chainAdvanceTadrToMadr_ = false;
 };
 
 } // namespace droidsx2::core::ps2
