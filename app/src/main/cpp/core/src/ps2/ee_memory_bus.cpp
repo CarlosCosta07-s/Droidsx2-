@@ -1,4 +1,5 @@
 #include "droidsx2/core/ps2/ee_memory_bus.hpp"
+#include "droidsx2/core/ps2/hardware_data.hpp"
 
 #include <cstddef>
 
@@ -11,22 +12,22 @@ constexpr std::uint32_t kKsegEnd = 0xC0000000U;
 constexpr std::uint32_t kPhysicalAddressMask = 0x1FFFFFFFU;
 constexpr std::uint8_t kKseg0Cached = 3U;
 constexpr std::uint8_t kKseg1Uncached = 2U;
-constexpr std::uint32_t kDmacExtensionStart = 0x1000F500U;
-constexpr std::uint32_t kDmacExtensionEnd = 0x1000F600U;
-constexpr std::uint32_t kIopHardwarePage3Start = 0x1F803000U;
-constexpr std::uint32_t kIopHardwarePage3End = 0x1F804000U;
-constexpr std::uint32_t kGsRegisterPage0Start = 0x12000000U;
-constexpr std::uint32_t kGsRegisterPage0End = 0x12001000U;
-constexpr std::uint32_t kGsPrivilegedPage1Start = 0x12001000U;
-constexpr std::uint32_t kGsPrivilegedPage1End = 0x12002000U;
-constexpr std::uint64_t kGsCsrResetReadback = 0x00000000551B4000ULL;
-constexpr std::uint32_t kGsBusDirOffset = 0x040U;
-constexpr std::uint32_t kGsCsrOffset = 0x000U;
-constexpr std::uint32_t kGsImrOffset = 0x010U;
-constexpr std::uint32_t kGifRegistersStart = 0x10003000U;
-constexpr std::uint32_t kGifRegistersEnd = 0x10003800U;
-constexpr std::uint32_t kGifFifoStart = 0x10006000U;
-constexpr std::uint32_t kGifFifoEnd = 0x10007000U;
+constexpr std::uint32_t kDmacExtensionStart = hardware_data::memory::kDmacExtensionBase;
+constexpr std::uint32_t kDmacExtensionEnd = hardware_data::memory::kDmacExtensionEnd;
+constexpr std::uint32_t kIopHardwarePage3Start = hardware_data::iop::kHardwarePage3Base;
+constexpr std::uint32_t kIopHardwarePage3End = hardware_data::iop::kHardwarePage3End;
+constexpr std::uint32_t kGsRegisterPage0Start = hardware_data::gs::kRegisterPage0Base;
+constexpr std::uint32_t kGsRegisterPage0End = hardware_data::gs::kRegisterPage0End;
+constexpr std::uint32_t kGsPrivilegedPage1Start = hardware_data::gs::kRegisterPage1Base;
+constexpr std::uint32_t kGsPrivilegedPage1End = hardware_data::gs::kRegisterPage1End;
+constexpr std::uint64_t kGsCsrResetReadback = hardware_data::gs::kCsrResetReadback;
+constexpr std::uint32_t kGsBusDirOffset = hardware_data::gs::kBusDirOffset;
+constexpr std::uint32_t kGsCsrOffset = hardware_data::gs::kCsrOffset;
+constexpr std::uint32_t kGsImrOffset = hardware_data::gs::kImrOffset;
+constexpr std::uint32_t kGifRegistersStart = hardware_data::gif::kRegisterBase;
+constexpr std::uint32_t kGifRegistersEnd = hardware_data::gif::kRegisterEnd;
+constexpr std::uint32_t kGifFifoStart = hardware_data::gif::kFifoBase;
+constexpr std::uint32_t kGifFifoEnd = hardware_data::gif::kFifoEnd;
 
 constexpr bool isSupportedWidth(std::uint8_t width) noexcept {
     return width == 1U || width == 2U || width == 4U || width == 8U || width == 16U;
@@ -241,21 +242,22 @@ void EeMemoryBus::resetGsRegisters() noexcept {
     gsRegisterPage0_.fill(0U);
     gsPrivilegedPage1_.fill(0U);
     gsCsrStatus_ = kGsCsrResetReadback;
-    gsImr_ = 0x00007F00U;
+    gsImr_ = hardware_data::gs::kImrResetValue;
     gif_.setBusDirectionToEe(false);
 }
 
 void EeMemoryBus::writeGsCsr(std::uint32_t value) noexcept {
-    if ((value & (1U << 9U)) != 0U) {
+    if ((value & hardware_data::gs::kCsrResetMask) != 0U) {
         resetGsRegisters();
         return;
     }
     // SIGNAL, FINISH, HSINT, VSINT and EDWINT are write-one-to-clear.
-    gsCsrStatus_ &= ~static_cast<std::uint64_t>(value & 0x1FU);
+    gsCsrStatus_ &= ~static_cast<std::uint64_t>(value & hardware_data::gs::kCsrWriteOneToClearMask);
 }
 
 void EeMemoryBus::writeGsImr(std::uint32_t value) noexcept {
-    gsImr_ = (value & 0x1F00U) | 0x6000U;
+    gsImr_ = (value & hardware_data::gs::kImrWritableMask) |
+             hardware_data::gs::kImrUndefinedOneMask;
 }
 
 bool EeMemoryBus::writeGsRegister(
@@ -347,16 +349,16 @@ void EeMemoryBus::applyGifAdWrite(
         return;
     }
 
-    if (gsRegister == 0x60U) { // SIGNAL
+    if (gsRegister == hardware_data::gs::kAdRegisterSignal) { // SIGNAL
         const std::uint32_t signalId = static_cast<std::uint32_t>(value);
         for (std::uint32_t byte = 0U; byte < 4U; ++byte) {
             gsPrivilegedPage1_[0x80U + byte] = static_cast<std::uint8_t>(
                 (signalId >> (byte * 8U)) & 0xFFU);
         }
         gsCsrStatus_ |= 1U << 0U;
-    } else if (gsRegister == 0x61U) { // FINISH
+    } else if (gsRegister == hardware_data::gs::kAdRegisterFinish) { // FINISH
         gsCsrStatus_ |= 1U << 1U;
-    } else if (gsRegister == 0x62U) { // LABEL
+    } else if (gsRegister == hardware_data::gs::kAdRegisterLabel) { // LABEL
         const std::uint32_t label = static_cast<std::uint32_t>(value);
         for (std::uint32_t byte = 0U; byte < 4U; ++byte) {
             gsPrivilegedPage1_[0x84U + byte] = static_cast<std::uint8_t>(
@@ -389,12 +391,12 @@ bool EeMemoryBus::readDevice(
         width <= 8U &&
         physicalAddress + width <= kIopHardwarePage3End) {
         const std::uint32_t offset = physicalAddress - kIopHardwarePage3Start;
-        if (width == 1U && offset == 0x100U) {
-            value = 0U; // TOOL configuration switches, as observed in PCSX2.
+        if (width == 1U && physicalAddress == hardware_data::iop::kToolConfigSwitches) {
+            value = hardware_data::iop::kToolConfigSwitchesReadback;
             return true;
         }
-        if (width == 1U && offset == 0x204U) {
-            value = 0x7CU; // TOOL board ID, as observed in PCSX2.
+        if (width == 1U && physicalAddress == hardware_data::iop::kToolBoardId) {
+            value = hardware_data::iop::kToolBoardIdReadback;
             return true;
         }
 

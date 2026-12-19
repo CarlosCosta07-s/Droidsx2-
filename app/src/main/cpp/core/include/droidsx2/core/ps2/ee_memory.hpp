@@ -1,5 +1,7 @@
 #pragma once
 
+#include "droidsx2/core/ps2/hardware_data.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -16,17 +18,17 @@ namespace droidsx2::core::ps2 {
  */
 class EeMemory final {
 public:
-    static constexpr std::uint32_t kMainRamBase = 0x00000000U;
-    static constexpr std::size_t kMainRamSize = 32U * 1024U * 1024U;
+    static constexpr std::uint32_t kMainRamBase = hardware_data::memory::kEeRamBase;
+    static constexpr std::size_t kMainRamSize = hardware_data::memory::kEeRamBytes;
     static constexpr std::size_t kCodePageSize = 4096U;
 
-    static constexpr std::uint32_t kScratchpadBase = 0x70000000U;
-    static constexpr std::size_t kScratchpadSize = 16U * 1024U;
+    static constexpr std::uint32_t kScratchpadBase = hardware_data::memory::kScratchpadVirtualBase;
+    static constexpr std::size_t kScratchpadSize = hardware_data::memory::kScratchpadBytes;
 
-    static constexpr std::uint32_t kBiosBase = 0x1FC00000U;
-    static constexpr std::uint32_t kBiosCachedBase = 0x9FC00000U;
-    static constexpr std::uint32_t kBiosUncachedBase = 0xBFC00000U;
-    static constexpr std::size_t kBiosSize = 4U * 1024U * 1024U;
+    static constexpr std::uint32_t kBiosBase = hardware_data::memory::kBiosRomBase;
+    static constexpr std::uint32_t kBiosCachedBase = hardware_data::memory::kBiosCachedVirtualBase;
+    static constexpr std::uint32_t kBiosUncachedBase = hardware_data::memory::kBiosUncachedVirtualBase;
+    static constexpr std::size_t kBiosSize = hardware_data::memory::kBiosRomBytes;
     static constexpr std::size_t kMaximumBiosFileSize = 8U * 1024U * 1024U;
 
     EeMemory();

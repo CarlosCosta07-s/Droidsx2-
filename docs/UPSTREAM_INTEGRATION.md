@@ -37,3 +37,9 @@ O projeto mantém AGPL-3.0 no repositório. PCSX2 e componentes do ARMSX2 têm s
 ## Conteúdo do usuário
 
 BIOS, jogos e arquivos protegidos não são distribuídos pelo Droidsx2. O aplicativo usa arquivos selecionados pelo usuário.
+
+## Catálogo de dados factuais de hardware
+
+O Droidsx2 pode consultar o ARMSX2/PCSX2 para **dados factuais** de hardware — endereços físicos, offsets, tamanhos de memória, valores de reset, máscaras, campos de bits e enumerações. Esses dados são registrados em tabelas próprias e tipadas no arquivo `hardware_data.hpp`, com snapshot e arquivos de origem documentados em `docs/ARMSX2_DATA_CATALOG.md`.
+
+A regra de implementação é explícita: **nenhuma rotina de emulação, função, classe, algoritmo, arquivo de implementação ou biblioteca do ARMSX2 é copiada para o núcleo**. Os controladores EE, GIF, GS, DMA, VIF, IOP e demais unidades são codificados e testados no repositório Droidsx2. Os dados catalogados são tratados como referência, não como garantia de comportamento de hardware; discrepâncias serão anotadas e verificadas contra outras fontes e testes.

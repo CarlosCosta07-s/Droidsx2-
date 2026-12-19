@@ -1,0 +1,41 @@
+# Catálogo de dados de hardware PS2
+
+Este catálogo reúne **dados factuais** usados pelo núcleo Droidsx2: intervalos de endereços, registradores, campos de bits, códigos de enumeração e dimensões de memória. Ele não contém rotinas de emulação importadas.
+
+## Regra de integração
+
+- As tabelas de endereços e valores foram organizadas em uma estrutura própria no arquivo `hardware_data.hpp`.
+- O controlador GIF, o barramento EE, o DMAC, o GS e os periféricos continuam sendo implementações originais do Droidsx2.
+- Não foram incorporadas funções, classes, algoritmos, arquivos de implementação ou bibliotecas do ARMSX2/PCSX2.
+- Valores de compatibilidade observados em um emulador devem ser tratados como referência e confrontados com outros comportamentos e testes; não substituem automaticamente a especificação de hardware.
+
+## Snapshot de referência
+
+Repositório consultado: [ARMSX2/ARMSX2](https://github.com/ARMSX2/ARMSX2), baseado no PCSX2 e publicado sob GPL-3.0+. Para rastreabilidade, os dados deste catálogo foram conferidos no snapshot `a95a915de15502536373e90881d63b41cc77f677`.
+
+Arquivos de referência:
+- [Hw.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Hw.h) — mapa físico EE e endereços de registradores.
+- [Dmac.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Dmac.h) — canais, campos CHCR, DMA tags e modos.
+- [Gif.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Gif.h) — registradores GIF, campos de status e capacidade FIFO.
+- [GS/GSRegs.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/GS/GSRegs.h) — identificadores A+D, primitivas e formatos de pixel.
+- [GS.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/GS.h) — campos CSR/IMR e valores de reset de compatibilidade.
+- [MemoryTypes.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/MemoryTypes.h) e [Memory.cpp](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Memory.cpp) — tamanhos de memória, aliases e páginas de hardware.
+- [IopHw.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/IopHw.h) — registradores e DMA do IOP.
+- [IopHwRead.cpp](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/ps2/Iop/IopHwRead.cpp) — bytes de leitura conhecidos das janelas TOOL da BIOS.
+
+## Dados agora catalogados
+
+| Subsistema | Dados incluídos |
+|---|---|
+| Memória EE | 32 MiB RAM, espelhos físicos, scratchpad, BIOS/ROM1/ROM2, alias de memória IOP e memória local do GS |
+| Barramento EE | Janelas MMIO de timers, IPU, GIF, VIF, FIFOs, DMA, DMAC, INTC e controladores |
+| DMA EE | Endereços CHCR/MADR/QWC/TADR/ASR/SADR dos canais D0–D9, campos CHCR, DMA tags e modos |
+| GIF | Registradores CTRL/MODE/STAT/TAG/CNT/P3, FIFO de 16 QW, campos de status e formatos GIFtag |
+| GS | Páginas de registradores, offsets, CSR/IMR, identificadores A+D, tipos primitivos e PSM |
+| IOP | Páginas de hardware 1/3/8, registradores SIO/INTC, timers e endereços de DMA 0–12 |
+
+Os dados ficam centralizados em `app/src/main/cpp/core/include/droidsx2/core/ps2/hardware_data.hpp`. O teste `droidsx2_hardware_data_tests` verifica os endereços, máscaras e valores críticos para reduzir divergência entre tabelas e implementações.
+
+## Limites conhecidos
+
+O catálogo não implementa por si só o DMAC, VIF, IPU, GS, IOP ou SIF. Também não afirma que os registradores já cobertos possuam temporização ou efeitos colaterais completos. Esses comportamentos serão codificados e testados separadamente no Droidsx2.

@@ -1,4 +1,5 @@
 #include "droidsx2/core/ps2/ee_memory.hpp"
+#include "droidsx2/core/ps2/hardware_data.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -8,8 +9,8 @@
 namespace droidsx2::core::ps2 {
 
 namespace {
-constexpr std::uint32_t kRamCachedBase = 0x80000000U;
-constexpr std::uint32_t kRamUncachedBase = 0xA0000000U;
+constexpr std::uint32_t kRamCachedBase = hardware_data::memory::kKseg0Base;
+constexpr std::uint32_t kRamUncachedBase = hardware_data::memory::kKseg1Base;
 constexpr std::uint64_t kAddressSpaceLimit = 0x1'0000'0000ULL;
 
 void setError(std::string* error, const char* message) {

@@ -53,15 +53,19 @@ void GifUnit::reset() noexcept {
 }
 
 std::uint32_t GifUnit::statusRegister() const noexcept {
+    const auto& fields = hardware_data::gif::kStatusFields;
     std::uint32_t value = 0U;
-    if ((mode_ & kModeMaskPath3) != 0U) value |= 1U << 0U;
-    if ((mode_ & kModeIntermittent) != 0U) value |= 1U << 2U;
-    if (paused()) value |= 1U << 3U;
-    if (fifoCount_ != 0U) value |= 1U << 7U; // P2Q
-    if (operationHeld_) value |= 1U << 9U;  // OPH
-    if (path2Active_ || fifoCount_ != 0U) value |= 2U << 10U; // APATH = 2
-    if (busDirectionToEe_) value |= 1U << 12U;
-    value |= (static_cast<std::uint32_t>(fifoCount_) & 0x1FU) << 24U;
+    if ((mode_ & kModeMaskPath3) != 0U) value |= fields[0].mask;
+    if ((mode_ & kModeIntermittent) != 0U) value |= fields[2].mask;
+    if (paused()) value |= fields[3].mask;
+    if (fifoCount_ != 0U) value |= fields[6].mask;
+    if (operationHeld_) value |= fields[8].mask;
+    if (path2Active_ || fifoCount_ != 0U) {
+        value |= 2U << fields[9].shift; // APATH = 2 means Path 2.
+    }
+    if (busDirectionToEe_) value |= fields[10].mask;
+    value |= (static_cast<std::uint32_t>(fifoCount_) << fields[11].shift) &
+             fields[11].mask;
     return value;
 }
 

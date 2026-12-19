@@ -1,12 +1,13 @@
 #include "droidsx2/core/ps2/ee_timers.hpp"
+#include "droidsx2/core/ps2/hardware_data.hpp"
 
 namespace droidsx2::core::ps2 {
 
 namespace {
-constexpr std::uint32_t kRegisterCountOffset = 0x00U;
-constexpr std::uint32_t kRegisterModeOffset = 0x10U;
-constexpr std::uint32_t kRegisterTargetOffset = 0x20U;
-constexpr std::uint32_t kRegisterHoldOffset = 0x30U;
+constexpr std::uint32_t kRegisterCountOffset = hardware_data::memory::kEeTimerCountOffset;
+constexpr std::uint32_t kRegisterModeOffset = hardware_data::memory::kEeTimerModeOffset;
+constexpr std::uint32_t kRegisterTargetOffset = hardware_data::memory::kEeTimerTargetOffset;
+constexpr std::uint32_t kRegisterHoldOffset = hardware_data::memory::kEeTimerHoldOffset;
 constexpr std::uint32_t kRegisterFutureTarget = 0x00010000U;
 
 constexpr std::uint32_t kModeClockSourceMask = 0x00000003U;

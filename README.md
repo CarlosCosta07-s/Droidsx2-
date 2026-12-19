@@ -68,3 +68,6 @@ Droidsx2 não distribui BIOS, imagens de jogos ou outros arquivos protegidos. O 
 ## Licença
 
 O repositório está licenciado sob AGPL-3.0. Qualquer futura adaptação de código externo deverá preservar autoria, avisos e licenças aplicáveis antes de ser incorporada ou distribuída.
+
+
+Hardware data catalog: [docs/ARMSX2_DATA_CATALOG.md](docs/ARMSX2_DATA_CATALOG.md).

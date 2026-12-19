@@ -1,5 +1,7 @@
 #pragma once
 
+#include "droidsx2/core/ps2/hardware_data.hpp"
+
 #include <array>
 #include <cstdint>
 
@@ -14,8 +16,8 @@ namespace droidsx2::core::ps2 {
  */
 class EeTimers final {
 public:
-    static constexpr std::uint32_t kCounterBase = 0x10000000U;
-    static constexpr std::uint32_t kCounterStride = 0x00000800U;
+    static constexpr std::uint32_t kCounterBase = hardware_data::memory::kEeTimerCounterBase;
+    static constexpr std::uint32_t kCounterStride = hardware_data::memory::kEeTimerCounterStride;
     static constexpr std::uint32_t kBootstrapHblankCycles = 18'800U;
 
     bool read(

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "droidsx2/core/ps2/hardware_data.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -16,18 +18,18 @@ namespace droidsx2::core::ps2 {
  */
 class GifUnit final {
 public:
-    static constexpr std::uint32_t kRegisterControl = 0x000U;
-    static constexpr std::uint32_t kRegisterMode = 0x010U;
-    static constexpr std::uint32_t kRegisterStatus = 0x020U;
-    static constexpr std::uint32_t kRegisterTag0 = 0x040U;
-    static constexpr std::uint32_t kRegisterTag1 = 0x050U;
-    static constexpr std::uint32_t kRegisterTag2 = 0x060U;
-    static constexpr std::uint32_t kRegisterTag3 = 0x070U;
-    static constexpr std::uint32_t kRegisterCount = 0x080U;
-    static constexpr std::uint32_t kRegisterPath3Count = 0x090U;
-    static constexpr std::uint32_t kRegisterPath3Tag = 0x0A0U;
+    static constexpr std::uint32_t kRegisterControl = hardware_data::gif::kRegisterControl;
+    static constexpr std::uint32_t kRegisterMode = hardware_data::gif::kRegisterMode;
+    static constexpr std::uint32_t kRegisterStatus = hardware_data::gif::kRegisterStatus;
+    static constexpr std::uint32_t kRegisterTag0 = hardware_data::gif::kRegisterTag0;
+    static constexpr std::uint32_t kRegisterTag1 = hardware_data::gif::kRegisterTag1;
+    static constexpr std::uint32_t kRegisterTag2 = hardware_data::gif::kRegisterTag2;
+    static constexpr std::uint32_t kRegisterTag3 = hardware_data::gif::kRegisterTag3;
+    static constexpr std::uint32_t kRegisterCount = hardware_data::gif::kRegisterCount;
+    static constexpr std::uint32_t kRegisterPath3Count = hardware_data::gif::kRegisterPath3Count;
+    static constexpr std::uint32_t kRegisterPath3Tag = hardware_data::gif::kRegisterPath3Tag;
 
-    static constexpr std::size_t kFifoCapacityQwords = 16U;
+    static constexpr std::size_t kFifoCapacityQwords = hardware_data::gif::kFifoCapacityQwords;
 
     using AdWriteCallback = void (*)(void* context,
                                      std::uint8_t gsRegister,
