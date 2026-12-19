@@ -13,6 +13,11 @@ constexpr std::uint32_t kDmacFlagBusError =
     hardware_data::ee::kDmacStatusFields[3].mask;
 constexpr std::uint32_t kDmacStallInterruptMask =
     hardware_data::ee::kDmacStatusFields[5].mask;
+constexpr std::uint32_t kDmacStallSourceMask =
+    hardware_data::ee::kDmacCtrlFields[3].mask;
+constexpr std::uint32_t kDmacStallSourceShift =
+    hardware_data::ee::kDmacCtrlFields[3].shift;
+constexpr std::uint32_t kDmacSif0StallSource = 1U;
 constexpr std::uint32_t kDmacStallDestinationMask =
     hardware_data::ee::kDmacCtrlFields[4].mask;
 constexpr std::uint32_t kDmacStallDestinationShift =
@@ -505,9 +510,9 @@ void EeDmac::serviceSif0(
             // selects SIF0, STADR is advanced to the end of this destination
             // window so the producer can stop before overwriting unread data.
             const std::uint32_t stallSource =
-                (control_ & kDmacStallDestinationMask) >>
-                kDmacStallDestinationShift;
-            if (tagId == 1U && stallSource == 1U) {
+                (control_ & kDmacStallSourceMask) >>
+                kDmacStallSourceShift;
+            if (tagId == 1U && stallSource == kDmacSif0StallSource) {
                 const std::uint64_t windowEnd =
                     static_cast<std::uint64_t>(sif0Madr_) +
                     static_cast<std::uint64_t>(tagQwc) * kDmaQwordBytes;
