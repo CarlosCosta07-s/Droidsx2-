@@ -112,6 +112,7 @@ void IopSif::reset() noexcept {
     smcom_ = 0U;
     msflag_ = 0U;
     smflag_ = 0U;
+    control_ = 0U;
 }
 
 bool IopSif::decode(std::uint32_t address, std::uint32_t base,
@@ -123,6 +124,7 @@ bool IopSif::decode(std::uint32_t address, std::uint32_t base,
     case kSmcomOffset: reg = Register::Smcom; return true;
     case kMsflagOffset: reg = Register::Msflag; return true;
     case kSmflagOffset: reg = Register::Smflag; return true;
+    case kControlOffset: reg = Register::Control; return true;
     default: return false;
     }
 }
@@ -133,6 +135,7 @@ std::uint32_t IopSif::read(Register reg) const noexcept {
     case Register::Smcom: return smcom_;
     case Register::Msflag: return msflag_;
     case Register::Smflag: return smflag_;
+    case Register::Control: return control_;
     }
     return 0U;
 }
@@ -143,6 +146,10 @@ bool IopSif::readEeRegister(std::uint32_t physicalAddress,
     Register reg{};
     if (!decode(physicalAddress, kEeRegisterBase, width, reg)) return false;
     value = read(reg);
+    if (reg == Register::Control) {
+        value = (control_ | kControlReadbackOnesMask |
+                 kControlMsClockMask);
+    }
     return true;
 }
 
@@ -164,6 +171,9 @@ bool IopSif::writeEeRegister(std::uint32_t physicalAddress,
     case Register::Smflag:
         smflag_ &= ~word; // EE acknowledges bits raised by the IOP.
         return true;
+    case Register::Control:
+        control_ = word & kControlStoredMask;
+        return true;
     }
     return false;
 }
@@ -174,6 +184,10 @@ bool IopSif::readIopRegister(std::uint32_t physicalAddress,
     Register reg{};
     if (!decode(physicalAddress, kIopRegisterBase, width, reg)) return false;
     value = read(reg);
+    if (reg == Register::Control) {
+        value = (control_ & ~kControlMsClockMask) |
+                kControlReadbackOnesMask;
+    }
     return true;
 }
 
@@ -194,6 +208,9 @@ bool IopSif::writeIopRegister(std::uint32_t physicalAddress,
         return true;
     case Register::Smflag:
         smflag_ |= word; // IOP raises bits for the EE.
+        return true;
+    case Register::Control:
+        control_ = word & kControlStoredMask;
         return true;
     }
     return false;
