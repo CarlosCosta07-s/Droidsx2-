@@ -23,6 +23,7 @@ public:
     using WriteGifQwordCallback = bool (*)(void* context,
                                            std::uint64_t low,
                                            std::uint64_t high) noexcept;
+    using IsVif1QwordAvailableCallback = bool (*)(void* context) noexcept;
     using ReadVif1QwordCallback = bool (*)(void* context,
                                            std::uint64_t& low,
                                            std::uint64_t& high) noexcept;
@@ -103,6 +104,7 @@ public:
                  WriteGifQwordCallback writeGifQword,
                  std::size_t qwordBudget = 64U) noexcept;
     void serviceVif1Readback(void* context,
+                             IsVif1QwordAvailableCallback isVif1QwordAvailable,
                              ReadVif1QwordCallback readVif1Qword,
                              WriteDmaQwordCallback writeDmaQword,
                              std::size_t qwordBudget = 64U) noexcept;

@@ -672,11 +672,13 @@ void EeDmac::service(
 
 void EeDmac::serviceVif1Readback(
     void* context,
+    IsVif1QwordAvailableCallback isVif1QwordAvailable,
     ReadVif1QwordCallback readVif1Qword,
     WriteDmaQwordCallback writeDmaQword,
     std::size_t qwordBudget) noexcept {
-    if (!vif1TransferActive_ || readVif1Qword == nullptr ||
-        writeDmaQword == nullptr || qwordBudget == 0U) {
+    if (!vif1TransferActive_ || isVif1QwordAvailable == nullptr ||
+        readVif1Qword == nullptr || writeDmaQword == nullptr ||
+        qwordBudget == 0U) {
         return;
     }
     if ((control_ & kDmaEnableMask) == 0U ||
@@ -717,6 +719,11 @@ void EeDmac::serviceVif1Readback(
     for (std::size_t transferred = 0U;
          transferred < qwordBudget && vif1TransferRemaining_ != 0U;
          ++transferred) {
+        // Preserve the device-to-memory stall while the VIF1 source FIFO is
+        // empty. Destination validation is meaningful only once a QW exists.
+        if (!isVif1QwordAvailable(context)) {
+            return;
+        }
         if (!isValidVif1DestinationQword(vif1Madr_)) {
             // Validate before popping the peripheral FIFO: an invalid RAM
             // address must not destroy readback data that the CPU can retry.

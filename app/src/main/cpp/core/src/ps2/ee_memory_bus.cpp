@@ -493,6 +493,18 @@ bool EeMemoryBus::readDmaQword(
            bus.memory_.read64(ramAddress + 8U, high);
 }
 
+bool EeMemoryBus::hasVif1FifoQword(void* context) noexcept {
+    if (context == nullptr) {
+        return false;
+    }
+    auto& bus = *static_cast<EeMemoryBus*>(context);
+    if ((bus.vif1Registers_[0U] & kVif1StatusFdrMask) == 0U) {
+        return false;
+    }
+    bus.refillVif1ReverseFifo();
+    return bus.vif1ReverseFifoCount_ != 0U;
+}
+
 bool EeMemoryBus::readVif1FifoQword(
     void* context,
     std::uint64_t& low,
@@ -557,6 +569,7 @@ void EeMemoryBus::serviceDmac() noexcept {
         &EeMemoryBus::writeGifPath3Qword);
     dmac_.serviceVif1Readback(
         this,
+        &EeMemoryBus::hasVif1FifoQword,
         &EeMemoryBus::readVif1FifoQword,
         &EeMemoryBus::writeDmaQword);
 }

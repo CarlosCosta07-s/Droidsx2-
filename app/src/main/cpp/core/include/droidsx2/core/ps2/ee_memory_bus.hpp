@@ -236,6 +236,7 @@ private:
     static bool writeGifPath3Qword(void* context,
                                    std::uint64_t low,
                                    std::uint64_t high) noexcept;
+    static bool hasVif1FifoQword(void* context) noexcept;
     static bool readVif1FifoQword(void* context,
                                   std::uint64_t& low,
                                   std::uint64_t& high) noexcept;
