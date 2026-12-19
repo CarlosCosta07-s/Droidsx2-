@@ -18,8 +18,13 @@ void IopMemoryBus::reset() noexcept {
 }
 
 void IopMemoryBus::advanceIopCycles(std::uint64_t cycles) noexcept {
-    timers_.advanceSystemCycles(cycles);
-    if(cycles!=0U)sifDma_.service();
+    // Advance timer state and the SIF DMA engines at each IOP cycle boundary.
+    // This keeps DMA progress proportional to elapsed IOP time instead of
+    // draining an entire FIFO-sized batch from a single host-side call.
+    for (std::uint64_t cycle = 0U; cycle < cycles; ++cycle) {
+        timers_.advanceSystemCycles(1U);
+        sifDma_.service(kSifDmaWordsPerIopCycle);
+    }
 }
 std::uint32_t IopMemoryBus::normalizeAddress(std::uint32_t address) noexcept {
     if (address >= kKseg0Base && address < kKsegEnd) {
@@ -116,7 +121,7 @@ bool IopMemoryBus::write(
     std::uint32_t address, std::uint8_t width,
     std::uint64_t value) noexcept {
     const std::uint32_t physicalAddress = normalizeAddress(address);
-    if (sifDma_.writeRegister(physicalAddress, width, value)) { sifDma_.service(); return true; }
+    if (sifDma_.writeRegister(physicalAddress, width, value)) return true;
     if (sif_.writeIopRegister(physicalAddress, width, value)) return true;
     if (timers_.writeRegister(physicalAddress, width, value)) return true;
     if (interruptController_.writeRegister(physicalAddress, width, value)) return true;
