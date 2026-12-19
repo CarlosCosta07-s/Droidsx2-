@@ -77,8 +77,7 @@ void IopSifDma::complete(Channel& c,std::uint8_t sifChannelOffset) noexcept{
   if((dicr_&kDmaMasterEnableMask)!=0U&&(dicr2_&mask)!=0U)dicr2_|=flag;
   if(updateDmaMasterFlag())raiseIopDmaInterrupt();
  }
- // SIF0/SIF1 completion has a special IRQ3 path independent of channel masks.
- raiseIopDmaInterrupt();
+ // Completion IRQ3 is asserted only by a newly raised DICR master flag.
 }
 bool IopSifDma::writeRegister(std::uint32_t a,std::uint8_t width,std::uint64_t value) noexcept{
  if(width!=4U||(a&3U)!=0U)return false;
