@@ -3654,8 +3654,8 @@ void testSif1EeDmaSourceChainFeedsIopDma10() {
           "send the SIF1 packet through D6 source-chain mode");
     const std::size_t queuedWords =
         bus.iopBus().sif().sif1WordsAvailable();
-    check(queuedWords == 12U,
-          "D6 source-chain emits the packet header and both payload QWs");
+    check(queuedWords == 8U,
+          "D6 source-chain emits one IOP DMA header QW and one payload QW");
     // EeMemoryBus advances EE-side DMA only; the IOP DMA10 consumer is
     // clocked independently by the IOP domain, so tick it explicitly here.
     bus.iopBus().advanceIopCycles(8U);
