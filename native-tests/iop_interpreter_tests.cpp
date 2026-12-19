@@ -34,7 +34,8 @@ std::uint32_t encodeCop0(std::uint32_t operation, std::uint32_t rt,
 struct Fixture final {
     EeMemory eeMemory{};
     IopMemory iopMemory{eeMemory};
-    IopInterpreter cpu{iopMemory};
+    IopMemoryBus iopBus{iopMemory};
+    IopInterpreter cpu{iopBus};
 
     Fixture() {
         std::vector<std::uint8_t> bios(EeMemory::kBiosSize, 0U);
@@ -221,6 +222,36 @@ void testCop0MovesAndRfe() {
           "RFE restores the previous kernel/interrupt mode stack");
 }
 
+
+void testIopInterpreterUsesMmioBusAndReportsUnmappedDeviceFaults() {
+    Fixture fixture;
+    fixture.program({
+        encodeI(0x20U, 1U, 2U, 0U),
+        0U
+    });
+    fixture.cpu.stateForTesting().gpr[1] = 0x1F803204U;
+    check(fixture.cpu.step().status == IopStepStatus::Executed &&
+              fixture.cpu.state().delayedLoadPending &&
+              fixture.cpu.state().delayedLoadValue == 0x7CU,
+          "R3000A LB reads the TOOL board-ID register through IOP bus");
+    fixture.cpu.step();
+    check(fixture.cpu.state().gpr[2] == 0x7CU,
+          "R3000A load-delay retirement preserves the MMIO readback");
+
+    fixture.program({
+        encodeI(0x23U, 1U, 2U, 0U)
+    });
+    fixture.cpu.stateForTesting().gpr[1] = 0x1F801100U;
+    const IopStepResult fault = fixture.cpu.step();
+    check(fault.status == IopStepStatus::Exception &&
+              fault.exceptionCode == IopExceptionCode::DataBusError &&
+              fault.badAddress == 0x1F801100U,
+          "unimplemented IOP timer access raises a precise DBE");
+    check(((fixture.cpu.state().cop0[13] >> 2U) & 0x1FU) == 7U &&
+              fixture.cpu.state().cop0[8] == 0x1F801100U,
+          "unmapped IOP MMIO records DBE and BadVAddr in CP0");
+}
+
 } // namespace
 
 int main() {
@@ -230,6 +261,7 @@ int main() {
     testMemoryAccessAndAddressExceptions();
     testOverflowAndBranchDelayExceptionState();
     testCop0MovesAndRfe();
+    testIopInterpreterUsesMmioBusAndReportsUnmappedDeviceFaults();
 
     if (failures != 0) {
         std::cerr << failures << " IOP interpreter test(s) failed.\n";

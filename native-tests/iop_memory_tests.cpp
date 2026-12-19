@@ -1,4 +1,5 @@
 #include "droidsx2/core/ps2/iop_memory.hpp"
+#include "droidsx2/core/ps2/iop_memory_bus.hpp"
 #include "droidsx2/core/ps2/ee_memory_bus.hpp"
 
 #include <cstdint>
@@ -111,10 +112,63 @@ void testEeBusMirrorsEightMiBApertureToTwoMiBBacking() {
 }
 
 }
+
+void testIopBusHardwarePage3AndUnmappedWindows() {
+    EeMemory eeMemory;
+    const auto bios = makeBios();
+    check(eeMemory.loadBiosBytes(bios.data(), bios.size()),
+          "load shared BIOS for IOP bus test");
+    IopMemory memory(eeMemory);
+    IopMemoryBus bus(memory);
+
+    std::uint8_t byte = 0U;
+    check(bus.read8(0x1F803204U, byte) && byte == 0x7CU,
+          "IOP bus exposes the TOOL board ID byte");
+    check(bus.read8(0xBF803100U, byte) && byte == 0U,
+          "IOP bus exposes TOOL configuration switches through KSEG1");
+    check(bus.write8(0x1F803220U, 0xA5U) &&
+              bus.read8(0xBF803220U, byte) && byte == 0xA5U,
+          "IOP page-3 backing is byte-addressable through both segments");
+
+    std::uint32_t word = 0U;
+    check(bus.read32(0xBFC00000U, word) && word == 0x12345678U,
+          "IOP bus routes boot ROM reads to the shared EE BIOS");
+    check(!bus.write32(0xBFC00000U, 0xFFFFFFFFU),
+          "IOP bus keeps the shared BIOS read-only");
+    check(!bus.read32(0x1F801100U, word),
+          "unimplemented timer MMIO must not return fabricated zero");
+    check(!bus.read32(0x1F808260U, word),
+          "unimplemented page-8 SIO2 MMIO remains unmapped");
+    check(!bus.write32(0x1F801080U, 0xFFFFFFFFU),
+          "unimplemented IOP DMA register writes are rejected");
+
+    bus.reset();
+    check(bus.read8(0x1F803220U, byte) && byte == 0U,
+          "IOP bus reset clears page-3 register backing");
+}
+
+void testEeAndIopShareHardwarePage3Backing() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus eeBus(memory, cop0);
+
+    check(eeBus.write8(0xBF803220U, 0x5AU).succeeded(),
+          "EE writes the IOP page-3 backing store");
+    std::uint8_t value = 0U;
+    check(eeBus.iopBus().read8(0x1F803220U, value) && value == 0x5AU,
+          "IOP bus observes the same page-3 byte written by EE");
+    check(eeBus.iopBus().write8(0x1F803224U, 0xC3U) &&
+              eeBus.read8(0xBF803224U, value).succeeded() && value == 0xC3U,
+          "EE bus observes the same page-3 byte written by IOP");
+}
+
 int main() {
     testRamAliasesAndWidths();
     testSharedBiosRom0();
     testEeBusMirrorsEightMiBApertureToTwoMiBBacking();
+    testIopBusHardwarePage3AndUnmappedWindows();
+    testEeAndIopShareHardwarePage3Backing();
     if(failures) {
         std::cerr<<failures<<" IOP memory test(s) failed.\n";
         return 1;
