@@ -141,7 +141,8 @@ Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte 
 - [x] Conectar a leitura de índices PSMT8/PSMT4/PSMT8H/PSMT4HL/PSMT4HH à CLUT CSM2 CPSM16/16S/32/24. PSMCT16 usa a seleção linear por CSA; PSMCT32/24 aplicam o swizzle GS por grupos de 16 e o clamp do endereço inicial no caminho PSMT8.
 - [x] Expandir entradas CLUT CPSM16/16S com TEXA (TA0, TA1 e AEM) e preservar RGBA nativo de CPSM32. O caminho de compatibilidade CPSM24 CSM2 preserva a palavra de 32 bits carregada, inclusive o byte superior; a consulta retorna RGBA8888 pelo EE bus, mas ainda não alimenta um rasterizador.
 - [x] Implementar endereçamento próprio PSMCT16S, com tabela separada de blocos, leitura CSM2, seleção por CSA e expansão TEXA compartilhada com PSMCT16.
-- [ ] Implementar CSM1 e validar seu swizzle de CLUT; completar a escrita GIF IMAGE/IMAGE2 com preservação dos campos PSMT8H/PSMT4HL/PSMT4HH, adicionar formatos indexados restantes, outras direções TRXPOS, transferências local→host/local→local, HWREG e temporização real. O rasterizador de texturas ainda não está implementado.
+- [x] Implementar carregamento CSM1 a partir do bloco CBP, sem TEXCLUT, usando as permutações T16I4/T16I8 para CPSM16/16S e T32I4/T32I8 para CPSM32/24; aplicar CSA e a política CLD transacional.
+- [ ] Validar o carregamento CSM1 com capturas/traços reais e completar a escrita GIF IMAGE/IMAGE2 para PSMT8H/PSMT4HL/PSMT4HH; adicionar formatos indexados restantes, outras direções TRXPOS, transferências local→host/local→local, HWREG e temporização real. O rasterizador de texturas ainda não está implementado.
 
 ## DMAC — estado de implementação
 - [x] Implementar DMAC canal 2 (GIF) nos modos normal e encadeado EE→GIF, com Path 3, avanço MADR/QWC, tags REFE/CNT/NEXT/REF/REFS/CALL/RET/END, pilha ASR0/ASR1, CHCR.TAG, TIE+IRQ, bloqueio master, arbitragem/FIFO e gate inicial STADR para REFS.

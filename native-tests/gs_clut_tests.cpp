@@ -677,6 +677,201 @@ void testPsmct16sSwizzleAndCsm2PaletteLookup() {
           "PSMCT16S shares the sixteen-bit TEXA alpha expansion");
 }
 
+void testCsm1Psmct16And16sUseTheirHalfwordPermutationTables() {
+    GsLocalMemory memory;
+    constexpr std::array<std::uint32_t, 16U> t16i4{{
+        0U, 2U, 8U, 10U, 16U, 18U, 24U, 26U,
+        4U, 6U, 12U, 14U, 20U, 22U, 28U, 30U
+    }};
+    constexpr std::array<std::uint32_t, 32U> t16i8{{
+        0U, 2U, 8U, 10U, 16U, 18U, 24U, 26U,
+        4U, 6U, 12U, 14U, 20U, 22U, 28U, 30U,
+        1U, 3U, 9U, 11U, 17U, 19U, 25U, 27U,
+        5U, 7U, 13U, 15U, 21U, 23U, 29U, 31U
+    }};
+
+    constexpr std::uint32_t cbp4 = 0x300U;
+    for (std::uint32_t index = 0U; index < 16U; ++index) {
+        check(memory.writeBlockHalfword(
+                  cbp4, t16i4[index],
+                  static_cast<std::uint16_t>(0x8100U + index)),
+              "seed CSM1 PSMCT16 PSMT4 values in their raw block lanes");
+    }
+    GsClut clut4;
+    const std::uint64_t tex04 = makeTex0(
+        hardware_data::gs::kPsmt4, cbp4,
+        hardware_data::gs::kClutPsmct16, 0U, 2U, 1U);
+    check(clut4.load(memory, tex04, 0U),
+          "CSM1 dispatch loads PSMCT16 PSMT4 without TEXCLUT");
+    for (std::uint32_t index = 0U; index < 16U; ++index) {
+        GsClutEntry entry{};
+        check(clut4.readEntry(32U + index, entry) &&
+                  entry.rawValue == 0x8100U + index,
+              "CSM1 PSMCT16 PSMT4 applies the 16-entry halfword permutation");
+    }
+
+    constexpr std::uint32_t textureBase4 = 0x390U;
+    constexpr std::uint32_t textureDbw4 = 2U;
+    constexpr std::uint8_t indices4[4] = {0U, 2U, 9U, 15U};
+    for (std::uint32_t x = 0U; x < 4U; ++x) {
+        check(memory.writePsmt4Pixel(
+                  textureBase4, textureDbw4, x, 0U, indices4[x]),
+              "seed PSMT4 texture indices for CSM1 PSMCT16");
+        GsClutEntry resolved{};
+        check(clut4.resolveIndexedTexel(
+                  memory, tex04, textureBase4, textureDbw4, x, 0U, resolved) &&
+                  resolved.rawValue == 0x8100U + indices4[x],
+              "CSM1 PSMCT16 PSMT4 lookup resolves the CSA-selected halfword bank");
+    }
+
+    constexpr std::uint32_t cbp8 = 0x310U;
+    for (std::uint32_t index = 0U; index < 256U; ++index) {
+        const std::uint32_t sourceIndex =
+            (index & ~0x1FU) + t16i8[index & 0x1FU];
+        check(memory.writeBlockHalfword(
+                  cbp8, sourceIndex,
+                  static_cast<std::uint16_t>(0x9000U + index)),
+              "seed all 256 CSM1 PSMCT16 PSMT8 source halfwords");
+    }
+    GsClut clut8;
+    const std::uint64_t tex08 = makeTex0(
+        hardware_data::gs::kPsmt8, cbp8,
+        hardware_data::gs::kClutPsmct16, 0U, 31U, 1U);
+    check(clut8.load(memory, tex08, 0U),
+          "CSM1 PSMCT16 PSMT8 loads 256 entries starting at CSA 31");
+    GsClutEntry entry{};
+    check(clut8.readEntry(496U, entry) && entry.rawValue == 0x9000U &&
+              clut8.readEntry(751U, entry) && entry.rawValue == 0x90FFU,
+          "CSM1 PSMCT16 PSMT8 preserves the extended CSA destination range");
+
+    const std::uint32_t textureBase = 0x380U;
+    constexpr std::uint32_t textureDbw = 2U;
+    constexpr std::uint8_t indices[4] = {0U, 15U, 16U, 255U};
+    for (std::uint32_t x = 0U; x < 4U; ++x) {
+        check(memory.writePsmt8Pixel(
+                  textureBase, textureDbw, x, 0U, indices[x]),
+              "seed PSMT8 indices for CSM1 PSMCT16 palette lookup");
+        GsClutEntry resolved{};
+        check(clut8.resolveIndexedTexel(
+                  memory, tex08, textureBase, textureDbw, x, 0U, resolved) &&
+                  resolved.rawValue == 0x9000U + indices[x],
+              "CSM1 PSMCT16 PSMT8 lookup applies CSA without wrapping");
+    }
+
+    constexpr std::uint32_t cbp16s = 0x320U;
+    for (std::uint32_t index = 0U; index < 16U; ++index) {
+        check(memory.writeBlockHalfword(
+                  cbp16s, t16i4(index),
+                  static_cast<std::uint16_t>(0xA100U + index)),
+              "seed CSM1 PSMCT16S raw block halfwords");
+    }
+    GsClut clut16s;
+    const std::uint64_t tex016s = makeTex0(
+        hardware_data::gs::kPsmt4, cbp16s,
+        hardware_data::gs::kClutPsmct16s, 0U, 1U, 1U);
+    check(clut16s.load(memory, tex016s, 0U),
+          "CSM1 PSMCT16S uses the same CLUT halfword permutation");
+    for (std::uint32_t index = 0U; index < 16U; ++index) {
+        check(clut16s.readEntry(16U + index, entry) &&
+                  entry.rawValue == 0xA100U + index,
+              "CSM1 PSMCT16S preserves the CSA destination bank");
+    }
+}
+
+void testCsm1Psmct32And24UseTheirWordPermutationTables() {
+    GsLocalMemory memory;
+    constexpr std::array<std::uint32_t, 16U> t32i4{{
+        0U, 1U, 4U, 5U, 8U, 9U, 12U, 13U,
+        2U, 3U, 6U, 7U, 10U, 11U, 14U, 15U
+    }};
+    constexpr std::array<std::uint32_t, 16U> t32i8Group{{
+        0U, 64U, 16U, 80U, 32U, 96U, 48U, 112U,
+        128U, 192U, 144U, 208U, 160U, 224U, 176U, 240U
+    }};
+
+    constexpr std::uint32_t cbp4 = 0x330U;
+    for (std::uint32_t index = 0U; index < 16U; ++index) {
+        check(memory.writeBlockWord(
+                  cbp4, t32i4[index], 0xA2000000U + index),
+              "seed CSM1 CPSM32 PSMT4 source words by the 4-bit table");
+    }
+    GsClut clut4;
+    const std::uint64_t tex04 = makeTex0(
+        hardware_data::gs::kPsmt4, cbp4,
+        hardware_data::gs::kClutPsmct32, 0U, 3U, 1U);
+    check(clut4.load(memory, tex04, 0U),
+          "CSM1 CPSM32 PSMT4 loads sixteen values into CSA bank three");
+    for (std::uint32_t index = 0U; index < 16U; ++index) {
+        GsClutEntry entry{};
+        check(clut4.readEntry(48U + index, entry) &&
+                  entry.rawValue == 0xA2000000U + index,
+              "CSM1 CPSM32 PSMT4 applies T32I4 source ordering");
+    }
+
+    constexpr std::uint32_t textureBase4 = 0x390U;
+    constexpr std::uint32_t textureDbw4 = 2U;
+    constexpr std::uint8_t indices4[4] = {0U, 1U, 8U, 15U};
+    for (std::uint32_t x = 0U; x < 4U; ++x) {
+        check(memory.writePsmt4Pixel(
+                  textureBase4, textureDbw4, x, 0U, indices4[x]),
+              "seed PSMT4 texture indices for CSM1 CPSM32");
+        GsClutEntry resolved{};
+        check(clut4.resolveIndexedTexel(
+                  memory, tex04, textureBase4, textureDbw4, x, 0U, resolved) &&
+                  resolved.rawValue == 0xA2000000U + indices4[x],
+              "CSM1 CPSM32 PSMT4 lookup resolves the CSA bank");
+    }
+
+    constexpr std::uint32_t cbp8 = 0x340U;
+    constexpr std::uint32_t csa = 14U;
+    constexpr std::uint32_t destinationBase = csa * 16U;
+    for (std::uint32_t destination = destinationBase;
+         destination < 256U; ++destination) {
+        const std::uint32_t sourceIndex =
+            t32i8Group[destination >> 4U] + t32i4[destination & 0x0FU];
+        check(memory.writeBlockWord(
+                  cbp8, sourceIndex, 0xB3000000U + destination),
+              "seed CSM1 CPSM32 PSMT8 source words with T32I8/T32I4");
+    }
+    GsClut clut8;
+    const std::uint64_t tex08 = makeTex0(
+        hardware_data::gs::kPsmt8, cbp8,
+        hardware_data::gs::kClutPsmct32, 0U, csa, 1U);
+    check(clut8.load(memory, tex08, 0U),
+          "CSM1 CPSM32 PSMT8 loads destination groups CSA 14 and 15");
+    GsClutEntry entry{};
+    check(!clut8.readEntry(223U, entry) &&
+              clut8.readEntry(224U, entry) && entry.rawValue == 0xB30000E0U &&
+              clut8.readEntry(255U, entry) && entry.rawValue == 0xB30000FFU,
+          "CSM1 CPSM32 PSMT8 only fills groups from the CSA-selected block");
+    constexpr std::uint8_t textureIndices[4] = {224U, 239U, 240U, 255U};
+    const std::uint32_t textureBase = 0x360U;
+    for (std::uint32_t x = 0U; x < 4U; ++x) {
+        check(memory.writePsmt8Pixel(
+                  textureBase, 2U, x, 0U, textureIndices[x]),
+              "seed PSMT8 indices for CSM1 CPSM32 lookup");
+        GsClutEntry resolved{};
+        check(clut8.resolveIndexedTexel(
+                  memory, tex08, textureBase, 2U, x, 0U, resolved) &&
+                  resolved.rawValue == 0xB3000000U + textureIndices[x],
+              "CSM1 CPSM32 PSMT8 resolves palette indices from loaded groups");
+    }
+
+    constexpr std::uint32_t cbp24 = 0x370U;
+    for (std::uint32_t index = 0U; index < 16U; ++index) {
+        check(memory.writeBlockWord(
+                  cbp24, t32i4(index), 0x5A000000U + index),
+              "seed CSM1 CPSM24 PSMT4 source words");
+    }
+    GsClut clut24;
+    const std::uint64_t tex024 = makeTex0(
+        hardware_data::gs::kPsmt4, cbp24,
+        hardware_data::gs::kClutPsmct24, 0U, 2U, 1U);
+    check(clut24.load(memory, tex024, 0U) &&
+              clut24.readEntry(32U, entry) && entry.rawValue == 0x5A000000U,
+          "CSM1 CPSM24 uses the 32-bit CLUT source organization");
+}
+
 void testTexaExpandsCpsm16AndCpsm24AndPreservesCpsm32() {
     const std::uint64_t texa =
         0x35ULL | (1ULL << 15U) | (0xD0ULL << 32U);
@@ -839,6 +1034,8 @@ void testTex0Tex2AndTexclutRegisterIntegration() {
 } // namespace
 
 int main() {
+    testCsm1Psmct16And16sUseTheirHalfwordPermutationTables();
+    testCsm1Psmct32And24UseTheirWordPermutationTables();
     testPsmt8Csm2Reads256Psmct16Entries();
     testPsmt8Csm2CsaUsesExtendedTemporaryClutAndResolvesIndices();
     testPsmt4Csm2HonorsCsaAndResolvesNibbleIndices();

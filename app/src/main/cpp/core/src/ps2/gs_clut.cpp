@@ -17,6 +17,29 @@ constexpr std::uint32_t swizzleT32I4(std::uint32_t index) noexcept {
            ((index & 0x04U) << 1U);
 }
 
+constexpr std::uint32_t swizzleT16I4(std::uint32_t index) noexcept {
+    return ((index & 0x01U) << 1U) |
+           ((index & 0x02U) << 2U) |
+           ((index & 0x04U) << 2U) |
+           ((index & 0x08U) >> 1U);
+}
+
+constexpr std::uint32_t swizzleT16I8(std::uint32_t index) noexcept {
+    return ((index & 0x01U) << 1U) |
+           ((index & 0x02U) << 2U) |
+           ((index & 0x04U) << 2U) |
+           ((index & 0x08U) >> 1U) |
+           ((index & 0x10U) >> 4U);
+}
+
+constexpr std::uint32_t sourceGroupT32I8(std::uint32_t destinationGroup) noexcept {
+    const std::uint32_t offset = destinationGroup << 4U;
+    return ((offset & 0x10U) << 2U) |
+           ((offset & 0x20U) >> 1U) |
+           ((offset & 0x40U) >> 1U) |
+           (offset & 0x80U);
+}
+
 } // namespace
 
 void GsClut::reset() noexcept {
@@ -25,6 +48,105 @@ void GsClut::reset() noexcept {
     loadCount_ = 0U;
     lastLoadedEntryCount_ = 0U;
     lastLoadedDestinationBase_ = 0U;
+}
+
+bool GsClut::load(const GsLocalMemory& localMemory,
+                  std::uint64_t tex0,
+                  std::uint64_t texclut) noexcept {
+    return ((tex0 >> 55U) & 1U) != 0U
+        ? loadCsm2(localMemory, tex0, texclut)
+        : loadCsm1(localMemory, tex0);
+}
+
+bool GsClut::loadCsm1(const GsLocalMemory& localMemory,
+                      std::uint64_t tex0) noexcept {
+    const std::uint32_t texturePsm =
+        static_cast<std::uint32_t>((tex0 >> 20U) & 0x3FU);
+    const bool indexed8 =
+        texturePsm == hardware_data::gs::kPsmt8 ||
+        texturePsm == hardware_data::gs::kPsmt8h;
+    const bool indexed4 =
+        texturePsm == hardware_data::gs::kPsmt4 ||
+        texturePsm == hardware_data::gs::kPsmt4hl ||
+        texturePsm == hardware_data::gs::kPsmt4hh;
+    if ((!indexed8 && !indexed4) || ((tex0 >> 55U) & 1U) != 0U) {
+        return false;
+    }
+
+    const std::uint32_t colorStorageMode =
+        static_cast<std::uint32_t>((tex0 >> 51U) & 0x0FU);
+    const bool cpsm32 = colorStorageMode == hardware_data::gs::kClutPsmct32;
+    const bool cpsm24 = colorStorageMode == hardware_data::gs::kClutPsmct24;
+    const bool cpsm16 = colorStorageMode == hardware_data::gs::kClutPsmct16;
+    const bool cpsm16s = colorStorageMode == hardware_data::gs::kClutPsmct16s;
+    if (!cpsm32 && !cpsm24 && !cpsm16 && !cpsm16s) {
+        return false;
+    }
+
+    const GsClutLoadDecision decision = control_.evaluate(tex0);
+    if (!decision.loads()) {
+        return false;
+    }
+
+    const std::uint32_t csa =
+        static_cast<std::uint32_t>((tex0 >> 56U) & 0x1FU);
+    const std::uint32_t csaBank =
+        (cpsm32 || cpsm24) ? (csa & 0x0FU) : csa;
+    const std::uint32_t destinationBase = csaBank * 16U;
+    const std::uint32_t entryCount =
+        indexed4 ? 16U :
+        ((cpsm32 || cpsm24) ? 256U - destinationBase : 256U);
+    if (destinationBase + entryCount > entries_.size()) {
+        return false;
+    }
+
+    // CSM1 reads from a raw GS block at CBP. Unlike CSM2, TEXCLUT does not
+    // participate: CPSM16/16S reorder halfwords, while CPSM32/24 reorder
+    // 32-bit source words and only load PSMT8 groups selected by CSA.
+    std::array<GsClutEntry, 256U> staged{};
+    for (std::uint32_t index = 0U; index < entryCount; ++index) {
+        const std::uint32_t destinationIndex = destinationBase + index;
+        std::uint32_t sourceIndex = 0U;
+        std::uint32_t rawValue = 0U;
+        if (cpsm32 || cpsm24) {
+            if (indexed4) {
+                sourceIndex = swizzleT32I4(index);
+            } else {
+                const std::uint32_t destinationGroup = destinationIndex >> 4U;
+                sourceIndex = sourceGroupT32I8(destinationGroup) +
+                    swizzleT32I4(destinationIndex & 0x0FU);
+            }
+            if (!localMemory.readBlockWord(
+                    decision.basePointer, sourceIndex, rawValue)) {
+                return false;
+            }
+        } else {
+            if (indexed4) {
+                sourceIndex = swizzleT16I4(index);
+            } else {
+                sourceIndex = (index & ~0x1FU) +
+                    swizzleT16I8(index & 0x1FU);
+            }
+            std::uint16_t raw16 = 0U;
+            if (!localMemory.readBlockHalfword(
+                    decision.basePointer, sourceIndex, raw16)) {
+                return false;
+            }
+            rawValue = raw16;
+        }
+
+        staged[index] = GsClutEntry{
+            rawValue, static_cast<std::uint8_t>(colorStorageMode), true};
+    }
+
+    for (std::uint32_t index = 0U; index < entryCount; ++index) {
+        entries_[destinationBase + index] = staged[index];
+    }
+    control_.commit(decision);
+    ++loadCount_;
+    lastLoadedEntryCount_ = entryCount;
+    lastLoadedDestinationBase_ = destinationBase;
+    return true;
 }
 
 bool GsClut::loadCsm2(const GsLocalMemory& localMemory,
@@ -153,10 +275,8 @@ bool GsClut::expandEntryToRgba(
         expanded = entry.rawValue;
         break;
     case hardware_data::gs::kClutPsmct24:
-        // CSM2 CPSM24 is a compatibility path: the GS CLUT is fetched and
-        // cached in 32-bit lanes, with the upper source byte preserved.
-        // TEXA's TA0/AEM expansion applies to direct 24-bit texture texels,
-        // not to this already-loaded CLUT word.
+        // CPSM24 compatibility preserves the raw 32-bit CLUT word,
+        // including the upper source byte.
         expanded = entry.rawValue;
         break;
     case hardware_data::gs::kClutPsmct16:
@@ -197,9 +317,6 @@ bool GsClut::resolveIndexedTexel(
     const std::uint32_t colorStorageMode =
         static_cast<std::uint32_t>((tex0 >> 51U) & 0x0FU);
     const bool csm2 = ((tex0 >> 55U) & 1U) != 0U;
-    if (!csm2) {
-        return false;
-    }
 
     const bool indexed8 =
         texturePsm == hardware_data::gs::kPsmt8 ||
@@ -259,7 +376,15 @@ bool GsClut::resolveIndexedTexel(
     const std::uint32_t csa =
         static_cast<std::uint32_t>((tex0 >> 56U) & 0x1FU);
     std::uint32_t clutIndex = 0U;
-    if (cpsm16) {
+    if (!csm2) {
+        if ((cpsm32 || cpsm24) && indexed8) {
+            // CSM1 32/24-bit PSMT8 loads only groups CSA..15 into their
+            // logical indices. Indices below CSA*16 remain untouched.
+            clutIndex = paletteIndex;
+        } else {
+            clutIndex = csa * 16U + paletteIndex;
+        }
+    } else if (cpsm16) {
         // Sixteen-bit CLUTs use a linear CSA bank. PSMT8 with CSA 31
         // legitimately reaches entry 751 in the temporary CLUT storage.
         clutIndex = csa * 16U + paletteIndex;

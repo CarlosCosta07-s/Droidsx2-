@@ -15,6 +15,21 @@ public:
 
     void reset() noexcept;
 
+    // Raw sequential access inside GS 256-byte blocks. The offset may span
+    // multiple adjacent blocks, as the CSM1 palette source does.
+    bool writeBlockWord(std::uint32_t baseBlock,
+                        std::uint32_t wordOffset,
+                        std::uint32_t value) noexcept;
+    bool readBlockWord(std::uint32_t baseBlock,
+                       std::uint32_t wordOffset,
+                       std::uint32_t& value) const noexcept;
+    bool writeBlockHalfword(std::uint32_t baseBlock,
+                            std::uint32_t halfwordOffset,
+                            std::uint16_t value) noexcept;
+    bool readBlockHalfword(std::uint32_t baseBlock,
+                           std::uint32_t halfwordOffset,
+                           std::uint16_t& value) const noexcept;
+
     bool writePsmct32Pixel(std::uint32_t basePointer,
                            std::uint32_t bufferWidthPages,
                            std::uint32_t x,

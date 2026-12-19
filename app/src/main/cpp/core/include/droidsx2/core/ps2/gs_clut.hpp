@@ -16,8 +16,9 @@ struct GsClutEntry final {
 };
 
 /**
- * Temporary GS CLUT storage. CSM2 reads raw palette entries from GS VRAM;
- * the raw palette cache stays separate from the TEXA expansion helper.
+ * Temporary GS CLUT storage. CSM1 reads from the raw CBP block while CSM2
+ * reads the TEXCLUT row; both paths preserve raw palette entries separately
+ * from the TEXA expansion helper.
  */
 class GsClut final {
 public:
@@ -27,6 +28,12 @@ public:
 
     void reset() noexcept;
 
+    /** Dispatches CSM1/CSM2 according to TEX0.CSM. */
+    bool load(const GsLocalMemory& localMemory,
+              std::uint64_t tex0,
+              std::uint64_t texclut) noexcept;
+    bool loadCsm1(const GsLocalMemory& localMemory,
+                  std::uint64_t tex0) noexcept;
     bool loadCsm2(const GsLocalMemory& localMemory,
                   std::uint64_t tex0,
                   std::uint64_t texclut) noexcept;
@@ -35,7 +42,8 @@ public:
 
     /**
      * Expands one raw CLUT word to 0xAABBGGRR. TEXA is the raw GS TEXA
-     * register value; PSMCT16/16S apply TA0/TA1 and AEM. CSM2 CPSM24 preserves its cached 32-bit word.
+     * register value; PSMCT16/16S apply TA0/TA1 and AEM. CPSM24 preserves
+     * its cached 32-bit compatibility word.
      */
     static bool expandEntryToRgba(const GsClutEntry& entry,
                                   std::uint64_t texa,

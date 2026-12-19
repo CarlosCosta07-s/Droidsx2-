@@ -113,6 +113,66 @@ void GsLocalMemory::reset() noexcept {
     std::fill(words_.begin(), words_.end(), 0U);
 }
 
+bool GsLocalMemory::writeBlockWord(
+    std::uint32_t baseBlock,
+    std::uint32_t wordOffset,
+    std::uint32_t value) noexcept {
+    if (baseBlock > 0x3FFFU || wordOffset >= kWordCount) {
+        return false;
+    }
+    const std::uint64_t address =
+        static_cast<std::uint64_t>(baseBlock) * 64U + wordOffset;
+    words_[static_cast<std::size_t>(address & (kWordCount - 1U))] = value;
+    return true;
+}
+
+bool GsLocalMemory::readBlockWord(
+    std::uint32_t baseBlock,
+    std::uint32_t wordOffset,
+    std::uint32_t& value) const noexcept {
+    if (baseBlock > 0x3FFFU || wordOffset >= kWordCount) {
+        return false;
+    }
+    const std::uint64_t address =
+        static_cast<std::uint64_t>(baseBlock) * 64U + wordOffset;
+    value = words_[static_cast<std::size_t>(address & (kWordCount - 1U))];
+    return true;
+}
+
+bool GsLocalMemory::writeBlockHalfword(
+    std::uint32_t baseBlock,
+    std::uint32_t halfwordOffset,
+    std::uint16_t value) noexcept {
+    if (baseBlock > 0x3FFFU || halfwordOffset >= kWordCount * 2U) {
+        return false;
+    }
+    const std::uint64_t address =
+        static_cast<std::uint64_t>(baseBlock) * 64U + halfwordOffset / 2U;
+    const std::size_t wordAddress =
+        static_cast<std::size_t>(address & (kWordCount - 1U));
+    const std::uint32_t shift = (halfwordOffset & 1U) * 16U;
+    const std::uint32_t mask = 0xFFFFU << shift;
+    words_[wordAddress] = (words_[wordAddress] & ~mask) |
+                          (static_cast<std::uint32_t>(value) << shift);
+    return true;
+}
+
+bool GsLocalMemory::readBlockHalfword(
+    std::uint32_t baseBlock,
+    std::uint32_t halfwordOffset,
+    std::uint16_t& value) const noexcept {
+    if (baseBlock > 0x3FFFU || halfwordOffset >= kWordCount * 2U) {
+        return false;
+    }
+    const std::uint64_t address =
+        static_cast<std::uint64_t>(baseBlock) * 64U + halfwordOffset / 2U;
+    const std::uint32_t word =
+        words_[static_cast<std::size_t>(address & (kWordCount - 1U))];
+    const std::uint32_t shift = (halfwordOffset & 1U) * 16U;
+    value = static_cast<std::uint16_t>((word >> shift) & 0xFFFFU);
+    return true;
+}
+
 bool GsLocalMemory::pixelWordAddress(
     std::uint32_t basePointer,
     std::uint32_t bufferWidthPages,

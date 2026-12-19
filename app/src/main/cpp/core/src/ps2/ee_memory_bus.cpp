@@ -540,26 +540,26 @@ void EeMemoryBus::applyGsRegisterValue(
     switch (gsRegister) {
     case hardware_data::gs::kRegisterTex0_1:
         gsTextureRegisters_[0] = value;
-        (void)gsClut_.loadCsm2(
+        (void)gsClut_.load(
             gsLocalMemory_, gsTextureRegisters_[0], gsTexclutRegister_);
         break;
     case hardware_data::gs::kRegisterTex0_2:
         gsTextureRegisters_[1] = value;
-        (void)gsClut_.loadCsm2(
+        (void)gsClut_.load(
             gsLocalMemory_, gsTextureRegisters_[1], gsTexclutRegister_);
         break;
     case hardware_data::gs::kRegisterTex2_1:
         gsTextureRegisters_[0] =
             (gsTextureRegisters_[0] & ~hardware_data::gs::kTex2RegisterUpdateMask) |
             (value & hardware_data::gs::kTex2RegisterUpdateMask);
-        (void)gsClut_.loadCsm2(
+        (void)gsClut_.load(
             gsLocalMemory_, gsTextureRegisters_[0], gsTexclutRegister_);
         break;
     case hardware_data::gs::kRegisterTex2_2:
         gsTextureRegisters_[1] =
             (gsTextureRegisters_[1] & ~hardware_data::gs::kTex2RegisterUpdateMask) |
             (value & hardware_data::gs::kTex2RegisterUpdateMask);
-        (void)gsClut_.loadCsm2(
+        (void)gsClut_.load(
             gsLocalMemory_, gsTextureRegisters_[1], gsTexclutRegister_);
         break;
     case hardware_data::gs::kRegisterTexclut:
