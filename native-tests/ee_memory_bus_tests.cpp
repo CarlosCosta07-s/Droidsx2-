@@ -3898,6 +3898,106 @@ void testSif1RefsIgnoresStadrWithoutSif1StallSelection() {
           "REFS acts as REF when SIF1 stall control is not selected");
 }
 
+void testSif1EeDmaSourceChainFeedsIopDma10AcrossFifoBackpressure() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t source = 0x00024000U;
+    constexpr std::uint32_t destination = 0x00008000U;
+    constexpr std::uint32_t dmacBase = 0xA0000000U;
+    constexpr std::size_t payloadWordCount = 132U;
+    constexpr std::uint32_t payloadQwordCount =
+        static_cast<std::uint32_t>(payloadWordCount / 4U);
+    constexpr std::uint32_t transferQwordCount = payloadQwordCount + 1U;
+    constexpr std::uint32_t endHeader =
+        transferQwordCount | (7U << 28U);
+
+    writeDmaTestQword(memory, source, endHeader, 0U,
+                      "seed D6 END tag for SIF1 FIFO backpressure integration");
+
+    const std::uint64_t iopPacketHeader =
+        static_cast<std::uint64_t>(0xC0000000U | destination) |
+        (static_cast<std::uint64_t>(payloadWordCount) << 32U);
+    writeDmaTestQword(memory, source + 16U, iopPacketHeader, 0U,
+                      "seed DMA10 packet header before SIF1 payload");
+
+    std::array<std::uint32_t, payloadWordCount> expected{};
+    for (std::size_t i = 0U; i < expected.size(); ++i) {
+        expected[i] = 0x5A000000U + static_cast<std::uint32_t>(i * 17U);
+    }
+    for (std::size_t qword = 0U; qword < payloadQwordCount; ++qword) {
+        const std::size_t word = qword * 4U;
+        const std::uint64_t low =
+            static_cast<std::uint64_t>(expected[word]) |
+            (static_cast<std::uint64_t>(expected[word + 1U]) << 32U);
+        const std::uint64_t high =
+            static_cast<std::uint64_t>(expected[word + 2U]) |
+            (static_cast<std::uint64_t>(expected[word + 3U]) << 32U);
+        writeDmaTestQword(
+            memory,
+            source + 32U + static_cast<std::uint32_t>(qword * 16U),
+            low, high, "seed a unique SIF1 integration payload quadword");
+    }
+
+    check(bus.iopBus().write32(IopSifDma::kDma10Chcr,
+                               IopSifDma::kStartMask),
+          "start IOP DMA10 before the EE D6 producer");
+    check(bus.iopBus().sifDmaUnit().channel10Active(),
+          "IOP DMA10 waits for the incoming SIF1 packet");
+
+    check(bus.write32(dmacBase | EeDmac::kControl, 1U).succeeded() &&
+              bus.write32(dmacBase | EeDmac::kSif1Tadr, source).succeeded() &&
+              bus.write32(dmacBase | EeDmac::kSif1Qwc, 0U).succeeded() &&
+              bus.write32(dmacBase | EeDmac::kSif1Chcr,
+                          EeDmac::kChcrStartMask | (1U << 2U)).succeeded(),
+          "start D6 source-chain with 34 QWs for the DMA10 packet");
+
+    check(bus.dmacUnit().sif1TransferActive() &&
+              bus.dmacUnit().sif1Qwc() == 2U &&
+              bus.iopBus().sif().sif1WordsAvailable() ==
+                  IopSif::kFifoWordCapacity,
+          "D6 fills the 128-word SIF1 FIFO and stalls with two QWs pending");
+
+    bus.iopBus().advanceIopCycles(1U);
+    check(bus.iopBus().sifDmaUnit().channel10Active() &&
+              !bus.iopBus().sifDmaUnit().channel10BusError() &&
+              bus.iopBus().sifDmaUnit().channel10Madr() ==
+                  destination + 124U * sizeof(std::uint32_t) &&
+              bus.iopBus().sif().sif1WordsAvailable() == 0U,
+          "DMA10 consumes its header and 124 payload words, then waits for refill");
+
+    check(bus.dmacUnit().sif1TransferActive() &&
+              bus.dmacUnit().sif1Qwc() == 2U,
+          "D6 remains pending until the EE-side DMA service advances");
+    bus.advanceCycles(1U);
+    check(!bus.dmacUnit().sif1TransferActive() &&
+              bus.dmacUnit().sif1Qwc() == 0U &&
+              bus.iopBus().sif().sif1WordsAvailable() == 8U,
+          "D6 resumes and publishes the final two payload QWs");
+
+    bus.iopBus().advanceIopCycles(1U);
+    check(!bus.iopBus().sifDmaUnit().channel10Active() &&
+              !bus.iopBus().sifDmaUnit().channel10BusError() &&
+              bus.iopBus().sif().sif1WordsAvailable() == 0U,
+          "DMA10 resumes after refill and completes without a bus error");
+
+    bool allWordsMatch = true;
+    for (std::size_t i = 0U; i < expected.size(); ++i) {
+        std::uint32_t actual = 0U;
+        allWordsMatch = bus.iopBus().read32(
+            destination + static_cast<std::uint32_t>(
+                i * sizeof(std::uint32_t)),
+            actual) && actual == expected[i] && allWordsMatch;
+    }
+    check(allWordsMatch,
+          "SIF1 backpressure integration preserves all 132 words in IOP RAM order");
+    check((bus.iopBus().interruptController().status() & (1U << 3U)) != 0U,
+          "resumed IOP DMA10 completion raises its DMA interrupt source");
+}
+
 void testSif1EeDmaSourceChainFeedsIopDma10() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -4212,6 +4312,7 @@ int main() {
     testSif1RefsStallsAtStadrAndResumes();
     testSif1RefsIgnoresStadrWithoutSif1StallSelection();
     testSif1NormalModeStallsBeforeCrossingStadr();
+    testSif1EeDmaSourceChainFeedsIopDma10AcrossFifoBackpressure();
     testSif1EeDmaSourceChainFeedsIopDma10();
     testSif1EeDmaNormalTransferFeedsIopFifo();
     testSif1DmaStallsAndResumesWhenIopFifoFreesSpace();
