@@ -156,6 +156,7 @@ Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte 
 - [x] Validar que D1 destination-chain transfere o QWC inicial programado em MADR antes de ler a primeira tag fornecida pela VIF1.
 - [x] Validar destinos de cadeia: rejeição de RAM fora dos 32 MiB sem consumir o payload pendente e wrap circular do SPR ao atravessar 16 KiB.
 - [x] Validar rejeição de endereço de destino desalinhado em D1 destination-chain, preservando o payload, MADR e QWC pendentes.
+- [x] Validar que tag com IRQ não encerra D1 destination-chain sem CHCR.TIE: a cadeia continua e só termina na tag END seguinte.
 - [x] Validar stall/retomada no D1 destination-chain quando a FIFO reversa se esgota antes do QWC: preservar STR, MADR e QWC e continuar quando a fonte GS fornece o QW restante.
 - [ ] Completar D1 destination-chain com IRQ por tag, temporalização e casos de retomada confirmados por traços; implementar MFIFO/interleave separadamente. TTE de source-chain não se aplica ao modo de destino.
 - [ ] Implementar DMA D1 encadeado, validar CSM1 com capturas/traços reais, conversões entre formatos e temporização real. O rasterizador de texturas ainda não está implementado.
