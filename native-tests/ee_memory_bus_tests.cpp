@@ -647,8 +647,11 @@ void testVif1D1DmaReadsGsLocalToHostIntoEeRam() {
     check(bus.write64(busdir, 1U).succeeded(),
           "BUSDIR directs GS readback data toward the EE");
     check(bus.read32(vif1Stat, stat).succeeded() &&
-              (stat & hardware_data::ee::kVif1StatusFields[11].mask) != 0U,
-          "VIF1_STAT exposes FDR while the GS-to-EE stream is ready");
+              (stat & hardware_data::ee::kVif1StatusFields[11].mask) == 0U,
+          "VIF1_STAT keeps FDR clear until software selects FIFO-to-memory");
+    check(bus.write32(vif1Stat,
+                      hardware_data::ee::kVif1StatusFields[11].mask).succeeded(),
+          "software selects VIF1 FIFO-to-memory direction through FDR");
 
     std::uint64_t actualLow = 0U;
     std::uint64_t actualHigh = 0U;
@@ -659,8 +662,10 @@ void testVif1D1DmaReadsGsLocalToHostIntoEeRam() {
               (chcr & EeDmac::kChcrStartMask) == 0U,
           "D1 clears CHCR.STR after completing its first quadword");
     check(bus.read32(vif1Stat, stat).succeeded() &&
-              (stat & hardware_data::ee::kVif1StatusFields[11].mask) != 0U,
-          "VIF1 FDR remains asserted while readback data remains");
+              (stat & hardware_data::ee::kVif1StatusFields[11].mask) != 0U &&
+              ((stat & hardware_data::ee::kVif1StatusFields[12].mask) >>
+               hardware_data::ee::kVif1StatusFields[12].shift) == 1U,
+          "VIF1 FDR remains asserted and FQC reports one remaining quadword");
 
     check(bus.write32(vif1Madr, destinationRam + 16U).succeeded() &&
               bus.write32(vif1Qwc, 1U).succeeded() &&
@@ -673,6 +678,11 @@ void testVif1D1DmaReadsGsLocalToHostIntoEeRam() {
           "D1 completion sets the channel-1 DMAC interrupt flag");
     check(bus.readGsLocalToHostQword(actualLow, actualHigh) == false,
           "GS readback stream is exhausted after D1 consumes the rectangle");
+    check(bus.write32(vif1Stat, 0U).succeeded(),
+          "software returns VIF1_STAT.FDR to memory-to-FIFO direction");
+    check(bus.read32(vif1Stat, stat).succeeded() &&
+              (stat & hardware_data::ee::kVif1StatusFields[11].mask) == 0U,
+          "VIF1_STAT exposes the cleared FDR direction");
     check(bus.write64(busdir, 0U).succeeded(),
           "BUSDIR returns to the normal host-to-GS direction after DMA");
 }

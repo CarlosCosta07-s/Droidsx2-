@@ -156,6 +156,7 @@ public:
     bool readGsLocalToHostQword(std::uint64_t& low,
                                 std::uint64_t& high) noexcept;
     std::uint64_t gsLocalToHostPixelsRemaining() const noexcept;
+    std::uint32_t gsLocalToHostQwordsAvailable() const noexcept;
 
     /** Converts a failed bus access into the corresponding R5900 exception. */
     EeExceptionResult enterExceptionForFault(

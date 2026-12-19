@@ -14,6 +14,7 @@ constexpr std::uint32_t kDmacInterruptMaskShift =
 constexpr std::uint32_t kDmaAddressMask =
     hardware_data::ee::kDmaTagFields[4].mask &
     ~hardware_data::ee::kDmaQwordAlignmentMask;
+constexpr std::uint32_t kDmaScratchpadFlag = hardware_data::ee::kDmaTagFields[5].mask;
 constexpr std::uint32_t kDmaQwordBytes =
     hardware_data::ee::kDmaQwordBytes;
 constexpr std::uint32_t kNormalTransferQwcZero =
@@ -166,11 +167,11 @@ bool EeDmac::writeFullRegister(
                 startVif1Transfer();
             }
             return true;
-        case kVif1Madr: vif1Madr_ = value & kDmaAddressMask; return true;
+        case kVif1Madr: vif1Madr_ = value & (kDmaAddressMask | kDmaScratchpadFlag); return true;
         case kVif1Qwc: vif1Qwc_ = value & 0x0000FFFFU; return true;
-        case kVif1Tadr: vif1Tadr_ = value & kDmaAddressMask; return true;
-        case kVif1Asr0: vif1Asr0_ = value & kDmaAddressMask; return true;
-        case kVif1Asr1: vif1Asr1_ = value & kDmaAddressMask; return true;
+        case kVif1Tadr: vif1Tadr_ = value & (kDmaAddressMask | kDmaScratchpadFlag); return true;
+        case kVif1Asr0: vif1Asr0_ = value & (kDmaAddressMask | kDmaScratchpadFlag); return true;
+        case kVif1Asr1: vif1Asr1_ = value & (kDmaAddressMask | kDmaScratchpadFlag); return true;
         default: return false;
         }
     }
@@ -682,14 +683,12 @@ void EeDmac::serviceVif1Readback(
         if ((base & hardware_data::ee::kDmaQwordAlignmentMask) != 0U) {
             return false;
         }
-        constexpr std::uint32_t kScratchpadFlag =
-            hardware_data::ee::kDmaTagFields[5].mask;
         constexpr std::uint32_t kScratchpadOffsetMask =
             static_cast<std::uint32_t>(hardware_data::memory::kScratchpadBytes) - 16U;
-        if ((base & kScratchpadFlag) != 0U) {
+        if ((base & kDmaScratchpadFlag) != 0U) {
             const std::uint32_t offset =
                 (base + kDmaQwordBytes) & kScratchpadOffsetMask;
-            result = kScratchpadFlag | offset;
+            result = kDmaScratchpadFlag | offset;
             return true;
         }
         const std::uint64_t next =

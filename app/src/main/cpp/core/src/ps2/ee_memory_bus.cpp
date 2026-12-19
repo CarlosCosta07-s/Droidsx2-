@@ -32,6 +32,8 @@ constexpr std::uint32_t kGifFifoEnd = hardware_data::gif::kFifoEnd;
 constexpr std::uint32_t kVif1RegisterStart = hardware_data::ee::kVif1Registers[0].address;
 constexpr std::uint32_t kVif1RegisterEnd = kVif1RegisterStart + 0x180U;
 constexpr std::uint32_t kVif1StatusFdrMask = hardware_data::ee::kVif1StatusFields[11].mask;
+constexpr std::uint32_t kVif1StatusFqcMask = hardware_data::ee::kVif1StatusFields[12].mask;
+constexpr std::uint32_t kVif1StatusFqcShift = hardware_data::ee::kVif1StatusFields[12].shift;
 
 constexpr bool isSupportedWidth(std::uint8_t width) noexcept {
     return width == 1U || width == 2U || width == 4U || width == 8U || width == 16U;
@@ -498,6 +500,9 @@ bool EeMemoryBus::readVif1FifoQword(
         return false;
     }
     auto& bus = *static_cast<EeMemoryBus*>(context);
+    if ((bus.vif1Registers_[0U] & kVif1StatusFdrMask) == 0U) {
+        return false;
+    }
     return bus.readGsLocalToHostQword(low, high);
 }
 
@@ -511,6 +516,15 @@ bool EeMemoryBus::writeDmaQword(
         return false;
     }
     auto& bus = *static_cast<EeMemoryBus*>(context);
+    constexpr std::uint32_t kScratchpadFlag = hardware_data::ee::kDmaTagFields[5].mask;
+    constexpr std::uint32_t kScratchpadOffsetMask =
+        static_cast<std::uint32_t>(EeMemory::kScratchpadSize) - 16U;
+    if ((physicalAddress & kScratchpadFlag) != 0U) {
+        const std::uint32_t address = EeMemory::kScratchpadBase +
+            (physicalAddress & kScratchpadOffsetMask);
+        return bus.memory_.write64(address, low) &&
+               bus.memory_.write64(address + 8U, high);
+    }
     const std::uint32_t address =
         physicalAddress & hardware_data::ee::kDmaPhysicalAddressMask;
     if (address > EeMemory::kMainRamSize - 16U) {
@@ -1352,6 +1366,37 @@ std::uint64_t EeMemoryBus::gsLocalToHostPixelsRemaining() const noexcept {
     return gsTransferPixelsTotal_ - gsTransferPixelsRead_;
 }
 
+std::uint32_t EeMemoryBus::gsLocalToHostQwordsAvailable() const noexcept {
+    if (!gsLocalToHostTransferActive_ || gsTransferDirection_ != 1U ||
+        !gif_.busDirectionToEe() ||
+        gsTransferPixelsRead_ >= gsTransferPixelsTotal_) {
+        return 0U;
+    }
+
+    std::uint32_t bitsPerPixel = 0U;
+    switch (gsTransferSourcePixelStorageMode_) {
+    case hardware_data::gs::kPsmct32: bitsPerPixel = 32U; break;
+    case hardware_data::gs::kPsmct24: bitsPerPixel = 24U; break;
+    case hardware_data::gs::kPsmct16:
+    case hardware_data::gs::kPsmct16s: bitsPerPixel = 16U; break;
+    case hardware_data::gs::kPsmt8:
+    case hardware_data::gs::kPsmt8h: bitsPerPixel = 8U; break;
+    case hardware_data::gs::kPsmt4:
+    case hardware_data::gs::kPsmt4hl:
+    case hardware_data::gs::kPsmt4hh: bitsPerPixel = 4U; break;
+    default: return 0U;
+    }
+
+    const std::uint64_t remainingPixels =
+        gsTransferPixelsTotal_ - gsTransferPixelsRead_;
+    const std::uint64_t remainingBits =
+        remainingPixels * bitsPerPixel - gsTransferReadPixelBitOffset_;
+    const std::uint64_t qwords = (remainingBits + 127U) / 128U;
+    return static_cast<std::uint32_t>(qwords > hardware_data::ee::kVif1FifoQwordCapacity
+        ? hardware_data::ee::kVif1FifoQwordCapacity
+        : qwords);
+}
+
 bool EeMemoryBus::readVif1Register(
     std::uint32_t physicalAddress,
     std::uint8_t width,
@@ -1373,11 +1418,13 @@ bool EeMemoryBus::readVif1Register(
 
     std::uint32_t raw = vif1Registers_[registerIndex];
     if (registerIndex == 0U) {
-        // FDR reflects an active GS->EE readback session with BUSDIR directed
-        // to the EE. Other VIF1 status fields remain independently stored.
-        raw &= ~kVif1StatusFdrMask;
-        if (gif_.busDirectionToEe() && gsLocalToHostTransferActive_) {
-            raw |= kVif1StatusFdrMask;
+        // FDR is software-selected. FQC reflects the number of GS readback
+        // quadwords currently available, capped by the VIF1 FIFO capacity.
+        raw &= ~kVif1StatusFqcMask;
+        if ((raw & kVif1StatusFdrMask) != 0U &&
+            gif_.busDirectionToEe() && gsLocalToHostTransferActive_) {
+            raw |= (gsLocalToHostQwordsAvailable() << kVif1StatusFqcShift) &
+                   kVif1StatusFqcMask;
         }
     }
     const std::uint32_t shift = lane * 8U;
@@ -1407,12 +1454,6 @@ bool EeMemoryBus::writeVif1Register(
         return false;
     }
 
-    // STAT/FQC/FDR are hardware-maintained. Do not let software overwrite
-    // the live FDR indicator through the diagnostic register bank.
-    if (registerIndex == 0U) {
-        return true;
-    }
-
     const std::uint32_t shift = lane * 8U;
     const std::uint32_t mask = width == 4U
         ? 0xFFFFFFFFU
@@ -1420,6 +1461,14 @@ bool EeMemoryBus::writeVif1Register(
     const std::uint32_t merged =
         (vif1Registers_[registerIndex] & ~(mask << shift)) |
         ((static_cast<std::uint32_t>(value) & mask) << shift);
+    if (registerIndex == 0U) {
+        // Only FDR is writable in STAT; the remaining status fields are
+        // maintained by the VIF/GS data path.
+        vif1Registers_[0U] =
+            (vif1Registers_[0U] & ~kVif1StatusFdrMask) |
+            (merged & kVif1StatusFdrMask);
+        return true;
+    }
     if (registerIndex == 1U &&
         (merged & hardware_data::ee::kVifFbrstFields[0].mask) != 0U) {
         resetVif1Registers();
