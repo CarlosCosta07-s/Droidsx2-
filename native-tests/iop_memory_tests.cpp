@@ -111,7 +111,6 @@ void testEeBusMirrorsEightMiBApertureToTwoMiBBacking() {
           "first address beyond the 8 MiB aperture is unmapped");
 }
 
-}
 
 void testIopBusHardwarePage3AndUnmappedWindows() {
     EeMemory eeMemory;
@@ -162,6 +161,8 @@ void testEeAndIopShareHardwarePage3Backing() {
               eeBus.read8(0xBF803224U, value).succeeded() && value == 0xC3U,
           "EE bus observes the same page-3 byte written by IOP");
 }
+
+} // namespace
 
 int main() {
     testRamAliasesAndWidths();
