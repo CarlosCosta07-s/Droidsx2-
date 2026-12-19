@@ -88,3 +88,7 @@ A primeira fatia do modo destination-chain consome tags CNT/CNTS/END da FIFO SIF
 
 ## EE D6 / SIF1 source-chain
 O canal EE D6/SIF1 aceita uma primeira fatia do modo source-chain: REFE, CNT, NEXT, REF e END; atualiza TADR/MADR/QWC, honra TIE+IRQ e encaminha o quadword da tag quando CHCR.TTE está ativo. As gravações de tags e payloads na FIFO SIF1 são atômicas por quadword e preservam o progresso quando a FIFO está cheia. REFS, CALL/RET, gate STADR, arbitragem completa e temporização precisa continuam pendentes.
+
+
+## Caminho integrado IOP DMA9 → SIF0 → EE D5
+O teste integrado prepara o descritor e o payload na RAM IOP, inicia DMA9, encaminha a tag destination-chain e dois QWs pela FIFO SIF0, e valida que o canal EE D5 grava os dados na RAM EE. Também verifica a conclusão do DMA9 e o latch da interrupção IOP. Isso valida a transferência determinística do pacote entre os dois barramentos, sem ainda representar temporização fiel ou boot de jogo.

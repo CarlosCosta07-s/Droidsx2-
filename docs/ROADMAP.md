@@ -194,3 +194,6 @@ Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte 
 
 - [x] Implementar a primeira fatia EE D6/SIF1 source-chain: REFE/CNT/NEXT/REF/END, atualização de TADR/MADR, TTE, TIE+IRQ e backpressure com retomada; testar também a entrega de um pacote à IOP DMA10.
 - [ ] Completar REFS/CALL/RET, gate STADR, arbitragem EE↔IOP, SIF2 e temporização real do SIF.
+
+- [x] Cobrir ponta a ponta IOP DMA9 → FIFO SIF0 → EE D5 → RAM EE com descritor em RAM IOP, tag END, dois QWs de payload e IRQ DMA9.
+- [ ] Expandir o teste integrado para retomada por backpressure entre os processadores e validar arbitragem/ciclos reais.
