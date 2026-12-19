@@ -126,6 +126,8 @@ Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte 
 
 
 ## DMAC — estado de implementação
-- [x] Implementar DMAC canal 2 (GIF) no modo normal EE→GIF, com DMA Path 3, avanço MADR/QWC, conclusão STR/CIS, bloqueio do master enable e backpressure por propriedade do GIF/FIFO.
-- [ ] Implementar listas encadeadas REF/REFE/CNT/NEXT/CALL/RET/END.
-- [ ] Integrar interrupções DMAC ao INTC/COP0 e modelar temporização/arbitragem entre canais.
+- [x] Implementar DMAC canal 2 (GIF) nos modos normal e encadeado EE→GIF, com Path 3, avanço MADR/QWC, tags REFE/CNT/NEXT/REF/REFS/CALL/RET/END, pilha ASR0/ASR1, CHCR.TAG, TIE+IRQ, bloqueio master, arbitragem/FIFO e gate inicial STADR para REFS.
+- [x] Implementar DMAC encadeado do canal GIF (D2) com REFE/CNT/NEXT/REF/REFS/CALL/RET/END, atualização de TADR/MADR, pilha ASR0/ASR1, CHCR.TAG e interrupção TIE+IRQ.
+- [x] Implementar bloqueio inicial de REFS pelo destino GIF/STADR, com retomada quando STADR é atualizado e testes de regressão.
+- [ ] Completar TTE, scratchpad SPR, política de stall/timing real e modos interleave/MFIFO; expandir para os demais canais.
+- [ ] Integrar interrupções DMAC ao INTC/COP0 e modelar temporização/arbitragem entre canais; completar TTE, scratchpad SPR, interleave e MFIFO.
