@@ -16,6 +16,7 @@ Repositório consultado: [ARMSX2/ARMSX2](https://github.com/ARMSX2/ARMSX2), base
 Arquivos de referência:
 - [Hw.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Hw.h) — mapa físico EE e endereços de registradores.
 - [Vif.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Vif.h), [Vif_Codes.cpp](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Vif_Codes.cpp) e [Vif_Unpack.cpp](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Vif_Unpack.cpp) — campos VIF, códigos de comando e tamanhos de dados UNPACK.
+- [VUmicro.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/VUmicro.h), [VU.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/VU.h) e [Memory.cpp](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Memory.cpp) — tamanhos, registradores e janelas físicas das VUs.
 - [Dmac.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Dmac.h) — canais, campos CHCR, DMA tags e modos.
 - [Gif.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Gif.h) — registradores GIF, campos de status e capacidade FIFO.
 - [GS/GSRegs.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/GS/GSRegs.h) — identificadores A+D, primitivas e formatos de pixel.
@@ -33,6 +34,7 @@ Arquivos de referência:
 | DMA EE | Endereços CHCR/MADR/QWC/TADR/ASR/SADR dos canais D0–D9; campos CHCR, tags, modos, CTRL/STAT/PCR/SQWC/RBSR/RBOR, enablers e flags de interrupção |
 | GIF | Registradores CTRL/MODE/STAT/TAG/CNT/P3, FIFO de 16 QW, campos de status e formatos GIFtag |
 | VIF | Registradores VIF0/VIF1, comandos e diferenças de suporte, campos STAT/FBRST/ERR/CODE, profundidade das FIFOs e tamanhos dos 16 formatos UNPACK |
+| VU0/VU1 | Tamanhos de memória de dados e microprograma, janelas/mirrors EE, contagem/largura de registradores, índices especiais, estados e pipes |
 | GS | Páginas de registradores, offsets, CSR/IMR, identificadores A+D, tipos primitivos e PSM |
 | IOP | Páginas de hardware 1/3/8, registradores SIO/INTC, timers e endereços de DMA 0–12 |
 

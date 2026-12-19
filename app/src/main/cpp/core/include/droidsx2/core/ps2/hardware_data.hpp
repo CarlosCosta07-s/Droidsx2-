@@ -115,6 +115,28 @@ inline constexpr std::uint32_t kEeTimerHoldOffset = 0x30U;
 inline constexpr std::uint32_t kDmacExtensionBase = 0x1000F500U;
 inline constexpr std::uint32_t kDmacExtensionEnd = 0x1000F600U;
 
+inline constexpr std::uint32_t kVu0DataMemoryBytes = 0x00001000U;
+inline constexpr std::uint32_t kVu0MicroMemoryBytes = 0x00001000U;
+inline constexpr std::uint32_t kVu1DataMemoryBytes = 0x00004000U;
+inline constexpr std::uint32_t kVu1MicroMemoryBytes = 0x00004000U;
+inline constexpr std::uint32_t kVu0DataMemoryMask = 0x00000FFFU;
+inline constexpr std::uint32_t kVu0MicroMemoryMask = 0x00000FFFU;
+inline constexpr std::uint32_t kVu1DataMemoryMask = 0x00003FFFU;
+inline constexpr std::uint32_t kVu1MicroMemoryMask = 0x00003FFFU;
+inline constexpr std::uint32_t kVuVectorRegisterCount = 32U;
+inline constexpr std::uint32_t kVuIntegerRegisterCount = 32U;
+inline constexpr std::uint32_t kVuRegisterWidthBits = 128U;
+inline constexpr std::uint32_t kVuRegisterWidthBytes = 16U;
+inline constexpr std::uint32_t kVuVectorLaneCount = 4U;
+inline constexpr std::uint32_t kVuVectorLaneWidthBits = 32U;
+
+inline constexpr AddressRange kVuMemoryWindows[] = {
+    {"VU0 micro memory window (4 KiB mirrored)", 0x11000000U, 0x11004000U},
+    {"VU0 data memory window (4 KiB mirrored)",  0x11004000U, 0x11008000U},
+    {"VU1 micro memory window",                  0x11008000U, 0x1100C000U},
+    {"VU1 data memory window",                   0x1100C000U, 0x11010000U}
+};
+
 inline constexpr AddressRange kEePhysicalWindows[] = {
     {"EE timers",             0x10000000U, 0x10002000U},
     {"IPU registers",         0x10002000U, 0x10003000U},
@@ -337,6 +359,25 @@ inline constexpr VifUnpackFormat kVifUnpackFormats[] = {
     {"V4_32", 0xCU, 16U}, {"V4_16", 0xDU, 8U},
     {"V4_8", 0xEU, 4U}, {"V4_5", 0xFU, 2U}
 };
+
+inline constexpr EnumValue kVuSpecialRegisterFlags[] = {
+    {"STATUS_FLAG", 16U}, {"MAC_FLAG", 17U}, {"CLIP_FLAG", 18U},
+    {"ACC_FLAG", 19U}, {"R", 20U}, {"I", 21U}, {"Q", 22U},
+    {"P", 23U}, {"VF0_FLAG", 24U}, {"TPC", 26U}, {"CMSAR0", 27U},
+    {"FBRST", 28U}, {"VPU_STAT", 29U}, {"CMSAR1", 31U}
+};
+
+inline constexpr EnumValue kVuStatusValues[] = {
+    {"READY", 0U}, {"RUN", 1U}, {"STOP", 2U}
+};
+
+inline constexpr EnumValue kVuPipeStateValues[] = {
+    {"NONE", 0U}, {"FMAC", 1U}, {"FDIV", 2U}, {"EFU", 3U},
+    {"IALU", 4U}, {"BRANCH", 5U}, {"XGKICK", 6U}
+};
+
+inline constexpr std::uint32_t kVuFlagMFlagSet = 0x00000002U;
+inline constexpr std::uint32_t kVuFlagIntcInterrupt = 0x00000004U;
 
 inline constexpr DmaChannel kEeDmaChannels[] = {
     {0U, "VIF0", 0x10008000U, 0x10008010U, 0x10008020U, 0x10008030U, 0x10008040U, 0x10008050U, 0U},

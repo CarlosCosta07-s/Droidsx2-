@@ -48,7 +48,7 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [ ] Implementar VTLB/fast path somente após medir e validar o interpretador de referência.
 - [ ] Implementar ROM1/ROM2 e validação ROMDIR/ROMVER.
 - [x] Mapear a janela de extensão DMA `0x1000F500–0x1000F5FF` como armazenamento de bootstrap, sem semântica DMA completa.
-- [x] Consolidar tabelas factuais de hardware em `hardware_data.hpp`: mapa físico EE, tamanhos e aliases de memória, registradores GIF/GS/VIF, campos de bits, IDs A+D, primitivas/PSM, comandos e formatos UNPACK do VIF, canais DMA EE D0–D9, campos de DMA tags e registradores globais DMAC CTRL/STAT/PCR/SQWC/RBSR/RBOR, fontes INTC, registradores IOP e canais DMA IOP 0–12.
+- [x] Consolidar tabelas factuais de hardware em `hardware_data.hpp`: mapa físico EE, tamanhos e aliases de memória, registradores GIF/GS/VIF/VU, campos de bits, IDs A+D, primitivas/PSM, comandos e formatos UNPACK do VIF, memórias/janelas e registradores especiais VU0/VU1, canais DMA EE D0–D9, campos de DMA tags e registradores globais DMAC CTRL/STAT/PCR/SQWC/RBSR/RBOR, fontes INTC, registradores IOP e canais DMA IOP 0–12.
 - [x] Fazer memória EE, timers, controlador GIF e barramento GS/IOP consumirem a tabela de dados centralizada, mantendo toda a lógica de emulação em código próprio.
 - [x] Adicionar testes host para endereços, máscaras, valores de reset e enumerações do catálogo de hardware.
 - [x] Implementar banco inicial RCNT0–3 com count/mode/target/hold e divisores de clock.

@@ -52,8 +52,9 @@ void testDmaTables() {
               ee::kDmaTagIds[7].value == 7U,
           "DMA tag QWC and END tag values match the reference data");
     check(ee::kDmacGlobalRegisters[0].address == 0x1000E000U &&
-              ee::kDmacGlobalRegisters[7].address == 0x1000F000U,
-          "DMAC and INTC global register tables have their physical addresses");
+              ee::kDmacGlobalRegisters[7].address == 0x1000E100U &&
+              ee::kDmacGlobalRegisters[8].address == 0x1000F000U,
+          "DMAC compatibility and INTC global register tables have their physical addresses");
     check(ee::kDmaTransferModes[1].value == 1U &&
               ee::kDmacMfdModes[3].value == 3U,
           "DMA chain and GIF MFIFO mode values are included");
@@ -99,6 +100,22 @@ void testDmaTables() {
     check(ee::kVifFbrstFields[3].mask == 0x00000008U &&
               ee::kVifErrorFields[2].mask == 0x00000004U,
           "VIF force-break and error registers have their bit masks");
+    check(memory::kVu0DataMemoryBytes == 0x1000U &&
+              memory::kVu1MicroMemoryBytes == 0x4000U,
+          "VU0 and VU1 data/micro memory sizes are distinguished");
+    check(memory::kVuMemoryWindows[0].endExclusive == 0x11004000U &&
+              memory::kVuMemoryWindows[3].begin == 0x1100C000U,
+          "VU0/VU1 EE address windows are catalogued");
+    check(memory::kVuVectorRegisterCount == 32U &&
+              memory::kVuIntegerRegisterCount == 32U &&
+              memory::kVuRegisterWidthBits == 128U,
+          "VU register counts and vector width are recorded");
+    check(ee::kVuSpecialRegisterFlags[0].value == 16U &&
+              ee::kVuSpecialRegisterFlags[13].value == 31U,
+          "VU special VI-register flag indices are included");
+    check(ee::kVuPipeStateValues[6].value == 6U &&
+              ee::kVuStatusValues[2].value == 2U,
+          "VU pipeline and execution state enumerations are included");
 }
 
 void testGifAndGsTables() {
