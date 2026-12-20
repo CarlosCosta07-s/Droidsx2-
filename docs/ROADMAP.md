@@ -8,7 +8,8 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [x] Definir ABI inicial arm64-v8a.
 - [x] Criar interface JNI própria do Droidsx2.
 - [x] Garantir que o ARMSX2 não seja carregado como uma segunda biblioteca/runtime independente (arquitetura anterior).
-- [x] Reintegrar a configuração CMake Android/ARM64 upstream sob o artefato único `droids2-core`; a sessão ainda precisa migrar para o `VMManager`.
+- [x] Reintegrar a configuração CMake Android/ARM64 e o host JNI upstream sob o artefato único `droids2-core`.
+- [x] Migrar `NativeSession` para inicializar e executar `VMManager` na thread dedicada, com `Surface` Android encaminhada ao host GS.
 - [x] Gerar APK arm64-v8a no CI.
 - [ ] Instalar e abrir o APK em aparelho Android ARM64.
 
@@ -251,9 +252,10 @@ Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte 
 - [x] Configurar o único artefato selecionado pelo Gradle como `libdroids2-core.so`; não selecionar o target upstream `emucore`.
 - [x] Preservar o código original Droidsx2 no target interno `droids2-original` e manter os testes host ligados a ele.
 - [x] Preparar automaticamente as dependências ausentes do Shaderc usando o script oficial e as revisões do `DEPS`.
-- [ ] Confirmar build Android Debug/Release ARM64 com o núcleo upstream no CI.
-- [ ] Integrar o host Android upstream à biblioteca única e ligar superfície, callbacks e áudio.
-- [ ] Migrar `NativeSession` da execução diagnóstica local `Ps2System` para o worker `VMManager` upstream.
+- [ ] Confirmar build Android Debug/Release ARM64 com o núcleo upstream no CI (a configuração e a ligação ainda não passaram por CI completo).
+- [x] Integrar `native-lib.cpp`, `remote_play.cpp` e `remote_play_upnp.cpp` dentro do único alvo `droids2-core`, sem selecionar `emucore`.
+- [x] Migrar `NativeSession` para o worker `VMManager` upstream e conectar o ciclo de vida da `Surface` Android.
+- [ ] Conectar callbacks de áudio, rumble, pause state e controles do host à interface Droidsx2.
 - [ ] Iniciar a BIOS real sem mídia, apresentar o primeiro frame do GS e validar áudio/entrada em aparelho ARM64.
 - [ ] Executar testes de regressão do núcleo upstream e do código original preservado.
 
