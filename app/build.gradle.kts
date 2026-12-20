@@ -5,7 +5,39 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-tasks.named("preBuild").configure {\n    dependsOn(syncArmsx2ShadercDependencies)\n}\n\nandroid {
+
+val armsx2ShadercDirectory = rootProject.layout.projectDirectory.dir(
+    "external/ARMSX2/platforms/android/app/src/main/cpp/3rdparty/shaderc"
+)
+val syncArmsx2ShadercDependencies by tasks.registering(Exec::class) {
+    group = "build setup"
+    description = "Fetches the exact shaderc dependencies pinned by the ARMSX2 DEPS file."
+
+    workingDir(armsx2ShadercDirectory)
+    val python = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
+        "python"
+    } else {
+        "python3"
+    }
+    commandLine(python, "utils/git-sync-deps")
+
+    inputs.file(armsx2ShadercDirectory.file("DEPS"))
+    inputs.file(armsx2ShadercDirectory.file("utils/git-sync-deps"))
+    outputs.dirs(
+        armsx2ShadercDirectory.dir("third_party/abseil_cpp"),
+        armsx2ShadercDirectory.dir("third_party/effcee"),
+        armsx2ShadercDirectory.dir("third_party/glslang"),
+        armsx2ShadercDirectory.dir("third_party/googletest"),
+        armsx2ShadercDirectory.dir("third_party/re2"),
+        armsx2ShadercDirectory.dir("third_party/spirv-headers"),
+        armsx2ShadercDirectory.dir("third_party/spirv-tools")
+    )
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(syncArmsx2ShadercDependencies)
+}
+\nandroid {
     namespace = "org.droidsx2"
     compileSdk {
         version = release(37) {
