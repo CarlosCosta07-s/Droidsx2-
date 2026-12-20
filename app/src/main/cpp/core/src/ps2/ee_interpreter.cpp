@@ -1,6 +1,7 @@
 #include "droidsx2/core/ps2/ee_interpreter.hpp"
 
 #include <cstdint>
+#include <cstddef>
 #include <cmath>
 #include <limits>
 
@@ -215,6 +216,90 @@ constexpr std::uint64_t kSdrMask[8] = {
 };
 constexpr std::uint32_t kSdlShift[8] = {56U,48U,40U,32U,24U,16U,8U,0U};
 constexpr std::uint32_t kSdrShift[8] = {0U,8U,16U,24U,32U,40U,48U,56U};
+
+constexpr std::uint32_t wordLane(const EeGpr128& value,
+                                         std::uint32_t lane) noexcept {
+    const std::uint64_t packed = lane < 2U ? value.low : value.high;
+    return static_cast<std::uint32_t>(packed >> ((lane & 1U) * 32U));
+}
+
+void setWordLane(EeGpr128& value,
+                 std::uint32_t lane,
+                 std::uint32_t word) noexcept {
+    std::uint64_t& packed = lane < 2U ? value.low : value.high;
+    const std::uint32_t shift = (lane & 1U) * 32U;
+    const std::uint64_t mask = 0xFFFFFFFFULL << shift;
+    packed = (packed & ~mask) | (static_cast<std::uint64_t>(word) << shift);
+}
+
+bool executeMmi0WordOperation(const EeGpr128& lhs,
+                              const EeGpr128& rhs,
+                              std::uint32_t subOpcode,
+                              EeGpr128& result) noexcept {
+    for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+        const std::uint32_t left = wordLane(lhs, lane);
+        const std::uint32_t right = wordLane(rhs, lane);
+        std::uint32_t output = 0U;
+        switch (subOpcode) {
+        case 0U: // PADDW: independent wrapping 32-bit additions.
+            output = left + right;
+            break;
+        case 1U: // PSUBW: independent wrapping 32-bit subtractions.
+            output = left - right;
+            break;
+        case 2U: // PCGTW: signed greater-than, producing all-one masks.
+            output = signedValue32(left) > signedValue32(right)
+                ? 0xFFFFFFFFU : 0U;
+            break;
+        case 3U: // PMAXW: signed maximum.
+            output = signedValue32(left) > signedValue32(right)
+                ? left : right;
+            break;
+        case 16U: { // PADDSW: signed saturating addition.
+            const std::int64_t sum =
+                static_cast<std::int64_t>(signedValue32(left)) +
+                static_cast<std::int64_t>(signedValue32(right));
+            const std::int64_t clamped =
+                sum > 0x7FFFFFFFLL ? 0x7FFFFFFFLL :
+                (sum < -0x80000000LL ? -0x80000000LL : sum);
+            output = static_cast<std::uint32_t>(clamped);
+            break;
+        }
+        case 17U: { // PSUBSW: signed saturating subtraction.
+            const std::int64_t difference =
+                static_cast<std::int64_t>(signedValue32(left)) -
+                static_cast<std::int64_t>(signedValue32(right));
+            const std::int64_t clamped =
+                difference > 0x7FFFFFFFLL ? 0x7FFFFFFFLL :
+                (difference < -0x80000000LL ? -0x80000000LL : difference);
+            output = static_cast<std::uint32_t>(clamped);
+            break;
+        }
+        default:
+            return false;
+        }
+        setWordLane(result, lane, output);
+    }
+    return true;
+}
+
+bool executeMmi1WordOperation(const EeGpr128& lhs,
+                              const EeGpr128& rhs,
+                              std::uint32_t subOpcode,
+                              EeGpr128& result) noexcept {
+    if (subOpcode != 2U && subOpcode != 3U) {
+        return false;
+    }
+    for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+        const std::uint32_t left = wordLane(lhs, lane);
+        const std::uint32_t right = wordLane(rhs, lane);
+        const std::uint32_t output = subOpcode == 2U
+            ? (left == right ? 0xFFFFFFFFU : 0U) // PCEQW
+            : (signedValue32(left) < signedValue32(right) ? left : right); // PMINW
+        setWordLane(result, lane, output);
+    }
+    return true;
+}
 
 // MMI1 PADDUW is four independent unsigned 32-bit saturating additions.
 // AArch64 NEON performs all four lanes in one instruction; the scalar path
@@ -1034,6 +1119,19 @@ EeStepResult EeInterpreter::step() noexcept {
         };
 
         switch (function) {
+        case 0x08U: { // MMI0 subtable, indexed by SA.
+            const EeGpr128 lhs = rs == 0U ? EeGpr128{} : state_.gpr[rs];
+            const EeGpr128 rhs = rt == 0U ? EeGpr128{} : state_.gpr[rt];
+            EeGpr128 result{};
+            if (!executeMmi0WordOperation(lhs, rhs, shift, result)) {
+                return raiseException(EeExceptionCode::ReservedInstruction,
+                                      instructionPc, inDelaySlot, instruction);
+            }
+            if (rd != 0U) {
+                state_.gpr[rd] = result;
+            }
+            break;
+        }
         case 0x10U: // MFHI1
             writeGpr(state_, rd, state_.hi.high);
             break;
@@ -1118,17 +1216,18 @@ EeStepResult EeInterpreter::step() noexcept {
             break;
         }
         case 0x28U: { // MMI1 subtable
-            if (shift != 16U) {
+            const EeGpr128 lhs = rs == 0U ? EeGpr128{} : state_.gpr[rs];
+            const EeGpr128 rhs = rt == 0U ? EeGpr128{} : state_.gpr[rt];
+            EeGpr128 result{};
+            if (shift == 16U) {
+                // PADDUW: four independent unsigned saturating additions.
+                result = addUnsignedSaturatingWords(lhs, rhs);
+            } else if (!executeMmi1WordOperation(lhs, rhs, shift, result)) {
                 return raiseException(EeExceptionCode::ReservedInstruction,
                                       instructionPc, inDelaySlot, instruction);
             }
-
-            // MMI1[16] = PADDUW. Preserve $zero semantics and update
-            // both 64-bit halves of the EE's 128-bit destination register.
             if (rd != 0U) {
-                const EeGpr128 lhs = rs == 0U ? EeGpr128{} : state_.gpr[rs];
-                const EeGpr128 rhs = rt == 0U ? EeGpr128{} : state_.gpr[rt];
-                state_.gpr[rd] = addUnsignedSaturatingWords(lhs, rhs);
+                state_.gpr[rd] = result;
             }
             break;
         }

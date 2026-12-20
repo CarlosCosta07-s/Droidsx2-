@@ -8,7 +8,7 @@ Droidsx2 é um emulador independente para Android. A arquitetura Android, os ada
 
 O Droidsx2 pode combinar informações de hardware, abordagens algorítmicas e utilitários selecionados das referências para produzir uma implementação integrada própria. O objetivo não é manter dois motores em paralelo: cada comportamento novo deve atuar diretamente sobre os estados, registradores, callbacks e testes do subsistema original.
 
-Primeiro exemplo integrado: a política comum de habilitação do EE DMAC combina DMAE/master-disable com PCE/CDE do D_PCR. Os serviços originais consultam o mesmo gate; D8 e D9 mantêm estados e direções separados. A segunda fusão conecta a máscara CPCOND do D_PCR às instruções BC0F/BC0T/BC0FL/BC0TL do R5900: a condição é calculada diretamente dos flags CIS selecionados, permitindo aguardar várias transferências sem depender de IRQ. A fórmula foi reimplementada no Droidsx2, sem trazer um controlador upstream como bloco.
+Primeiro exemplo integrado: a política comum de habilitação do EE DMAC combina DMAE/master-disable com PCE/CDE do D_PCR. Os serviços originais consultam o mesmo gate; D8 e D9 mantêm estados e direções separados. A segunda fusão conecta a máscara CPCOND do D_PCR às instruções BC0F/BC0T/BC0FL/BC0TL do R5900: a condição é calculada diretamente dos flags CIS selecionados, permitindo aguardar várias transferências sem depender de IRQ. A fórmula foi reimplementada no Droidsx2, sem trazer um controlador upstream como bloco. Na CPU, os primeiros grupos MMI0/MMI1 também são implementações próprias por lane, com a tabela de decodificação conferida na referência PCSX2 e sem copiar sua rotina de execução.
 
 ## PCSX2 — referência e reutilização seletiva
 

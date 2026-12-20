@@ -528,6 +528,86 @@ void testBiosUsedPadduwMmi1Instruction() {
           "PADDUW saturates the upper two unsigned 32-bit lanes independently");
 }
 
+void testMmiWordLaneArithmeticAndComparisons() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const auto encodeMmiSubtable = [](std::uint32_t rs,
+                                      std::uint32_t rt,
+                                      std::uint32_t rd,
+                                      std::uint32_t subOpcode,
+                                      std::uint32_t function) noexcept {
+        return (0x1CU << 26U) | (rs << 21U) | (rt << 16U) |
+               (rd << 11U) | (subOpcode << 6U) | function;
+    };
+    const std::uint32_t program[] = {
+        encodeMmiSubtable(1U, 2U, 3U, 0U, 0x08U),  // PADDW
+        encodeMmiSubtable(1U, 2U, 4U, 1U, 0x08U),  // PSUBW
+        encodeMmiSubtable(1U, 2U, 5U, 2U, 0x08U),  // PCGTW
+        encodeMmiSubtable(1U, 2U, 6U, 3U, 0x08U),  // PMAXW
+        encodeMmiSubtable(1U, 2U, 7U, 16U, 0x08U), // PADDSW
+        encodeMmiSubtable(1U, 2U, 8U, 17U, 0x08U), // PSUBSW
+        encodeMmiSubtable(1U, 2U, 9U, 2U, 0x28U),  // PCEQW
+        encodeMmiSubtable(1U, 2U, 10U, 3U, 0x28U), // PMINW
+        encodeMmiSubtable(0U, 2U, 0U, 0U, 0x08U),  // PADDW $zero,...
+        encodeMmiSubtable(1U, 2U, 11U, 11U, 0x08U) // Reserved MMI0[11]
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+
+    // Four independent signed/unsigned words across both 64-bit GPR lanes.
+    interpreter.stateForTesting().gpr[1] = {
+        0x800000007FFFFFFFULL,
+        0x00000005FFFFFFFFULL
+    };
+    interpreter.stateForTesting().gpr[2] = {
+        0xFFFFFFFF00000001ULL,
+        0x0000000500000001ULL
+    };
+
+    for (std::size_t index = 0U; index < 9U; ++index) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "MMI word-lane arithmetic/comparison instruction executes");
+    }
+
+    const auto& state = interpreter.state();
+    check(state.gpr[3].low == 0x7FFFFFFF80000000ULL &&
+              state.gpr[3].high == 0x0000000A00000000ULL,
+          "PADDW wraps each of the four 32-bit lanes independently");
+    check(state.gpr[4].low == 0x800000017FFFFFFEULL &&
+              state.gpr[4].high == 0x0000000000000000ULL,
+          "PSUBW wraps each of the four 32-bit lanes independently");
+    check(state.gpr[5].low == 0x00000000FFFFFFFFULL &&
+              state.gpr[5].high == 0x0000000000000000ULL,
+          "PCGTW performs signed comparisons and writes full-lane masks");
+    check(state.gpr[6].low == 0xFFFFFFFF7FFFFFFFULL &&
+              state.gpr[6].high == 0x0000000500000005ULL,
+          "PMAXW chooses the signed maximum in each lane");
+    check(state.gpr[7].low == 0x800000007FFFFFFFULL &&
+              state.gpr[7].high == 0x0000000A00000000ULL,
+          "PADDSW saturates positive and negative signed overflow");
+    check(state.gpr[8].low == 0x800000017FFFFFFEULL &&
+              state.gpr[8].high == 0x0000000000000000ULL,
+          "PSUBSW saturates signed overflow without cross-lane borrowing");
+    check(state.gpr[9].low == 0x0000000000000000ULL &&
+              state.gpr[9].high == 0xFFFFFFFF00000000ULL,
+          "PCEQW compares all four words across both GPR halves");
+    check(state.gpr[10].low == 0x8000000000000001ULL &&
+              state.gpr[10].high == 0x00000005FFFFFFFFULL,
+          "PMINW chooses the signed minimum in each lane");
+    check(state.gpr[0].low == 0U && state.gpr[0].high == 0U,
+          "MMI word-lane instructions preserve immutable GPR zero");
+
+    const auto reserved = interpreter.step();
+    check(reserved.status == EeStepStatus::Exception &&
+              ((cop0.readRegister(EeCop0::Cause) >> 2U) & 0x1FU) ==
+                  static_cast<std::uint32_t>(EeExceptionCode::ReservedInstruction),
+          "unsupported MMI0 subopcodes still raise Reserved Instruction");
+}
+
 void testMmiSecondaryHiLoBankAndArithmetic() {
     EeMemory memory;
     EeCop0 cop0;
@@ -936,6 +1016,7 @@ int main() {
     testRealResetProbeUsesEeProcessorId();
     testBiosUsedPadduwMmi1Instruction();
     testMmiSecondaryHiLoBankAndArithmetic();
+    testMmiWordLaneArithmeticAndComparisons();
     testCop1SinglePrecisionArithmeticAndMemoryTransfers();
     testCop1ConversionsAccumulatorAndExceptionFlags();
     testCop1BranchDelayAndCoprocessorUnusable();
