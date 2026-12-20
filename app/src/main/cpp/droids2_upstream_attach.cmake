@@ -16,18 +16,19 @@ if(NOT DROIDS2_ATTACH_SCHEDULED)
             endif()
         endforeach()
 
-        # Preserve every local implementation and its host-testable CMake target.
-        # It is linked statically into the one Android runtime library below.
+        # Keep the original Droidsx2 engine available as a separate host-test target.
+        # It is deliberately NOT linked into the Android runtime: the APK must not
+        # instantiate a second PS2 system alongside the upstream VM.
         add_subdirectory(
             "${DROIDS2_CPP_SOURCE_DIR}/core"
             "${CMAKE_BINARY_DIR}/droids2-original"
         )
 
         # The only native library selected by Gradle and loaded by NativeBridge.
-        # The upstream emucore target is configured by its project but is not a
-        # dependency of this target and is therefore not built or packaged.
+        # It contains the upstream Android VM host and the upstream PS2 hardware core.
+        # The separate upstream emucore target and original Droidsx2 interpreter are
+        # not linked or packaged as additional runtime cores.
         add_library(droids2-core SHARED
-            "${DROIDS2_CPP_SOURCE_DIR}/droidsx2_jni.cpp"
             "${ARMSX2_ROOT}/platforms/android/app/src/main/cpp/native-lib.cpp"
             "${ARMSX2_ROOT}/platforms/android/app/src/main/cpp/remote_play.cpp"
             "${ARMSX2_ROOT}/platforms/android/app/src/main/cpp/remote_play_upnp.cpp"
@@ -48,7 +49,6 @@ if(NOT DROIDS2_ATTACH_SCHEDULED)
         # Droidsx2 owns the exported JNI boundary; PCSX2/ARMSX2 supplies the PS2
         # hardware implementation inside this same shared library.
         target_link_libraries(droids2-core PRIVATE
-            droids2-original
             PCSX2
             PCSX2_FLAGS
             common
