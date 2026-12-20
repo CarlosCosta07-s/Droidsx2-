@@ -2193,32 +2193,72 @@ EeStepResult EeInterpreter::step() noexcept {
                 state_.gpr[rt] = readVu0VectorRegister(state_, rd);
             }
             break;
-        case 0x02U: // CFC2: read VI registers and the modeled VPU_STAT control register.
+        case 0x02U: { // CFC2: read the VU0 integer or control register bank.
             if (rd < 16U) {
                 writeGpr(state_, rt, signExtend16(readVu0IntegerRegister(state_, rd)));
-            } else if (rd == 29U) {
-                writeGpr(state_, rt, signExtend32(state_.vu0.vpuStatus));
-            } else {
-                return raiseException(EeExceptionCode::ReservedInstruction,
-                                      instructionPc, inDelaySlot, instruction);
+                break;
             }
+
+            std::uint32_t value = 0U;
+            if (rd == 20U) {
+                // The hardware exposes only the 23-bit mantissa of the R register.
+                value = state_.vu0.controlRegisters[4U] & 0x007FFFFFU;
+            } else if (rd == 29U) {
+                value = state_.vu0.vpuStatus;
+            } else {
+                value = state_.vu0.controlRegisters[rd - 16U];
+            }
+            writeGpr(state_, rt, signExtend32(value));
             break;
+        }
         case 0x05U: // QMTC2: write a complete 128-bit GPR to a VF register.
             if (rd != 0U) {
                 state_.vu0.vectorRegisters[rd] =
                     rt == 0U ? EeGpr128{} : state_.gpr[rt];
             }
             break;
-        case 0x06U: // CTC2: write the ordinary VI0–VI15 register bank.
-            if (rd >= 16U) {
+        case 0x06U: { // CTC2: apply VU0 control-register write masks.
+            const std::uint32_t value = static_cast<std::uint32_t>(rtValue);
+            if (rd < 16U) {
+                if (rd != 0U) {
+                    state_.vu0.integerRegisters[rd] =
+                        static_cast<std::uint16_t>(value);
+                }
+                break;
+            }
+
+            switch (rd) {
+            case 16U: // STATUS: lower flags are read-only; sticky bits are writable.
+                state_.vu0.controlRegisters[0U] =
+                    (state_.vu0.controlRegisters[0U] & 0x0000003FU) |
+                    (value & 0x00000FC0U);
+                break;
+            case 17U: // MAC flag is read-only.
+            case 26U: // TPC is read-only until a VU microprogram engine exists.
+            case 29U: // VPU_STAT is hardware status, not a software latch.
+                break;
+            case 18U: // CLIP flag.
+                state_.vu0.controlRegisters[2U] = value;
+                break;
+            case 20U: // R: exponent is fixed to 1.0, only mantissa is writable.
+                state_.vu0.controlRegisters[4U] =
+                    (value & 0x007FFFFFU) | 0x3F800000U;
+                break;
+            case 28U: // FBRST configuration bits; force/reset strobes are not executed.
+                state_.vu0.controlRegisters[12U] = value & 0x00000C0CU;
+                break;
+            case 31U:
+                // CMSAR1 starts a VU1 microprogram; VU1 is not implemented yet.
                 return raiseException(EeExceptionCode::ReservedInstruction,
                                       instructionPc, inDelaySlot, instruction);
-            }
-            if (rd != 0U) {
-                state_.vu0.integerRegisters[rd] =
-                    static_cast<std::uint16_t>(rtValue);
+            default:
+                // Scalar control state such as I, Q and CMSAR0 can be retained,
+                // but no vector pipeline or microprogram is started here.
+                state_.vu0.controlRegisters[rd - 16U] = value;
+                break;
             }
             break;
+        }
         case 0x08U: { // BC2F/T/FL/TL: test VU0 VPU_STAT condition bit 8.
             if ((rt & 0x1CU) != 0U) {
                 return raiseException(EeExceptionCode::ReservedInstruction,

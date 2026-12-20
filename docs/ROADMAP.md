@@ -75,7 +75,8 @@ Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o sub
 - [x] Implementar primeira fatia COP1 do R5900: 32 FPRs single-precision, MFC1/MTC1/CFC1/CTC1, FCR0/FCR31, LWC1/SWC1, aritmética, acumulador, conversões, comparações e branches BC1 com exceções e flags FCR31 testados.
 - [x] Implementar a primeira fatia de transferência VU0/COP2: QMFC2/QMTC2, CFC2/CTC2 no banco VI0–VI15, LQC2/SQC2, VF00 constante {0,0,0,1} e VI00 constante zero; Cause.CE identifica COP2.
 - [x] Implementar BC2F/BC2T/BC2FL/BC2TL no COP2, lendo a condição do bit 8 de VU0 VPU_STAT e validando delay slot e branch-likely com testes nativos.
-- [ ] Completar os demais registradores de controle VU0, atualização de flags pela unidade vetorial, operações vetoriais macro-mode e execução de microprogramas.
+- [x] Implementar leitura/escrita inicial dos registradores de controle COP2 VU0: STATUS com bits sticky, CLIP, R, I/Q, CMSAR0 e máscara de configuração FBRST; MAC/TPC/VPU_STAT são tratados como leitura somente.
+- [ ] Implementar os strobes de reset/force-break do FBRST, atualização de flags pela unidade vetorial, operações vetoriais macro-mode e execução de microprogramas.
 - [ ] Completar COP1 com todas as variantes, validação diferencial, precisão/temporização e integração com o restante do EE.
 - [x] Integrar o interpretador ao ciclo de vida de `Ps2System`.
 - [x] Criar execução limitada por quantidade de instruções, com teto por chamada e parada em exceção.

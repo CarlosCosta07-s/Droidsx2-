@@ -15,7 +15,9 @@ struct EeGpr128 final {
 struct EeVu0State final {
     std::array<EeGpr128, 32> vectorRegisters{};
     std::array<std::uint16_t, 16> integerRegisters{};
-    // VU0 VPU_STAT control register; BC2 tests its condition flag at bit 8.
+    // COP2 control register image for VU0 registers 16–31.
+    // VPU_STAT is kept separate because BC2 consumes its live condition bit.
+    std::array<std::uint32_t, 16> controlRegisters{};
     std::uint32_t vpuStatus = 0U;
 };
 
@@ -65,7 +67,7 @@ struct EeStepResult final {
  * single-precision COP1 implementation.
  *
  * This is not a complete EE interpreter: VU macro arithmetic/micro mode,
- * VU control registers, remaining MMI operations, functional cache
+ * remaining VU control behavior, remaining MMI operations, functional cache
  * instructions and device timing remain incomplete.
  */
 class EeInterpreter final {

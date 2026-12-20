@@ -62,6 +62,13 @@ std::uint32_t encodeCop2Branch(std::uint32_t condition,
            (condition << 16U) | offset;
 }
 
+
+constexpr std::uint64_t signExtend32ForTest(std::uint32_t value) noexcept {
+    return (value & 0x80000000U) != 0U
+        ? (0xFFFFFFFF00000000ULL | value)
+        : value;
+}
+
 void writeProgram(EeMemory& memory, std::uint32_t physicalBase,
                   const std::uint32_t* program, std::size_t count) {
     for (std::size_t index = 0; index < count; ++index) {
@@ -2485,6 +2492,85 @@ void testVu0Cop2ConditionalBranches() {
     }
 }
 
+void testVu0Cop2ControlRegisters() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    constexpr std::uint32_t source = 0xA5C3E7F1U;
+    constexpr std::uint32_t initialMac = 0x12345678U;
+    constexpr std::uint32_t initialTpc = 0x87654321U;
+    constexpr std::uint32_t initialVpuStatus = 1U << 8U;
+
+    const std::uint32_t program[] = {
+        encodeCop2Transfer(0x06U, 1U, 16U), // CTC2 r1,STATUS
+        encodeCop2Transfer(0x02U, 2U, 16U), // CFC2 r2,STATUS
+        encodeCop2Transfer(0x06U, 1U, 18U), // CTC2 r1,CLIP
+        encodeCop2Transfer(0x02U, 3U, 18U), // CFC2 r3,CLIP
+        encodeCop2Transfer(0x06U, 1U, 20U), // CTC2 r1,R
+        encodeCop2Transfer(0x02U, 4U, 20U), // CFC2 r4,R
+        encodeCop2Transfer(0x06U, 1U, 21U), // CTC2 r1,I
+        encodeCop2Transfer(0x02U, 5U, 21U), // CFC2 r5,I
+        encodeCop2Transfer(0x06U, 1U, 22U), // CTC2 r1,Q
+        encodeCop2Transfer(0x02U, 6U, 22U), // CFC2 r6,Q
+        encodeCop2Transfer(0x06U, 1U, 27U), // CTC2 r1,CMSAR0
+        encodeCop2Transfer(0x02U, 7U, 27U), // CFC2 r7,CMSAR0
+        encodeCop2Transfer(0x06U, 1U, 28U), // CTC2 r1,FBRST
+        encodeCop2Transfer(0x02U, 8U, 28U), // CFC2 r8,FBRST
+        encodeCop2Transfer(0x06U, 1U, 17U), // CTC2 r1,MAC (read-only)
+        encodeCop2Transfer(0x02U, 9U, 17U), // CFC2 r9,MAC
+        encodeCop2Transfer(0x06U, 1U, 26U), // CTC2 r1,TPC (read-only)
+        encodeCop2Transfer(0x02U, 10U, 26U),// CFC2 r10,TPC
+        encodeCop2Transfer(0x06U, 1U, 29U), // CTC2 r1,VPU_STAT (read-only)
+        encodeCop2Transfer(0x02U, 11U, 29U) // CFC2 r11,VPU_STAT
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[1].low = source;
+    interpreter.stateForTesting().vu0.controlRegisters[0U] = 0x35U;
+    interpreter.stateForTesting().vu0.controlRegisters[1U] = initialMac;
+    interpreter.stateForTesting().vu0.controlRegisters[10U] = initialTpc;
+    interpreter.stateForTesting().vu0.vpuStatus = initialVpuStatus;
+
+    for (std::size_t index = 0U;
+         index < sizeof(program) / sizeof(program[0]); ++index) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "supported VU0 control-register transfer executes");
+    }
+
+    const auto& vu0 = interpreter.state().vu0;
+    const auto& gpr = interpreter.state().gpr;
+    check(vu0.controlRegisters[0U] == 0x000007F5U &&
+              gpr[2].low == 0x000007F5U,
+          "CTC2 STATUS preserves read-only low flags and updates sticky bits only");
+    check(vu0.controlRegisters[2U] == source &&
+              gpr[3].low == signExtend32ForTest(source),
+          "CTC2/CFC2 transfer the CLIP flag register");
+    check(vu0.controlRegisters[4U] == ((source & 0x007FFFFFU) | 0x3F800000U) &&
+              gpr[4].low == (source & 0x007FFFFFU),
+          "VU0 R register fixes its exponent and exposes only the mantissa");
+    check(vu0.controlRegisters[5U] == source &&
+              vu0.controlRegisters[6U] == source &&
+              gpr[5].low == signExtend32ForTest(source) &&
+              gpr[6].low == signExtend32ForTest(source),
+          "CTC2/CFC2 retain the scalar I and Q registers");
+    check(vu0.controlRegisters[11U] == source &&
+              gpr[7].low == signExtend32ForTest(source),
+          "CTC2/CFC2 retain the CMSAR0 microprogram address without starting it");
+    check(vu0.controlRegisters[12U] == (source & 0x00000C0CU) &&
+              gpr[8].low == signExtend32ForTest(source & 0x00000C0CU),
+          "FBRST retains only its documented configuration bits");
+    check(vu0.controlRegisters[1U] == initialMac &&
+              vu0.controlRegisters[10U] == initialTpc &&
+              vu0.vpuStatus == initialVpuStatus &&
+              gpr[9].low == signExtend32ForTest(initialMac) &&
+              gpr[10].low == signExtend32ForTest(initialTpc) &&
+              gpr[11].low == signExtend32ForTest(initialVpuStatus),
+          "MAC, TPC and VPU_STAT ignore CTC2 writes and remain readable");
+}
+
 void testVu0CoprocessorUnusableReportsCop2() {
     EeMemory memory;
     EeCop0 cop0;
@@ -2542,6 +2628,7 @@ int main() {
     testCop1BranchDelayAndCoprocessorUnusable();
     testVu0Cop2RegisterAndMemoryTransfers();
     testVu0Cop2ConditionalBranches();
+    testVu0Cop2ControlRegisters();
     testVu0CoprocessorUnusableReportsCop2();
     testBiosMmi3PorInstruction();
     testBranchDelaySlot();
