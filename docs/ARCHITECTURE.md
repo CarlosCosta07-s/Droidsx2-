@@ -12,7 +12,7 @@ Responsável por navegação, biblioteca, configurações, seletor de documentos
 
 ### Fronteira Android — Java/JNI/C++
 
-`NativeBridge.java` é a API JNI própria e estável. Ela carrega `libdroids2-core.so` e encaminha operações de alto nível ao motor. Nenhuma API JNI privada do PCSX2 ou do ARMSX2 é exigida pelo aplicativo.
+`NativeBridge.java` é a API JNI própria e estável. Ela carrega `libdroids2-core.so` e encaminha operações de alto nível ao motor. A API JNI pública continua sob controle do Droidsx2; a adaptação dos callbacks privados do host Android upstream para essa fronteira ainda está em andamento.
 
 A superfície Android é criada e gerenciada pelo aplicativo. O renderer GS será conectado a ela quando a implementação gráfica estiver pronta; por enquanto a `SurfaceView` apenas valida seu ciclo de vida.
 
@@ -49,7 +49,7 @@ O carregador lê a ROM principal de uma imagem fornecida pelo usuário com taman
 ## Referências técnicas
 
 - **PCSX2:** referência primária para estudar o desenho e o comportamento do hardware, incluindo o mapa de memória, os componentes EE/IOP/VU/GS e os critérios de compatibilidade. A interface Qt e os serviços desktop não fazem parte do produto Android.
-- **ARMSX2:** referência de engenharia para investigar NDK, JNI, AArch64, superfície Android, áudio nativo e otimizações móveis. O submódulo em `external/ARMSX2` é somente material de estudo; ele não é incluído no build, no APK ou no caminho de execução.
+- **ARMSX2:** o submódulo `external/ARMSX2` fornece a configuração CMake Android/ARM64 e o código upstream de emulação compilado como dependência de `droids2-core`. A conexão da VM upstream com a sessão JNI, a superfície Android e os callbacks de áudio/entrada ainda precisa ser concluída e validada em aparelho.
 
 As referências não substituem testes próprios. Toda implementação no motor deve ter testes unitários e, quando alcançar hardware real, testes de integração no Android.
 
