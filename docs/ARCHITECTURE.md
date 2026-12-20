@@ -12,7 +12,7 @@ Responsável por navegação, biblioteca, configurações, seletor de documentos
 
 ### Fronteira Android — Java/JNI/C++
 
-`NativeBridge.java` é a API JNI própria e estável. Ela carrega `libdroids2-android.so` e encaminha operações de alto nível ao motor. Nenhuma API JNI privada do PCSX2 ou do ARMSX2 é exigida pelo aplicativo.
+`NativeBridge.java` é a API JNI própria e estável. Ela carrega `libdroids2-core.so` e encaminha operações de alto nível ao motor. Nenhuma API JNI privada do PCSX2 ou do ARMSX2 é exigida pelo aplicativo.
 
 A superfície Android é criada e gerenciada pelo aplicativo. O renderer GS será conectado a ela quando a implementação gráfica estiver pronta; por enquanto a `SurfaceView` apenas valida seu ciclo de vida.
 
@@ -20,7 +20,7 @@ A camada JNI registra o ciclo de carregamento da BIOS, o resumo dos lotes do EE 
 
 ### Motor Droidsx2 — C++
 
-O alvo CMake `droids2-core` contém a implementação original dos subsistemas do PS2. A biblioteca `droids2-android` é somente a ponte JNI do aplicativo e liga esse motor; ela não contém um segundo emulador. O núcleo não importa nem compila o target `emucore` do ARMSX2 ou o target desktop do PCSX2.
+A biblioteca compartilhada `droids2-core` é o único motor carregado pelo aplicativo. Ela reúne a ponte JNI própria, o motor original do Droidsx2 (compilado como módulo estático interno `droids2-original`) e a implementação Android/ARM64 do núcleo upstream. O target upstream `emucore` não é selecionado pelo Gradle nem empacotado como segunda biblioteca. A API JNI pública continua sob controle do Droidsx2.
 
 Estrutura atual:
 
