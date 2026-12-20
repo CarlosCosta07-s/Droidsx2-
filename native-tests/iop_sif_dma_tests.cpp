@@ -339,6 +339,140 @@ void testDma2RequiresDpcrAndTransfersWordsThroughSif2() {
           "D2 clears its SIF_CTRL busy bit when it completes");
 }
 
+
+void testDma2Sif2ToIopRamCompletesAndRaisesDmaInterrupt() {
+    EeMemory ee;
+    IopMemory memory(ee);
+    IopMemoryBus bus(memory);
+    constexpr std::uint32_t destination = 0xA000U;
+    const std::array<std::uint32_t, 4U> payload{
+        0x10293847U, 0x56473829U, 0x89ABCDEFU, 0x76543210U
+    };
+    check(bus.sif().pushSif2FromEe(payload.data(), payload.size()) ==
+              payload.size(),
+          "seed EE-to-IOP payload in the shared SIF2 FIFO");
+    check(bus.write32(IopSifDma::kDmaPriorityControl,
+                      IopSifDma::kDma2PriorityEnableMask) &&
+              bus.write32(IopSifDma::kDmaInterruptControlGlobal,
+                          IopSifDma::kDmaGlobalInterruptEnableMask) &&
+              bus.write32(IopSifDma::kDmaInterruptControl,
+                          IopSifDma::kDmaMasterEnableMask |
+                          IopSifDma::kDma2ChannelInterruptMask) &&
+              bus.write32(IopSifDma::kDma2Madr, destination) &&
+              bus.write32(IopSifDma::kDma2Bcr, (1U << 16U) | 4U) &&
+              bus.write32(IopSifDma::kDma2Chcr,
+                          IopSifDma::kStartMask |
+                          IopSifDma::kDma2ToMemoryMask),
+          "start SIF2 receive DMA with its CHCR.30 mode marker");
+    bus.advanceIopCycles(1U);
+
+    bool payloadMatches = true;
+    for (std::size_t i = 0U; i < payload.size(); ++i) {
+        std::uint32_t actual = 0U;
+        payloadMatches = payloadMatches &&
+            memory.read32(destination + static_cast<std::uint32_t>(i * 4U),
+                          actual) &&
+            actual == payload[i];
+    }
+    std::uint32_t dicr = 0U;
+    check(!bus.sifDmaUnit().channel2Active() &&
+              !bus.sifDmaUnit().channel2BusError() &&
+              payloadMatches &&
+              bus.sif().sif2WordsAvailable() == 0U &&
+              (bus.sif().controlState() &
+               IopSif::kControlSif2IopBusyMask) == 0U,
+          "SIF2 receive DMA writes all FIFO words to IOP RAM and clears busy");
+    check(bus.read32(IopSifDma::kDmaInterruptControl, dicr) &&
+              (dicr & IopSifDma::kDma2ChannelFlagMask) != 0U &&
+              (dicr & IopSifDma::kDmaMasterFlagMask) != 0U &&
+              (dicr & IopSifDma::kDmaBusErrorMask) == 0U &&
+              (bus.interruptController().status() & (1U << 3U)) != 0U,
+          "D2 completion raises DICR channel 2, master flag and IOP IRQ3");
+
+    check(bus.write32(IopSifDma::kDmaInterruptControl,
+                      IopSifDma::kDma2ChannelFlagMask) &&
+              bus.read32(IopSifDma::kDmaInterruptControl, dicr) &&
+              (dicr & IopSifDma::kDma2ChannelFlagMask) == 0U &&
+              (dicr & IopSifDma::kDmaMasterFlagMask) == 0U &&
+              (bus.interruptController().status() & (1U << 3U)) != 0U,
+          "DICR W1C clears D2 and master flags but leaves I_STAT latched");
+    check(bus.write32(IopInterruptController::kStatusAddress, ~(1U << 3U)) &&
+              (bus.interruptController().status() & (1U << 3U)) == 0U,
+          "IOP I_STAT independently acknowledges the latched DMA IRQ3");
+}
+
+void testDma2CompletionHonorsChannelAndGlobalInterruptGates() {
+    {
+        EeMemory ee;
+        IopMemory memory(ee);
+        IopMemoryBus bus(memory);
+        constexpr std::uint32_t source = 0xB000U;
+        const std::array<std::uint32_t, 4U> payload{1U, 2U, 3U, 4U};
+        for (std::size_t i = 0U; i < payload.size(); ++i) {
+            check(memory.write32(
+                      source + static_cast<std::uint32_t>(i * 4U), payload[i]),
+                  "seed D2 source for unrelated-channel mask test");
+        }
+        check(bus.write32(IopSifDma::kDmaInterruptControlGlobal,
+                          IopSifDma::kDmaGlobalInterruptEnableMask) &&
+                  bus.write32(IopSifDma::kDmaInterruptControl,
+                              IopSifDma::kDmaMasterEnableMask | (1U << 17U)) &&
+                  bus.write32(IopSifDma::kDmaPriorityControl,
+                              IopSifDma::kDma2PriorityEnableMask) &&
+                  bus.write32(IopSifDma::kDma2Madr, source) &&
+                  bus.write32(IopSifDma::kDma2Bcr, (1U << 16U) | 4U) &&
+                  bus.write32(IopSifDma::kDma2Chcr,
+                              IopSifDma::kStartMask |
+                              IopSifDma::kDma2FromMemoryMask),
+              "start D2 while only another channel's DICR mask is enabled");
+        bus.advanceIopCycles(1U);
+        std::uint32_t dicr = 0U;
+        check(bus.read32(IopSifDma::kDmaInterruptControl, dicr) &&
+                  (dicr & IopSifDma::kDma2ChannelFlagMask) == 0U &&
+                  (dicr & IopSifDma::kDmaMasterFlagMask) == 0U &&
+                  (bus.interruptController().status() & (1U << 3U)) == 0U,
+              "another channel's DICR mask cannot signal D2 completion");
+    }
+    {
+        EeMemory ee;
+        IopMemory memory(ee);
+        IopMemoryBus bus(memory);
+        constexpr std::uint32_t source = 0xC000U;
+        const std::array<std::uint32_t, 4U> payload{
+            0x11112222U, 0x33334444U, 0x55556666U, 0x77778888U
+        };
+        for (std::size_t i = 0U; i < payload.size(); ++i) {
+            check(memory.write32(
+                      source + static_cast<std::uint32_t>(i * 4U), payload[i]),
+                  "seed D2 source for delayed global-gate test");
+        }
+        check(bus.write32(IopSifDma::kDmaInterruptControl,
+                          IopSifDma::kDmaMasterEnableMask |
+                          IopSifDma::kDma2ChannelInterruptMask) &&
+                  bus.write32(IopSifDma::kDmaPriorityControl,
+                              IopSifDma::kDma2PriorityEnableMask) &&
+                  bus.write32(IopSifDma::kDma2Madr, source) &&
+                  bus.write32(IopSifDma::kDma2Bcr, (1U << 16U) | 4U) &&
+                  bus.write32(IopSifDma::kDma2Chcr,
+                              IopSifDma::kStartMask |
+                              IopSifDma::kDma2FromMemoryMask),
+              "complete D2 while DMACINTEN channel delivery is disabled");
+        bus.advanceIopCycles(1U);
+        std::uint32_t dicr = 0U;
+        check(bus.read32(IopSifDma::kDmaInterruptControl, dicr) &&
+                  (dicr & IopSifDma::kDma2ChannelFlagMask) != 0U &&
+                  (dicr & IopSifDma::kDmaMasterFlagMask) == 0U &&
+                  (bus.interruptController().status() & (1U << 3U)) == 0U,
+              "D2 flag is retained while DMACINTEN blocks the master IRQ");
+        check(bus.write32(IopSifDma::kDmaInterruptControlGlobal,
+                          IopSifDma::kDmaGlobalInterruptEnableMask) &&
+                  bus.read32(IopSifDma::kDmaInterruptControl, dicr) &&
+                  (dicr & IopSifDma::kDmaMasterFlagMask) != 0U &&
+                  (bus.interruptController().status() & (1U << 3U)) != 0U,
+              "opening DMACINTEN promotes the pending D2 flag and raises IRQ3");
+    }
+}
+
 void testDma2RejectsContinuousAndLinkedListModes() {
     const std::array<std::uint32_t, 2U> unsupportedModes{
         IopSifDma::kDma2ContinuousMask,
@@ -542,4 +676,4 @@ void testSifDmaRoundRobinSharesIopCycleBudget(){
 }
 
 }
-int main(){testDma2SharesIopCycleBudgetFairlyWithDma9AndDma10();testDma2InvalidDestinationPreservesFifoAndRaisesBusError();testDma2RejectsContinuousAndLinkedListModes();testDma2RequiresDpcrAndTransfersWordsThroughSif2();testSif2SharedFifoFoundation();testSifDmaRoundRobinSharesIopCycleBudget();testDma9();testDma10();testDma10StallResume();testDma10TagInterruptDoesNotEndChannel();testDmacIntenSeparatesMasterFlagFromIopIrqDelivery();testDmacMasterFlagOnlyRaisesIrqOnRisingEdge();testCompletionInterruptRequiresEnabledChannelFlags();testDma10InvalidDestination();if(failures){std::cerr<<failures<<" IOP SIF DMA tests failed.\\n";return 1;}std::cout<<"All Droidsx2 IOP SIF DMA tests passed.\\n";}
+int main(){testDma2SharesIopCycleBudgetFairlyWithDma9AndDma10();testDma2Sif2ToIopRamCompletesAndRaisesDmaInterrupt();testDma2CompletionHonorsChannelAndGlobalInterruptGates();testDma2InvalidDestinationPreservesFifoAndRaisesBusError();testDma2RejectsContinuousAndLinkedListModes();testDma2RequiresDpcrAndTransfersWordsThroughSif2();testSif2SharedFifoFoundation();testSifDmaRoundRobinSharesIopCycleBudget();testDma9();testDma10();testDma10StallResume();testDma10TagInterruptDoesNotEndChannel();testDmacIntenSeparatesMasterFlagFromIopIrqDelivery();testDmacMasterFlagOnlyRaisesIrqOnRisingEdge();testCompletionInterruptRequiresEnabledChannelFlags();testDma10InvalidDestination();if(failures){std::cerr<<failures<<" IOP SIF DMA tests failed.\\n";return 1;}std::cout<<"All Droidsx2 IOP SIF DMA tests passed.\\n";}

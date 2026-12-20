@@ -11,7 +11,9 @@ public:
     static constexpr std::uint32_t kDma2Bcr=hardware_data::iop::kIopDmaChannels[2].bcr;
     static constexpr std::uint32_t kDma2Chcr=hardware_data::iop::kIopDmaChannels[2].chcr;
     static constexpr std::uint32_t kDmaPriorityControl=0x1F8010F0U;
+    // IOP CHCR.DR=1 streams IOP RAM into the shared SIF2 FIFO.
     static constexpr std::uint32_t kDma2FromMemoryMask=1U<<0U;
+    // The PS2SDK SIF2 path sets CHCR.30 for transfers into IOP RAM.
     static constexpr std::uint32_t kDma2ToMemoryMask=1U<<30U;
     static constexpr std::uint32_t kDma2ContinuousMask=1U<<9U;
     static constexpr std::uint32_t kDma2LinkedListMask=1U<<10U;

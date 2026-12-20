@@ -189,6 +189,8 @@ std::size_t IopSifDma::serviceSif2(std::size_t budget) noexcept {
         return 0U;
     }
 
+    // SIF2 uses complementary control bits: DR selects IOP RAM -> FIFO,
+    // while the SIF2-specific CHCR.30 marker selects FIFO -> IOP RAM.
     const bool fifoToIopRam =
         (channel2_.chcr & kDma2ToMemoryMask) != 0U;
     const bool iopRamToFifo =
