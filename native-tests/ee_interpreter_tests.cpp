@@ -62,6 +62,18 @@ std::uint32_t encodeCop2Branch(std::uint32_t condition,
            (condition << 16U) | offset;
 }
 
+std::uint32_t encodeVu0Macro(std::uint32_t mask,
+                             std::uint32_t ft,
+                             std::uint32_t fs,
+                             std::uint32_t fd,
+                             std::uint32_t function) {
+    return (0x12U << 26U) |
+           ((0x10U | (mask & 0x0FU)) << 21U) |
+           ((ft & 0x1FU) << 16U) |
+           ((fs & 0x1FU) << 11U) |
+           ((fd & 0x1FU) << 6U) |
+           (function & 0x3FU);
+}
 
 constexpr std::uint64_t signExtend32ForTest(std::uint32_t value) noexcept {
     return (value & 0x80000000U) != 0U
@@ -2378,6 +2390,59 @@ void testVu0Cop2RegisterAndMemoryTransfers() {
           "CTC2 writes VI registers while VI00 remains hardwired to zero");
 }
 
+void testVu0IntegerMacroOperations() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const std::uint32_t program[] = {
+        encodeVu0Macro(0U, 2U, 1U, 3U, 0x30U), // VIADD vi3,vi1,vi2
+        encodeVu0Macro(0U, 2U, 3U, 4U, 0x31U), // VISUB vi4,vi3,vi2
+        encodeVu0Macro(0U, 5U, 4U, 31U, 0x32U), // VIADDI vi5,vi4,-1
+        encodeVu0Macro(0U, 4U, 3U, 6U, 0x34U), // VIAND vi6,vi3,vi4
+        encodeVu0Macro(0U, 4U, 3U, 7U, 0x35U), // VIOR vi7,vi3,vi4
+        encodeVu0Macro(0x0AU, 2U, 1U, 0U, 0x30U), // VIADD vi0,vi1,vi2 (discard)
+        encodeCop2Transfer(0x02U, 8U, 3U), // CFC2 r8,vi3
+        encodeCop2Transfer(0x02U, 9U, 4U), // CFC2 r9,vi4
+        encodeCop2Transfer(0x02U, 10U, 5U), // CFC2 r10,vi5
+        encodeCop2Transfer(0x02U, 11U, 6U), // CFC2 r11,vi6
+        encodeCop2Transfer(0x02U, 12U, 7U), // CFC2 r12,vi7
+        encodeCop2Transfer(0x02U, 13U, 0U) // CFC2 r13,vi0
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().vu0.integerRegisters[1] = 0x7FFFU;
+    interpreter.stateForTesting().vu0.integerRegisters[2] = 0x0002U;
+
+    for (std::size_t index = 0U;
+         index < sizeof(program) / sizeof(program[0]); ++index) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "supported VU0 integer macro operation or CFC2 executes");
+    }
+
+    const auto& state = interpreter.state();
+    check(state.vu0.integerRegisters[3] == 0x8001U &&
+              state.gpr[8].low == 0x8001U,
+          "VIADD wraps the 16-bit result and CFC2 zero-extends it");
+    check(state.vu0.integerRegisters[4] == 0x7FFFU &&
+              state.gpr[9].low == 0x7FFFU,
+          "VISUB wraps the 16-bit result and preserves VI source values");
+    check(state.vu0.integerRegisters[5] == 0x7FFEU &&
+              state.gpr[10].low == 0x7FFEU,
+          "VIADDI sign-extends its five-bit immediate");
+    check(state.vu0.integerRegisters[6] == 0x0001U &&
+              state.gpr[11].low == 0x0001U,
+          "VIAND operates on the low 16-bit integer-register values");
+    check(state.vu0.integerRegisters[7] == 0xFFFFU &&
+              state.gpr[12].low == 0xFFFFU,
+          "VIOR operates on the low 16-bit integer-register values");
+    check(state.vu0.integerRegisters[0] == 0U &&
+              state.gpr[13].low == 0U,
+          "VI00 remains hardwired to zero and ignores macro writes");
+}
+
 void testVu0Cop2ConditionalBranches() {
     {
         EeMemory memory;
@@ -2660,6 +2725,7 @@ int main() {
     testCop1ConversionsAccumulatorAndExceptionFlags();
     testCop1BranchDelayAndCoprocessorUnusable();
     testVu0Cop2RegisterAndMemoryTransfers();
+    testVu0IntegerMacroOperations();
     testVu0Cop2ConditionalBranches();
     testVu0Cop2ControlRegisters();
     testVu0CoprocessorUnusableReportsCop2();

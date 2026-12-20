@@ -2278,11 +2278,84 @@ EeStepResult EeInterpreter::step() noexcept {
                 condition == branchOnTrue, likely,
                 branchTarget(nextPc, immediate));
         }
-        default:
-            // VU0 vector arithmetic, remaining control registers and
-            // microprogram execution still require the VU pipeline.
+        default: {
+            // COP2 rs=0x10..0x1F selects the VU0 macro-mode instruction table.
+            // The five integer VI operations below do not depend on the FMAC
+            // pipeline or on VU microprogram execution.
+            if (rs >= 0x10U) {
+                const std::uint32_t viSourceS = rd & 0x0FU;
+                const std::uint32_t viSourceT = rt & 0x0FU;
+                const std::uint32_t viDest = shift & 0x0FU;
+
+                switch (function) {
+                case 0x30U: { // VIADD: signed 16-bit addition with 16-bit wrap.
+                    if (viDest != 0U) {
+                        const std::uint32_t sum =
+                            static_cast<std::uint32_t>(
+                                readVu0IntegerRegister(state_, viSourceS)) +
+                            static_cast<std::uint32_t>(
+                                readVu0IntegerRegister(state_, viSourceT));
+                        state_.vu0.integerRegisters[viDest] =
+                            static_cast<std::uint16_t>(sum);
+                    }
+                    break;
+                }
+                case 0x31U: { // VISUB: signed 16-bit subtraction with 16-bit wrap.
+                    if (viDest != 0U) {
+                        const std::uint32_t difference =
+                            static_cast<std::uint32_t>(
+                                readVu0IntegerRegister(state_, viSourceS)) -
+                            static_cast<std::uint32_t>(
+                                readVu0IntegerRegister(state_, viSourceT));
+                        state_.vu0.integerRegisters[viDest] =
+                            static_cast<std::uint16_t>(difference);
+                    }
+                    break;
+                }
+                case 0x32U: { // VIADDI: add signed five-bit immediate to VI[Is].
+                    const std::uint32_t immediateBits = shift & 0x1FU;
+                    const std::int32_t immediateValue =
+                        (immediateBits & 0x10U) != 0U
+                            ? static_cast<std::int32_t>(immediateBits) - 32
+                            : static_cast<std::int32_t>(immediateBits);
+                    const std::uint32_t viDestFromRt = rt & 0x0FU;
+                    if (viDestFromRt != 0U) {
+                        const std::int32_t sum =
+                            static_cast<std::int32_t>(
+                                readVu0IntegerRegister(state_, viSourceS)) +
+                            immediateValue;
+                        state_.vu0.integerRegisters[viDestFromRt] =
+                            static_cast<std::uint16_t>(sum);
+                    }
+                    break;
+                }
+                case 0x34U: // VIAND: 16-bit logical AND.
+                    if (viDest != 0U) {
+                        state_.vu0.integerRegisters[viDest] =
+                            static_cast<std::uint16_t>(
+                                readVu0IntegerRegister(state_, viSourceS) &
+                                readVu0IntegerRegister(state_, viSourceT));
+                    }
+                    break;
+                case 0x35U: // VIOR: 16-bit logical OR.
+                    if (viDest != 0U) {
+                        state_.vu0.integerRegisters[viDest] =
+                            static_cast<std::uint16_t>(
+                                readVu0IntegerRegister(state_, viSourceS) |
+                                readVu0IntegerRegister(state_, viSourceT));
+                    }
+                    break;
+                default:
+                    return raiseException(EeExceptionCode::ReservedInstruction,
+                                          instructionPc, inDelaySlot, instruction);
+                }
+                break;
+            }
+
+            // Scalar transfers and branches outside the implemented set remain reserved.
             return raiseException(EeExceptionCode::ReservedInstruction,
                                   instructionPc, inDelaySlot, instruction);
+        }
         }
         break;
     }
