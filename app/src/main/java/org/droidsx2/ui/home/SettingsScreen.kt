@@ -57,6 +57,7 @@ fun SettingsScreen(
     biosFile: File?,
     engineStatus: String,
     sessionStatus: String,
+    deviceProfileSummary: String,
     introSoundEnabled: Boolean,
     onToggleIntroSound: (Boolean) -> Unit,
     onReplayIntro: () -> Unit,
@@ -107,6 +108,7 @@ fun SettingsScreen(
                     }
                     item { SettingCard(title = "Núcleo de emulação", value = engineStatus) }
                     item { SettingCard(title = "Sessão", value = sessionStatus) }
+                    item { SettingCard(title = "Hardware do aparelho", value = deviceProfileSummary) }
                 }
 
                 SettingsCategory.Intro -> {

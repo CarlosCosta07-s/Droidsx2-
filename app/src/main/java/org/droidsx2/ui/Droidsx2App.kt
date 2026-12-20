@@ -20,6 +20,7 @@ import org.droidsx2.data.GameEntry
 import org.droidsx2.data.GameLibrary
 import org.droidsx2.engine.BiosImporter
 import org.droidsx2.engine.NativeSession
+import org.droidsx2.device.AndroidDeviceProfile
 import org.droidsx2.ui.game.GameScreen
 import org.droidsx2.ui.home.HomeScreen
 import org.droidsx2.ui.intro.Ps2BootIntro
@@ -44,6 +45,7 @@ fun Droidsx2App(
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     val library = remember { GameLibrary(context) }
+    val deviceProfileSummary = remember(context) { AndroidDeviceProfile.read(context).summary() }
 
     var screen by rememberSaveable {
         mutableStateOf(if (prefs.getBoolean(KEY_INTRO_SEEN, false)) Screen.Home else Screen.Intro)
@@ -133,6 +135,7 @@ fun Droidsx2App(
                 engineAvailable = nativeCoreAvailable,
                 engineStatus = engineStatus,
                 sessionStatus = sessionStatus,
+                deviceProfileSummary = deviceProfileSummary,
                 notice = notice,
                 introSoundEnabled = introSound,
                 onToggleIntroSound = {

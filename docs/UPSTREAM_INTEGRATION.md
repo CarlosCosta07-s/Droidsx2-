@@ -21,6 +21,7 @@ Droidsx2 é um emulador independente para Android. A arquitetura Android, os ada
 - Submódulo de pesquisa: external/ARMSX2, fixado na revisão 82ebc6e67e0362784e031b786cef1c755de454fb.
 - É consultado para estudar NDK/CMake Android, JNI, ciclo de vida de superfície, áudio e otimizações AArch64.
 - Não é target CMake, dependência do Gradle, biblioteca JNI, asset de runtime ou núcleo de emulação do Droidsx2.
+- Reutilização Android seletiva é permitida após revisão por arquivo. A primeira adaptação é `DeviceTier.kt` → `AndroidDeviceProfile.kt`, apenas para consulta defensiva de dados públicos do dispositivo; a heurística upstream de tier não é usada como benchmark nem força configurações.
 - Não copiar o host Android inteiro nem assumir que um caminho de build upstream está validado para o Droidsx2.
 
 ## Revisão recente de desempenho ARMSX2

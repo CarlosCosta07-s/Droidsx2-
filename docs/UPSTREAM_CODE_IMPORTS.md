@@ -19,6 +19,16 @@ Este arquivo registra somente trechos efetivamente incorporados e candidatos em 
 
 O helper local preserva a atribuição SPDX upstream e indica a revisão exata. Ele não importa o target `common` nem as APIs de host do PCSX2.
 
+## ARMSX2 — código adaptado e incorporado
+
+- Referência fixada: `ARMSX2/ARMSX2` commit `82ebc6e67e0362784e031b786cef1c755de454fb`.
+- Código local: `app/src/main/java/org/droidsx2/device/AndroidDeviceProfile.kt`.
+- Origem: `platforms/android/app/src/main/java/com/armsx2/DeviceTier.kt`.
+- Licença: GPL-3.0-or-later, conforme `COPYING.GPLv3` do snapshot ARMSX2; o histórico do arquivo identifica Brian Degenhardt como autor/committer da revisão funcional consultada (`19b23ea4278062ca6a9d8ee905eb00d1ed7e7054`).
+- Adaptação: coleta defensiva do identificador SoC/hardware, processadores disponíveis, RAM total e sinalizador Android `isLowRamDevice`; removida a classificação heurística low-end e qualquer efeito automático em configurações.
+- Integração: cartão de diagnóstico em Ajustes > Sistema. Os valores são informativos e não equivalem a benchmark de desempenho PS2.
+- Testes: `AndroidDeviceProfileTest` cobre formatação, dados indisponíveis e limites de apresentação.
+
 ## Candidatos avaliados, ainda não importados
 
 | Origem PCSX2 | Licença | Avaliação |
