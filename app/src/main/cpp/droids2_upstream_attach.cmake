@@ -28,6 +28,9 @@ if(NOT DROIDS2_ATTACH_SCHEDULED)
         # dependency of this target and is therefore not built or packaged.
         add_library(droids2-core SHARED
             "${DROIDS2_CPP_SOURCE_DIR}/droidsx2_jni.cpp"
+            "${ARMSX2_ROOT}/platforms/android/app/src/main/cpp/native-lib.cpp"
+            "${ARMSX2_ROOT}/platforms/android/app/src/main/cpp/remote_play.cpp"
+            "${ARMSX2_ROOT}/platforms/android/app/src/main/cpp/remote_play_upnp.cpp"
         )
 
         target_include_directories(droids2-core PRIVATE
@@ -35,6 +38,7 @@ if(NOT DROIDS2_ATTACH_SCHEDULED)
             "${ARMSX2_ROOT}"
             "${ARMSX2_ROOT}/pcsx2"
             "${ARMSX2_ROOT}/3rdparty/include"
+            "${ARMSX2_ROOT}/platforms/android/app/src/main/cpp"
         )
 
         target_compile_features(droids2-core PRIVATE cxx_std_17)
@@ -55,6 +59,7 @@ if(NOT DROIDS2_ATTACH_SCHEDULED)
             vixl
             adrenotools
             Zstd::Zstd
+            libminiupnpc-static
             android
             EGL
             GLESv2
