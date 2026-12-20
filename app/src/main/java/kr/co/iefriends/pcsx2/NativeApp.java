@@ -23,7 +23,7 @@ public final class NativeApp {
 
     static {
         // NativeBridge is the one owner of System.loadLibrary("droids2-core").
-        NativeBridge.nativeGetCoreInfo();
+        NativeBridge.ensureLoaded();
     }
 
     private NativeApp() {}
