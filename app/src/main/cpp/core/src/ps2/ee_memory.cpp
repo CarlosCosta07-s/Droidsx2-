@@ -1,8 +1,8 @@
 #include "droidsx2/core/ps2/ee_memory.hpp"
 #include "droidsx2/core/ps2/hardware_data.hpp"
+#include "droidsx2/core/common/byte_order.hpp"
 
 #include <algorithm>
-#include <cstring>
 #include <fstream>
 #include <limits>
 
@@ -19,37 +19,6 @@ void setError(std::string* error, const char* message) {
     }
 }
 
-template <typename T>
-T readLittleEndian(const std::uint8_t* source) noexcept {
-#if defined(__BYTE_ORDER__) && defined(__ORDER_LITTLE_ENDIAN__) && \
-    (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
-    // On Android ARM64 this becomes a single native load while memcpy keeps
-    // unaligned host-side memory tests well-defined.
-    T value{};
-    std::memcpy(&value, source, sizeof(value));
-    return value;
-#else
-    T value = 0;
-    for (std::size_t index = 0U; index < sizeof(T); ++index) {
-        value |= static_cast<T>(source[index]) << (index * 8U);
-    }
-    return value;
-#endif
-}
-
-template <typename T>
-void writeLittleEndian(std::uint8_t* destination, T value) noexcept {
-#if defined(__BYTE_ORDER__) && defined(__ORDER_LITTLE_ENDIAN__) && \
-    (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
-    // Matching native store for the little-endian Android ARM64 target.
-    std::memcpy(destination, &value, sizeof(value));
-#else
-    for (std::size_t index = 0U; index < sizeof(T); ++index) {
-        destination[index] = static_cast<std::uint8_t>(
-            (value >> (index * 8U)) & static_cast<T>(0xFFU));
-    }
-#endif
-}
 } // namespace
 
 EeMemory::EeMemory() : mainRam_(kMainRamSize, 0U) {}
@@ -246,7 +215,7 @@ bool EeMemory::read16(std::uint32_t address, std::uint16_t& value) const noexcep
     if (!resolve(address, 2U, mapping)) return false;
     const auto* data = regionData(mapping.region);
     if (data == nullptr) return false;
-    value = readLittleEndian<std::uint16_t>(data + mapping.offset);
+    value = droidsx2::core::common::loadLittleEndian<std::uint16_t>(data + mapping.offset);
     return true;
 }
 
@@ -255,7 +224,7 @@ bool EeMemory::read32(std::uint32_t address, std::uint32_t& value) const noexcep
     if (!resolve(address, 4U, mapping)) return false;
     const auto* data = regionData(mapping.region);
     if (data == nullptr) return false;
-    value = readLittleEndian<std::uint32_t>(data + mapping.offset);
+    value = droidsx2::core::common::loadLittleEndian<std::uint32_t>(data + mapping.offset);
     return true;
 }
 
@@ -264,7 +233,7 @@ bool EeMemory::read64(std::uint32_t address, std::uint64_t& value) const noexcep
     if (!resolve(address, 8U, mapping)) return false;
     const auto* data = regionData(mapping.region);
     if (data == nullptr) return false;
-    value = readLittleEndian<std::uint64_t>(data + mapping.offset);
+    value = droidsx2::core::common::loadLittleEndian<std::uint64_t>(data + mapping.offset);
     return true;
 }
 
@@ -283,7 +252,7 @@ bool EeMemory::write16(std::uint32_t address, std::uint16_t value) noexcept {
     if (!resolve(address, 2U, mapping)) return false;
     auto* data = writableRegionData(mapping.region);
     if (data == nullptr) return false;
-    writeLittleEndian(data + mapping.offset, value);
+    droidsx2::core::common::storeLittleEndian(data + mapping.offset, value);
     markModified(mapping, 2U);
     return true;
 }
@@ -293,7 +262,7 @@ bool EeMemory::write32(std::uint32_t address, std::uint32_t value) noexcept {
     if (!resolve(address, 4U, mapping)) return false;
     auto* data = writableRegionData(mapping.region);
     if (data == nullptr) return false;
-    writeLittleEndian(data + mapping.offset, value);
+    droidsx2::core::common::storeLittleEndian(data + mapping.offset, value);
     markModified(mapping, 4U);
     return true;
 }
@@ -303,7 +272,7 @@ bool EeMemory::write64(std::uint32_t address, std::uint64_t value) noexcept {
     if (!resolve(address, 8U, mapping)) return false;
     auto* data = writableRegionData(mapping.region);
     if (data == nullptr) return false;
-    writeLittleEndian(data + mapping.offset, value);
+    droidsx2::core::common::storeLittleEndian(data + mapping.offset, value);
     markModified(mapping, 8U);
     return true;
 }

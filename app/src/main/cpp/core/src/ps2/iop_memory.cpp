@@ -1,4 +1,5 @@
 #include "droidsx2/core/ps2/iop_memory.hpp"
+#include "droidsx2/core/common/byte_order.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -63,14 +64,54 @@ bool IopMemory::readValue(std::uint32_t address,
         !resolve(address, width, mapping)) return false;
 
     std::uint64_t readback = 0U;
-    for (std::uint8_t byte = 0U; byte < width; ++byte) {
-        std::uint8_t part = 0U;
-        const bool readOk = mapping.region == Region::Ram
-            ? (part = ram_[mapping.offset + byte], true)
-            : biosMemory_.read8(mapping.physicalAddress + byte, part);
-        if (!readOk) return false;
-        readback |= static_cast<std::uint64_t>(part) <<
-                    (static_cast<std::uint32_t>(byte) * 8U);
+    if (mapping.region == Region::Ram) {
+        const auto* source = ram_.data() + mapping.offset;
+        switch (width) {
+        case 1U:
+            readback = droidsx2::core::common::loadLittleEndian<std::uint8_t>(source);
+            break;
+        case 2U:
+            readback = droidsx2::core::common::loadLittleEndian<std::uint16_t>(source);
+            break;
+        case 4U:
+            readback = droidsx2::core::common::loadLittleEndian<std::uint32_t>(source);
+            break;
+        case 8U:
+            readback = droidsx2::core::common::loadLittleEndian<std::uint64_t>(source);
+            break;
+        default:
+            return false;
+        }
+    } else {
+        // Keep ROM access on the shared EE BIOS path, preserving its checks.
+        switch (width) {
+        case 1U: {
+            std::uint8_t part = 0U;
+            if (!biosMemory_.read8(mapping.physicalAddress, part)) return false;
+            readback = part;
+            break;
+        }
+        case 2U: {
+            std::uint16_t part = 0U;
+            if (!biosMemory_.read16(mapping.physicalAddress, part)) return false;
+            readback = part;
+            break;
+        }
+        case 4U: {
+            std::uint32_t part = 0U;
+            if (!biosMemory_.read32(mapping.physicalAddress, part)) return false;
+            readback = part;
+            break;
+        }
+        case 8U: {
+            std::uint64_t part = 0U;
+            if (!biosMemory_.read64(mapping.physicalAddress, part)) return false;
+            readback = part;
+            break;
+        }
+        default:
+            return false;
+        }
     }
     value = readback;
     return true;
@@ -84,9 +125,25 @@ bool IopMemory::writeValue(std::uint32_t address,
         !resolve(address, width, mapping) ||
         mapping.region != Region::Ram) return false;
 
-    for (std::uint8_t byte = 0U; byte < width; ++byte) {
-        ram_[mapping.offset + byte] = static_cast<std::uint8_t>(
-            (value >> (static_cast<std::uint32_t>(byte) * 8U)) & 0xFFU);
+    auto* destination = ram_.data() + mapping.offset;
+    switch (width) {
+    case 1U:
+        droidsx2::core::common::storeLittleEndian(
+            destination, static_cast<std::uint8_t>(value));
+        break;
+    case 2U:
+        droidsx2::core::common::storeLittleEndian(
+            destination, static_cast<std::uint16_t>(value));
+        break;
+    case 4U:
+        droidsx2::core::common::storeLittleEndian(
+            destination, static_cast<std::uint32_t>(value));
+        break;
+    case 8U:
+        droidsx2::core::common::storeLittleEndian(destination, value);
+        break;
+    default:
+        return false;
     }
     return true;
 }
@@ -118,13 +175,11 @@ bool IopMemory::read128(std::uint32_t address, std::uint64_t& low,
     Mapping mapping{};
     if (!resolve(address, 16U, mapping) || mapping.region != Region::Ram)
         return false;
-    std::uint64_t lowValue = 0U, highValue = 0U;
-    for (std::uint32_t byte = 0U; byte < 8U; ++byte) {
-        lowValue |= static_cast<std::uint64_t>(ram_[mapping.offset + byte]) <<
-                    (byte * 8U);
-        highValue |= static_cast<std::uint64_t>(ram_[mapping.offset + byte + 8U]) <<
-                     (byte * 8U);
-    }
+    const auto* source = ram_.data() + mapping.offset;
+    const std::uint64_t lowValue =
+        droidsx2::core::common::loadLittleEndian<std::uint64_t>(source);
+    const std::uint64_t highValue =
+        droidsx2::core::common::loadLittleEndian<std::uint64_t>(source + 8U);
     low = lowValue;
     high = highValue;
     return true;
@@ -148,12 +203,9 @@ bool IopMemory::write128(std::uint32_t address, std::uint64_t low,
     Mapping mapping{};
     if (!resolve(address, 16U, mapping) || mapping.region != Region::Ram)
         return false;
-    for (std::uint32_t byte = 0U; byte < 8U; ++byte) {
-        ram_[mapping.offset + byte] = static_cast<std::uint8_t>(
-            (low >> (byte * 8U)) & 0xFFU);
-        ram_[mapping.offset + byte + 8U] = static_cast<std::uint8_t>(
-            (high >> (byte * 8U)) & 0xFFU);
-    }
+    auto* destination = ram_.data() + mapping.offset;
+    droidsx2::core::common::storeLittleEndian(destination, low);
+    droidsx2::core::common::storeLittleEndian(destination + 8U, high);
     return true;
 }
 

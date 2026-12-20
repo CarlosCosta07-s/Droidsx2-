@@ -36,6 +36,7 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [x] Implementar HI1/LO1 e as operações `DIV1/DIVU1`, `MULT1/MULTU1`, `MADD1/MADDU1`, `MFHI1/MFLO1`, `MTHI1/MTLO1`; validar a sequência de divisão e leitura usada no caminho inicial da BIOS.
 - [x] Implementar `POR` (MMI3[18]) encontrado no vetor de inicialização da BIOS, com teste do opcode original e do OR nas duas lanes.
 - [x] Aplicar NEON AArch64 à operação MMI1 `PADDUW`, mantendo fallback escalar e cobertura de saturação nos quatro lanes.
+- [x] Unificar as transferências little-endian EE/IOP em helpers C++17 compartilhados; o IOP usa loads/stores nativos seguros em ARM64 e mantém fallback portátil, incluindo acessos não alinhados.
 - [ ] Criar benchmark repetível de fetch, load/store e execução EE para medir ganho real em aparelho ARM64 antes de ampliar o SIMD/JIT.
 - [ ] Ampliar cobertura do conjunto R5900 e validar contra programas de teste independentes.
 - [x] Instrumentar blocos básicos do EE com contador fixo, comprimento médio/máximo e seleção dos quatro candidatos mais quentes.

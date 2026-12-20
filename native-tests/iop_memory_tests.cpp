@@ -40,6 +40,12 @@ void testRamAliasesAndWidths() {
           "32-bit little-endian RAM access");
     check(iop.write64(0x108U,0x0123456789ABCDEFULL)&&iop.read64(0xA0000108U,wide)&&wide==0x0123456789ABCDEFULL,
           "64-bit little-endian RAM access");
+    check(iop.write32(0x201U, 0xA1B2C3D4U) &&
+              iop.read32(0x201U, word) && word == 0xA1B2C3D4U,
+          "unaligned 32-bit access keeps little-endian byte order");
+    check(iop.write64(0x207U, 0x8877665544332211ULL) &&
+              iop.read64(0x207U, wide) && wide == 0x8877665544332211ULL,
+          "unaligned 64-bit access remains safe");
     check(iop.write128(0x120U,0x0123456789ABCDEFULL,0xFEDCBA9876543210ULL),
           "quadword RAM write");
     check(iop.read128(0x80000120U,low,high)&&low==0x0123456789ABCDEFULL&&high==0xFEDCBA9876543210ULL,
@@ -60,6 +66,9 @@ void testSharedBiosRom0() {
     check(iop.hasBios(),"IOP BIOS state follows EE BIOS");
     check(iop.read32(IopMemory::kBiosBase,word)&&word==0x12345678U,
           "physical ROM0 maps shared EE BIOS bytes");
+    std::uint64_t wide = 0U;
+    check(iop.read64(IopMemory::kBiosBase, wide) && wide == 0x12345678ULL,
+          "64-bit ROM0 reads use the shared EE memory path");
     check(iop.read32(0x9FC00000U,word)&&word==0x12345678U,
           "cached KSEG0 ROM0 alias");
     check(iop.read32(0xBFC00000U,word)&&word==0x12345678U,
