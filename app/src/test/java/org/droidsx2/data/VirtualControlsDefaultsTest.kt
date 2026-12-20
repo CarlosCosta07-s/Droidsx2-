@@ -1,6 +1,7 @@
 package org.droidsx2.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -92,6 +93,16 @@ class VirtualControlsDefaultsTest {
         val compact = VirtualControlsDefaults.withProfile(tuned, VirtualControlsProfile.COMPACT)
 
         assertEquals(14, compact.autoHideDelaySeconds)
+    }
+
+    @Test
+    fun rumbleFeedbackIsOptInAndPreservedAcrossProfiles() {
+        val defaults = VirtualControlsDefaults.create()
+        assertFalse(defaults.rumbleEnabled)
+
+        val enabled = defaults.copy(rumbleEnabled = true)
+        val compact = VirtualControlsDefaults.withProfile(enabled, VirtualControlsProfile.COMPACT)
+        assertEquals(true, compact.rumbleEnabled)
     }
 
     @Test

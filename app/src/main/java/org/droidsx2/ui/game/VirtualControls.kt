@@ -783,6 +783,34 @@ fun VirtualControlsEditorScreen(
                     )
                 }
 
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Vibração do controle",
+                        Modifier.weight(1f),
+                        style = TextStyle(
+                            fontFamily = Ps2Fonts.Ui,
+                            fontSize = 12.sp,
+                            color = Ps2Colors.TextSecondary
+                        )
+                    )
+                    Switch(
+                        checked = settings.rumbleEnabled,
+                        onCheckedChange = { onSettingsChange(settings.copy(rumbleEnabled = it)) },
+                        colors = SwitchDefaults.colors(
+                            checkedTrackColor = Ps2Colors.Cyan,
+                            checkedThumbColor = Ps2Colors.Void
+                        )
+                    )
+                }
+                Text(
+                    "Vibra o controle quando o Android oferece esse recurso; caso contrário, usa a vibração do aparelho.",
+                    style = TextStyle(
+                        fontFamily = Ps2Fonts.Ui,
+                        fontSize = 10.sp,
+                        color = Ps2Colors.TextMuted
+                    )
+                )
+
                 Spacer(Modifier.height(8.dp))
 
                 Text(
@@ -963,6 +991,7 @@ fun VirtualControlsEditorScreen(
                                 enabled = settings.enabled,
                                 dpadGlideEnabled = settings.dpadGlideEnabled,
                                 autoHideDelaySeconds = settings.autoHideDelaySeconds,
+                                rumbleEnabled = settings.rumbleEnabled,
                                 leftStick = settings.leftStick,
                                 rightStick = settings.rightStick
                             )

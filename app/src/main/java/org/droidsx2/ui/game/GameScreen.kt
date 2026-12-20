@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
+import org.droidsx2.engine.AndroidRumbleFeedback
 import org.droidsx2.engine.NativeEmulationSurface
 import org.droidsx2.engine.NativeSession
 import org.droidsx2.data.VirtualControlsSettings
@@ -86,6 +88,14 @@ fun GameScreen(
             exitWhenStopped = false
             onExit()
         }
+    }
+
+    LaunchedEffect(isRunning) {
+        if (!isRunning) AndroidRumbleFeedback.stop()
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { AndroidRumbleFeedback.stop() }
     }
 
     BackHandler {

@@ -7,6 +7,7 @@ import android.os.Build;
 import android.content.res.AssetManager;
 import android.view.Surface;
 
+import org.droidsx2.engine.AndroidRumbleFeedback;
 import org.droidsx2.engine.NativeBridge;
 
 import java.io.File;
@@ -132,8 +133,13 @@ public final class NativeApp {
         // NativeSession owns Compose state and updates it when the user requests pause/resume.
     }
 
-    /** Called by native IOP audio/input callbacks; haptics are connected in a later pass. */
-    public static void onPadRumble(int pad, int largeMotor, int smallMotor) {}
+    /** Called by native IOP rumble callbacks; the Android router handles thread affinity. */
+    public static void onPadRumble(int pad, int largeMotor, int smallMotor) {
+        Context app = context;
+        if (app != null) {
+            AndroidRumbleFeedback.onPadRumble(app, pad, largeMotor, smallMotor);
+        }
+    }
 
     /** Optional achievements notification sound. */
     public static void playSound(String path) {}

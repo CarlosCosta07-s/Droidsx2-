@@ -45,6 +45,7 @@ data class VirtualControlsSettings(
     val enabled: Boolean = true,
     val dpadGlideEnabled: Boolean = true,
     val autoHideDelaySeconds: Int = 0,
+    val rumbleEnabled: Boolean = false,
     val leftStick: AnalogStickSettings = AnalogStickSettings(),
     val rightStick: AnalogStickSettings = AnalogStickSettings(),
     val profile: VirtualControlsProfile = VirtualControlsProfile.CLASSIC,
@@ -93,6 +94,7 @@ object VirtualControlsDefaults {
                 enabled = current.enabled,
                 dpadGlideEnabled = current.dpadGlideEnabled,
                 autoHideDelaySeconds = sanitizeAutoHideDelaySeconds(current.autoHideDelaySeconds),
+                rumbleEnabled = current.rumbleEnabled,
                 leftStick = sanitize(current.leftStick),
                 rightStick = sanitize(current.rightStick)
             )
@@ -165,6 +167,7 @@ class VirtualControlsSettingsStore(context: Context) {
                 autoHideDelaySeconds = VirtualControlsDefaults.sanitizeAutoHideDelaySeconds(
                     root.optInt("autoHideDelaySeconds", 0)
                 ),
+                rumbleEnabled = root.optBoolean("rumbleEnabled", false),
                 leftStick = readStickSettings(root.optJSONObject("leftStick")),
                 rightStick = readStickSettings(root.optJSONObject("rightStick")),
                 profile = profile,
@@ -195,6 +198,7 @@ class VirtualControlsSettingsStore(context: Context) {
                 "autoHideDelaySeconds",
                 VirtualControlsDefaults.sanitizeAutoHideDelaySeconds(settings.autoHideDelaySeconds)
             )
+            .put("rumbleEnabled", settings.rumbleEnabled)
             .put("leftStick", writeStickSettings(settings.leftStick))
             .put("rightStick", writeStickSettings(settings.rightStick))
             .put("profile", settings.profile.name)

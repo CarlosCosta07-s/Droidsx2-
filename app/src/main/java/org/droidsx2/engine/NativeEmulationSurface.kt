@@ -59,6 +59,7 @@ class NativeEmulationSurface(
 
     override fun onDetachedFromWindow() {
         releaseAllControllerInputs()
+        AndroidRumbleFeedback.clearControllerInput()
         if (displayListenerRegistered) {
             displayManager.unregisterDisplayListener(displayListener)
             displayListenerRegistered = false
@@ -81,6 +82,7 @@ class NativeEmulationSurface(
         if (!controllerSource) return super.dispatchKeyEvent(event)
 
         val nativeKey = nativeButtonCode(event.keyCode) ?: return super.dispatchKeyEvent(event)
+        AndroidRumbleFeedback.noteControllerInput(event.deviceId)
         when (event.action) {
             KeyEvent.ACTION_DOWN -> setDigitalInput(nativeKey, true)
             KeyEvent.ACTION_UP -> setDigitalInput(nativeKey, false)
@@ -96,6 +98,7 @@ class NativeEmulationSurface(
         if (!joystickSource || event.action != MotionEvent.ACTION_MOVE) {
             return super.dispatchGenericMotionEvent(event)
         }
+        AndroidRumbleFeedback.noteControllerInput(event.deviceId)
 
         // Standard Android mapping: X/Y are the left stick, Z/RZ are the right
         // stick. RX/RY are accepted as a fallback for controllers that expose them.
@@ -259,6 +262,7 @@ class NativeEmulationSurface(
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         releaseAllControllerInputs()
+        AndroidRumbleFeedback.clearControllerInput()
         NativeApp.setDisplayRefreshRate(0f)
         NativeApp.onNativeSurfaceDestroyed()
         NativeSession.onNativeSurfaceUnavailable()

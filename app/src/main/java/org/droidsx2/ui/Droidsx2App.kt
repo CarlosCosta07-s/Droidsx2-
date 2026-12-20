@@ -20,6 +20,7 @@ import org.droidsx2.data.GameLibrary
 import org.droidsx2.data.VirtualControlsSettings
 import org.droidsx2.data.VirtualControlsSettingsStore
 import org.droidsx2.device.AndroidDeviceProfile
+import org.droidsx2.engine.AndroidRumbleFeedback
 import org.droidsx2.engine.BiosImporter
 import org.droidsx2.engine.ChdFolderAccess
 import org.droidsx2.engine.NativeSession
@@ -67,6 +68,10 @@ fun Droidsx2App(
     fun updateVirtualControls(value: VirtualControlsSettings) {
         virtualControls = value
         controlsStore.save(value)
+    }
+
+    LaunchedEffect(context, virtualControls.rumbleEnabled) {
+        AndroidRumbleFeedback.setEnabled(context, virtualControls.rumbleEnabled)
     }
 
     LaunchedEffect(notice) {
