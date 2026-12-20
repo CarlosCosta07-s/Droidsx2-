@@ -3,8 +3,9 @@ package org.droidsx2.engine
 import android.content.Context
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import kr.co.iefriends.pcsx2.NativeApp
 
-/** Android-owned surface. The GS renderer will attach here when its backend is implemented. */
+/** Android-owned presentation surface passed directly to the GS renderer. */
 class NativeEmulationSurface(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
     init {
         holder.addCallback(this)
@@ -14,6 +15,7 @@ class NativeEmulationSurface(context: Context) : SurfaceView(context), SurfaceHo
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
+        NativeApp.onNativeSurfaceCreated()
         NativeSession.onNativeSurfaceUnavailable()
     }
 
@@ -24,11 +26,13 @@ class NativeEmulationSurface(context: Context) : SurfaceView(context), SurfaceHo
         height: Int
     ) {
         if (width > 0 && height > 0 && holder.surface.isValid) {
+            NativeApp.onNativeSurfaceChanged(holder.surface, width, height)
             NativeSession.onNativeSurfaceReady()
         }
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
+        NativeApp.onNativeSurfaceDestroyed()
         NativeSession.onNativeSurfaceUnavailable()
     }
 }
