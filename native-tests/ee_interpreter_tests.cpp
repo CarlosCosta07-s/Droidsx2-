@@ -528,6 +528,123 @@ void testBiosUsedPadduwMmi1Instruction() {
           "PADDUW saturates the upper two unsigned 32-bit lanes independently");
 }
 
+void testMmi0SignedSaturation() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+    const auto encodeMmi = [](std::uint32_t rs, std::uint32_t rt,
+                              std::uint32_t rd, std::uint32_t sa) noexcept {
+        return (0x1CU << 26U) | (rs << 21U) | (rt << 16U) |
+               (rd << 11U) | (sa << 6U) | 0x08U;
+    };
+    const std::uint32_t program[] = {
+        encodeMmi(1U, 2U, 3U, 20U), // PADDSH
+        encodeMmi(1U, 2U, 4U, 21U), // PSUBSH
+        encodeMmi(5U, 6U, 7U, 24U), // PADDSB
+        encodeMmi(5U, 6U, 8U, 25U)  // PSUBSB
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[1] = {
+        0x80007FFF80007FFFULL, 0x80007FFF80007FFFULL
+    };
+    interpreter.stateForTesting().gpr[2] = {
+        0x00018000FFFF0001ULL, 0x00018000FFFF0001ULL
+    };
+    interpreter.stateForTesting().gpr[5] = {
+        0x7F80FF01807F807FULL, 0x7F80FF01807F807FULL
+    };
+    interpreter.stateForTesting().gpr[6] = {
+        0x80FF01020180FF01ULL, 0x80FF01020180FF01ULL
+    };
+
+    check(interpreter.step().status == EeStepStatus::Executed, "PADDSH executes");
+    check(interpreter.state().gpr[3].low == 0x8001FFFF80007FFFULL &&
+              interpreter.state().gpr[3].high == 0x8001FFFF80007FFFULL,
+          "PADDSH clamps signed halfword overflow at both limits");
+
+    check(interpreter.step().status == EeStepStatus::Executed, "PSUBSH executes");
+    check(interpreter.state().gpr[4].low == 0x80007FFF80017FFEULL &&
+              interpreter.state().gpr[4].high == 0x80007FFF80017FFEULL,
+          "PSUBSH clamps signed halfword underflow and overflow");
+
+    check(interpreter.step().status == EeStepStatus::Executed, "PADDSB executes");
+    check(interpreter.state().gpr[7].low == 0xFF80000381FF807FULL &&
+              interpreter.state().gpr[7].high == 0xFF80000381FF807FULL,
+          "PADDSB clamps signed byte overflow in all sixteen lanes");
+
+    check(interpreter.step().status == EeStepStatus::Executed, "PSUBSB executes");
+    check(interpreter.state().gpr[8].low == 0x7F81FEFF807F817EULL &&
+              interpreter.state().gpr[8].high == 0x7F81FEFF807F817EULL,
+          "PSUBSB clamps signed byte underflow and overflow in all lanes");
+}
+
+void testMmi0ExtractPackAndColorConversion() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+    const auto encodeMmi = [](std::uint32_t rs, std::uint32_t rt,
+                              std::uint32_t rd, std::uint32_t sa) noexcept {
+        return (0x1CU << 26U) | (rs << 21U) | (rt << 16U) |
+               (rd << 11U) | (sa << 6U) | 0x08U;
+    };
+    const std::uint32_t program[] = {
+        encodeMmi(1U, 2U, 3U, 18U), // PEXTLW
+        encodeMmi(1U, 2U, 4U, 19U), // PPACW
+        encodeMmi(1U, 2U, 5U, 22U), // PEXTLH
+        encodeMmi(1U, 2U, 6U, 23U), // PPACH
+        encodeMmi(1U, 2U, 7U, 26U), // PEXTLB
+        encodeMmi(1U, 2U, 8U, 27U), // PPACB
+        encodeMmi(0U, 11U, 12U, 30U), // PEXT5
+        encodeMmi(0U, 12U, 13U, 31U)  // PPAC5
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[1] = {
+        0x0706050403020100ULL, 0x0F0E0D0C0B0A0908ULL
+    };
+    interpreter.stateForTesting().gpr[2] = {
+        0x1716151413121110ULL, 0x1F1E1D1C1B1A1918ULL
+    };
+    interpreter.stateForTesting().gpr[11] = {
+        0x0000FFFF0000FFFFULL, 0x0000FFFF0000FFFFULL
+    };
+
+    for (std::size_t index = 0U; index < sizeof(program) / sizeof(program[0]); ++index) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "MMI0 extraction, packing or color conversion instruction executes");
+    }
+    const auto& state = interpreter.state();
+    check(state.gpr[3].low == 0x0302010013121110ULL &&
+              state.gpr[3].high == 0x0706050417161514ULL,
+          "PEXT LW interleaves low word lanes");
+    check(state.gpr[4].low == 0x1B1A191813121110ULL &&
+              state.gpr[4].high == 0x0B0A090803020100ULL,
+          "PPACW packs even word lanes from Rt then Rs");
+    check(state.gpr[5].low == 0x0302131201001110ULL &&
+              state.gpr[5].high == 0x0706171605041514ULL,
+          "PEXTLH interleaves low halfword lanes");
+    check(state.gpr[6].low == 0x1D1C191815141110ULL &&
+              state.gpr[6].high == 0x0D0C090805040100ULL,
+          "PPACH packs even halfword lanes from Rt then Rs");
+    check(state.gpr[7].low == 0x0313021201110010ULL &&
+              state.gpr[7].high == 0x0717061605150414ULL,
+          "PEXTLB interleaves low byte lanes");
+    check(state.gpr[8].low == 0x1E1C1A1816141210ULL &&
+              state.gpr[8].high == 0x0E0C0A0806040200ULL,
+          "PPACB packs even byte lanes from Rt then Rs");
+    check(state.gpr[12].low == 0x80F8F8F880F8F8F8ULL &&
+              state.gpr[12].high == 0x80F8F8F880F8F8F8ULL,
+          "PEXT5 expands each packed 5:5:5:1 word");
+    check(state.gpr[13].low == 0x0000FFFF0000FFFFULL &&
+              state.gpr[13].high == 0x0000FFFF0000FFFFULL,
+          "PPAC5 reverses PEXT5 for full-range 5:5:5:1 words");
+}
+
 void testMmiWordLaneArithmeticAndComparisons() {
     EeMemory memory;
     EeCop0 cop0;
@@ -1874,6 +1991,8 @@ int main() {
     testMmi2Mmi3PackedShufflesAndCopies();
     testMmiSecondaryHiLoBankAndArithmetic();
     testMmiWordLaneArithmeticAndComparisons();
+    testMmi0SignedSaturation();
+    testMmi0ExtractPackAndColorConversion();
     testCop1SinglePrecisionArithmeticAndMemoryTransfers();
     testCop1ConversionsAccumulatorAndExceptionFlags();
     testCop1BranchDelayAndCoprocessorUnusable();

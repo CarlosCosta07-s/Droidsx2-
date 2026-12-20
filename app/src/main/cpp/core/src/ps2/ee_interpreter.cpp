@@ -322,6 +322,74 @@ EeGpr128 unpackByteLanes(uint8x16_t lanes) noexcept {
     };
 }
 
+// MMI0 extract/pack operations use architectural lane order. All source
+// registers are captured before Rd is written, so aliasing is safe.
+bool executeMmi0ShuffleOperation(const EeGpr128& lhs,
+                                 const EeGpr128& rhs,
+                                 std::uint32_t subOpcode,
+                                 EeGpr128& result) noexcept {
+    switch (subOpcode) {
+    case 18U: // PEXTLW: interleave the low two words from Rt and Rs.
+        for (std::uint32_t lane = 0U; lane < 2U; ++lane) {
+            setWordLane(result, lane * 2U, wordLane(rhs, lane));
+            setWordLane(result, lane * 2U + 1U, wordLane(lhs, lane));
+        }
+        return true;
+    case 19U: // PPACW: retain even words from Rt followed by even words from Rs.
+        setWordLane(result, 0U, wordLane(rhs, 0U));
+        setWordLane(result, 1U, wordLane(rhs, 2U));
+        setWordLane(result, 2U, wordLane(lhs, 0U));
+        setWordLane(result, 3U, wordLane(lhs, 2U));
+        return true;
+    case 22U: // PEXTLH: interleave the low four halfwords from Rt and Rs.
+        for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+            setHalfLane(result, lane * 2U, halfLane(rhs, lane));
+            setHalfLane(result, lane * 2U + 1U, halfLane(lhs, lane));
+        }
+        return true;
+    case 23U: // PPACH: retain even halfwords from Rt, then even halfwords from Rs.
+        for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+            setHalfLane(result, lane, halfLane(rhs, lane * 2U));
+            setHalfLane(result, lane + 4U, halfLane(lhs, lane * 2U));
+        }
+        return true;
+    case 26U: // PEXTLB: interleave the low eight bytes from Rt and Rs.
+        for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
+            setByteLane(result, lane * 2U, byteLane(rhs, lane));
+            setByteLane(result, lane * 2U + 1U, byteLane(lhs, lane));
+        }
+        return true;
+    case 27U: // PPACB: retain even bytes from Rt followed by even bytes from Rs.
+        for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
+            setByteLane(result, lane, byteLane(rhs, lane * 2U));
+            setByteLane(result, lane + 8U, byteLane(lhs, lane * 2U));
+        }
+        return true;
+    case 30U: // PEXT5: expand packed 5:5:5:1 color components.
+        for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+            const std::uint32_t value = wordLane(rhs, lane);
+            setWordLane(result, lane,
+                ((value & 0x0000001FU) << 3U) |
+                ((value & 0x000003E0U) << 6U) |
+                ((value & 0x00007C00U) << 9U) |
+                ((value & 0x00008000U) << 16U));
+        }
+        return true;
+    case 31U: // PPAC5: pack expanded 5:5:5:1 components.
+        for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+            const std::uint32_t value = wordLane(rhs, lane);
+            setWordLane(result, lane,
+                ((value >> 3U) & 0x0000001FU) |
+                ((value >> 6U) & 0x000003E0U) |
+                ((value >> 9U) & 0x00007C00U) |
+                ((value >> 16U) & 0x00008000U));
+        }
+        return true;
+    default:
+        return false;
+    }
+}
+
 bool executeMmi0WordOperationNeon(const EeGpr128& lhs,
                                   const EeGpr128& rhs,
                                   std::uint32_t subOpcode,
@@ -386,6 +454,22 @@ bool executeMmi0WordOperationNeon(const EeGpr128& lhs,
         result = unpackWordLanes(
             vreinterpretq_u32_s32(vqsubq_s32(signedLeft, signedRight)));
         return true;
+    case 20U: // PADDSH: signed saturating halfword addition.
+        result = unpackHalfLanes(vreinterpretq_u16_s16(
+            vqaddq_s16(signedLeftHalf, signedRightHalf)));
+        return true;
+    case 21U: // PSUBSH: signed saturating halfword subtraction.
+        result = unpackHalfLanes(vreinterpretq_u16_s16(
+            vqsubq_s16(signedLeftHalf, signedRightHalf)));
+        return true;
+    case 24U: // PADDSB: signed saturating byte addition.
+        result = unpackByteLanes(vreinterpretq_u8_s8(
+            vqaddq_s8(signedLeftByte, signedRightByte)));
+        return true;
+    case 25U: // PSUBSB: signed saturating byte subtraction.
+        result = unpackByteLanes(vreinterpretq_u8_s8(
+            vqsubq_s8(signedLeftByte, signedRightByte)));
+        return true;
     default:
         return false;
     }
@@ -396,12 +480,18 @@ bool executeMmi0WordOperation(const EeGpr128& lhs,
                               const EeGpr128& rhs,
                               std::uint32_t subOpcode,
                               EeGpr128& result) noexcept {
+    if (subOpcode == 18U || subOpcode == 19U || subOpcode == 22U ||
+        subOpcode == 23U || subOpcode == 26U || subOpcode == 27U ||
+        subOpcode == 30U || subOpcode == 31U) {
+        return executeMmi0ShuffleOperation(lhs, rhs, subOpcode, result);
+    }
 #if defined(__aarch64__)
     if (executeMmi0WordOperationNeon(lhs, rhs, subOpcode, result)) {
         return true;
     }
 #endif
-    if (subOpcode >= 4U && subOpcode <= 7U) {
+    if ((subOpcode >= 4U && subOpcode <= 7U) ||
+        subOpcode == 20U || subOpcode == 21U) {
         for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
             const std::uint16_t left = halfLane(lhs, lane);
             const std::uint16_t right = halfLane(rhs, lane);
@@ -413,13 +503,31 @@ bool executeMmi0WordOperation(const EeGpr128& lhs,
                 ? 0xFFFFU : 0U; break; // PCGTH
             case 7U: output = signedValue16(left) > signedValue16(right)
                 ? left : right; break; // PMAXH
+            case 20U: { // PADDSH
+                const std::int32_t sum =
+                    static_cast<std::int32_t>(signedValue16(left)) +
+                    static_cast<std::int32_t>(signedValue16(right));
+                output = static_cast<std::uint16_t>(
+                    sum > 32767 ? 32767 : (sum < -32768 ? -32768 : sum));
+                break;
+            }
+            case 21U: { // PSUBSH
+                const std::int32_t difference =
+                    static_cast<std::int32_t>(signedValue16(left)) -
+                    static_cast<std::int32_t>(signedValue16(right));
+                output = static_cast<std::uint16_t>(
+                    difference > 32767 ? 32767 :
+                    (difference < -32768 ? -32768 : difference));
+                break;
+            }
             default: return false;
             }
             setHalfLane(result, lane, output);
         }
         return true;
     }
-    if (subOpcode >= 8U && subOpcode <= 10U) {
+    if ((subOpcode >= 8U && subOpcode <= 10U) ||
+        subOpcode == 24U || subOpcode == 25U) {
         for (std::uint32_t lane = 0U; lane < 16U; ++lane) {
             const std::uint8_t left = byteLane(lhs, lane);
             const std::uint8_t right = byteLane(rhs, lane);
@@ -429,6 +537,23 @@ bool executeMmi0WordOperation(const EeGpr128& lhs,
             case 9U: output = static_cast<std::uint8_t>(left - right); break; // PSUBB
             case 10U: output = signedValue8(left) > signedValue8(right)
                 ? 0xFFU : 0U; break; // PCGTB
+            case 24U: { // PADDSB
+                const std::int32_t sum =
+                    static_cast<std::int32_t>(signedValue8(left)) +
+                    static_cast<std::int32_t>(signedValue8(right));
+                output = static_cast<std::uint8_t>(
+                    sum > 127 ? 127 : (sum < -128 ? -128 : sum));
+                break;
+            }
+            case 25U: { // PSUBSB
+                const std::int32_t difference =
+                    static_cast<std::int32_t>(signedValue8(left)) -
+                    static_cast<std::int32_t>(signedValue8(right));
+                output = static_cast<std::uint8_t>(
+                    difference > 127 ? 127 :
+                    (difference < -128 ? -128 : difference));
+                break;
+            }
             default: return false;
             }
             setByteLane(result, lane, output);
