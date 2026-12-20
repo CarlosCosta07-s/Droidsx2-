@@ -744,6 +744,75 @@ void testMmi1PackedAbsoluteCompareAndSaturatingOps() {
           "MMI1 packed operations preserve immutable GPR zero");
 }
 
+void testMmiSignedWordMultiplyAccumulate() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const auto encodeMmi = [](std::uint32_t rs, std::uint32_t rt,
+                              std::uint32_t rd, std::uint32_t sa,
+                              std::uint32_t function) noexcept {
+        return (0x1CU << 26U) | (rs << 21U) | (rt << 16U) |
+               (rd << 11U) | (sa << 6U) | function;
+    };
+    const std::uint32_t program[] = {
+        encodeMmi(1U, 2U, 3U, 0U, 0x09U), // PMADDW
+        encodeMmi(4U, 5U, 6U, 0U, 0x09U), // PMADDW correction case
+        encodeMmi(1U, 2U, 7U, 4U, 0x09U)  // PMSUBW
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+
+    interpreter.stateForTesting().gpr[1] = {
+        0x0000000000000002ULL, 0x00000000FFFFFFFDULL
+    };
+    interpreter.stateForTesting().gpr[2] = {
+        0x0000000000000004ULL, 0x0000000000000005ULL
+    };
+    interpreter.stateForTesting().hi = {1U, 0U};
+    interpreter.stateForTesting().lo = {10U, 20U};
+
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "PMADDW executes");
+    check(interpreter.state().gpr[3].low == 0x0000000100000012ULL &&
+              interpreter.state().gpr[3].high == 0x0000000000000005ULL,
+          "PMADDW interleaves the two accumulated low and high result words");
+    check(interpreter.state().lo.low == 18U &&
+              interpreter.state().hi.low == 1U &&
+              interpreter.state().lo.high == 5U &&
+              interpreter.state().hi.high == 0U,
+          "PMADDW updates both HI/LO accumulators");
+
+    interpreter.stateForTesting().gpr[4] = {
+        0x0000000000000002ULL, 0x0000000000000000ULL
+    };
+    interpreter.stateForTesting().gpr[5] = {
+        0x0000000080000000ULL, 0x0000000000000005ULL
+    };
+    interpreter.stateForTesting().hi = {};
+    interpreter.stateForTesting().lo = {};
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "PMADDW R5900 correction case executes");
+    check(interpreter.state().hi.low == 0U &&
+              interpreter.state().lo.low == 0U,
+          "PMADDW applies the R5900 first-lane multiply correction");
+
+    interpreter.stateForTesting().hi = {1U, 2U};
+    interpreter.stateForTesting().lo = {100U, 40U};
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "PMSUBW executes");
+    check(interpreter.state().gpr[7].low == 0x000000000000005CULL &&
+              interpreter.state().gpr[7].high == 0x0000000200000037ULL,
+          "PMSUBW returns the interleaved subtraction results");
+    check(interpreter.state().lo.low == 92U &&
+              interpreter.state().hi.low == 0U &&
+              interpreter.state().lo.high == 55U &&
+              interpreter.state().hi.high == 2U,
+          "PMSUBW updates both HI/LO lanes after signed subtraction");
+}
+
 void testMmiUnsignedWordMultiplyAccumulate() {
     EeMemory memory;
     EeCop0 cop0;
@@ -1601,6 +1670,7 @@ int main() {
     testMmiVariableWordShifts();
     testMmiWordMultiplyAndDivide();
     testMmiUnsignedWordMultiplyAccumulate();
+    testMmiSignedWordMultiplyAccumulate();
     testMmiHalfwordMultiplyAndWordByHalfwordDivide();
     testMmi2Mmi3PackedShufflesAndCopies();
     testMmiSecondaryHiLoBankAndArithmetic();

@@ -783,6 +783,63 @@ void executeMmiWordDivide(const EeGpr128& lhs,
     }
 }
 
+// PMADDW/PMSUBW operate on the even word lanes, accumulate into the
+// paired HI/LO 64-bit slots, and return the interleaved low/high words in Rd.
+// The MADD form preserves the R5900 correction observed in the reference
+// implementation for its first word lane.
+void executeMmiSignedWordMultiplyAccumulate(const EeGpr128& lhs,
+                                             const EeGpr128& rhs,
+                                             bool subtract,
+                                             EeGpr128& hi,
+                                             EeGpr128& lo,
+                                             EeGpr128& result) noexcept {
+    constexpr std::int64_t kR5900MultiplyCorrectionDivisor = 4294967295LL;
+    for (std::uint32_t outputLane = 0U; outputLane < 2U; ++outputLane) {
+        const std::uint32_t sourceLane = outputLane * 2U;
+        const std::uint32_t leftWord = wordLane(lhs, sourceLane);
+        const std::uint32_t rightWord = wordLane(rhs, sourceLane);
+        const std::int64_t signedProduct =
+            signedValue32(leftWord) * signedValue32(rightWord);
+        const std::uint64_t productBits = static_cast<std::uint64_t>(signedProduct);
+        const std::uint64_t hiContribution =
+            static_cast<std::uint64_t>(
+                signedValue32(wordLane(hi, sourceLane)) * 4294967296LL);
+        std::uint64_t adjustedHigh = subtract
+            ? hiContribution - productBits
+            : hiContribution + productBits;
+
+        if (!subtract && outputLane == 0U &&
+            (((rightWord & 0x7FFFFFFFU) == 0U) ||
+             ((rightWord & 0x7FFFFFFFU) == 0x7FFFFFFFU)) &&
+            leftWord != rightWord) {
+            adjustedHigh += 0x70000000ULL;
+        }
+
+        const std::int64_t signedAdjustedHigh = signedValue64(adjustedHigh);
+        const std::int64_t dividedHigh =
+            signedAdjustedHigh / kR5900MultiplyCorrectionDivisor;
+        const std::uint32_t highWord =
+            static_cast<std::uint32_t>(dividedHigh);
+        const std::uint32_t lowProduct = static_cast<std::uint32_t>(productBits);
+        const std::uint32_t currentLow = wordLane(lo, sourceLane);
+        const std::uint32_t lowWord = subtract
+            ? currentLow - lowProduct
+            : currentLow + lowProduct;
+
+        const std::uint64_t lowSlot = signExtend32(lowWord);
+        const std::uint64_t highSlot = signExtend32(highWord);
+        if (outputLane == 0U) {
+            lo.low = lowSlot;
+            hi.low = highSlot;
+        } else {
+            lo.high = lowSlot;
+            hi.high = highSlot;
+        }
+        setWordLane(result, sourceLane, lowWord);
+        setWordLane(result, sourceLane + 1U, highWord);
+    }
+}
+
 // PMADDUW accumulates two unsigned 32x32 products in the paired
 // 64-bit HI/LO lanes. The architectural 32-bit HI/LO halves are sign-extended
 // into their 64-bit slots, while Rd receives the complete 64-bit sums.
@@ -1832,7 +1889,13 @@ EeStepResult EeInterpreter::step() noexcept {
                 const EeGpr128 lhs = rs == 0U ? EeGpr128{} : state_.gpr[rs];
                 const EeGpr128 rhs = rt == 0U ? EeGpr128{} : state_.gpr[rt];
                 EeGpr128 result{};
-                if (shift == 12U) { // PMULTW
+                if (shift == 0U) { // PMADDW
+                    executeMmiSignedWordMultiplyAccumulate(
+                        lhs, rhs, false, state_.hi, state_.lo, result);
+                } else if (shift == 4U) { // PMSUBW
+                    executeMmiSignedWordMultiplyAccumulate(
+                        lhs, rhs, true, state_.hi, state_.lo, result);
+                } else if (shift == 12U) { // PMULTW
                     executeMmiWordMultiply(lhs, rhs, true, state_.hi,
                                            state_.lo, result);
                 } else if (shift == 13U) { // PDIVW

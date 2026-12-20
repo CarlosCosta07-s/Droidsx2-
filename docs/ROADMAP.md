@@ -92,6 +92,7 @@ Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o sub
 - [x] Implementar PMULTW/PDIVW (MMI2) e PMULTUW/PDIVUW (MMI3), incluindo HI/LO de 128 bits, overflow INT_MIN/-1 e divisão por zero; validar produtos, quocientes e restos nas duas lanes.
 - [x] Implementar PMULTH e PDIVBW (MMI2), com distribuição dos oito produtos signed halfword, divisão das quatro words por Rt.halfword[0], HI/LO e regras de divisor zero; cobrir todas as lanes em testes.
 - [x] Implementar PMADDUW (MMI3), acumulando produtos unsigned nas duas lanes 64-bit, atualizando HI/LO com sign-extension dos halves e preservando o comportamento quando Rd é zero.
+- [x] Implementar PMADDW/PMSUBW (MMI2), com acumulador HI/LO de duas lanes, resultados intercalados em Rd e correção específica do primeiro lane do PMADDW observada no R5900.
 - [ ] Completar a cobertura de instruções do interpretador EE (MMI, COP1 e COP2 ainda parciais), priorizando a execução real da BIOS antes de JIT.
 - [x] Medir blocos básicos concluídos no runner e expor os candidatos quentes no diagnóstico Android, preservando blocos que atravessam lotes de execução.
 - [x] Implementar branch delay, exceções iniciais e loads/stores escalares no subconjunto atual.
