@@ -49,6 +49,13 @@ std::uint32_t encodeCop1Transfer(std::uint32_t operation,
            (rt << 16U) | (fs << 11U);
 }
 
+std::uint32_t encodeCop2Transfer(std::uint32_t operation,
+                                 std::uint32_t rt,
+                                 std::uint32_t fs) {
+    return (0x12U << 26U) | (operation << 21U) |
+           (rt << 16U) | (fs << 11U);
+}
+
 void writeProgram(EeMemory& memory, std::uint32_t physicalBase,
                   const std::uint32_t* program, std::size_t count) {
     for (std::size_t index = 0; index < count; ++index) {
@@ -2287,6 +2294,101 @@ void testBiosMmi3PorInstruction() {
               interpreter.state().gpr[3].high == 0xFFFFFFFFFFFFFFFFULL,
           "POR ORs both low and high 64-bit lanes independently");
 }
+
+void testVu0Cop2RegisterAndMemoryTransfers() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    constexpr std::uint64_t sourceLow = 0x112233445566CDEFULL;
+    constexpr std::uint64_t sourceHigh = 0x99AABBCCDDEEFF00ULL;
+    constexpr std::uint64_t loadedLow = 0x0123456789ABCDEFULL;
+    constexpr std::uint64_t loadedHigh = 0xFEDCBA9876543210ULL;
+    check(memory.write64(0x00100000U, loadedLow) &&
+              memory.write64(0x00100008U, loadedHigh),
+          "seed memory for VU0 LQC2/SQC2 tests");
+
+    const std::uint32_t program[] = {
+        encodeCop2Transfer(0x05U, 1U, 3U),       // QMTC2 r1,vf03
+        encodeCop2Transfer(0x01U, 2U, 3U),       // QMFC2 r2,vf03
+        encodeI(0x36U, 4U, 5U, 0),               // LQC2 vf05,0(r4)
+        encodeCop2Transfer(0x01U, 6U, 5U),       // QMFC2 r6,vf05
+        encodeI(0x3EU, 4U, 5U, 0x10),            // SQC2 vf05,16(r4)
+        encodeCop2Transfer(0x05U, 1U, 0U),       // QMTC2 r1,vf00 (ignored)
+        encodeCop2Transfer(0x01U, 7U, 0U),       // QMFC2 r7,vf00
+        encodeI(0x3EU, 4U, 0U, 0x20),            // SQC2 vf00,32(r4)
+        encodeCop2Transfer(0x02U, 8U, 3U),       // CFC2 r8,vi03
+        encodeCop2Transfer(0x06U, 1U, 4U),       // CTC2 r1,vi04
+        encodeCop2Transfer(0x02U, 9U, 0U)        // CFC2 r9,vi00
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[1] = {sourceLow, sourceHigh};
+    interpreter.stateForTesting().gpr[4].low = 0xFFFFFFFF80100000ULL;
+    interpreter.stateForTesting().vu0.integerRegisters[3] = 0xFF80U;
+
+    for (std::size_t index = 0U;
+         index < sizeof(program) / sizeof(program[0]); ++index) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "supported VU0 COP2 register or memory transfer executes");
+    }
+
+    const auto& state = interpreter.state();
+    check(state.gpr[2].low == sourceLow && state.gpr[2].high == sourceHigh,
+          "QMTC2/QMFC2 preserve all 128 bits of a vector register");
+    check(state.gpr[6].low == loadedLow && state.gpr[6].high == loadedHigh,
+          "LQC2 loads both 64-bit halves into the selected VF register");
+
+    std::uint64_t storedLow = 0U;
+    std::uint64_t storedHigh = 0U;
+    const auto stored = bus.read128(0x80100010U, storedLow, storedHigh);
+    check(stored.succeeded() && storedLow == loadedLow &&
+              storedHigh == loadedHigh,
+          "SQC2 writes the complete VU0 vector register through the EE bus");
+
+    check(state.gpr[7].low == 0U &&
+              state.gpr[7].high == 0x3F80000000000000ULL,
+          "VF00 is hardwired to the vector {0,0,0,1}");
+    storedLow = 0U;
+    storedHigh = 0U;
+    const auto storedVf0 = bus.read128(0x80100020U, storedLow, storedHigh);
+    check(storedVf0.succeeded() && storedLow == 0U &&
+              storedHigh == 0x3F80000000000000ULL,
+          "SQC2 reads the constant VF00 value rather than a writable backing slot");
+
+    check(state.gpr[8].low == 0xFFFFFFFFFFFFFF80ULL,
+          "CFC2 sign-extends the selected 16-bit VI register");
+    check(state.vu0.integerRegisters[4] == 0xCDEFU &&
+              state.gpr[9].low == 0U,
+          "CTC2 writes VI registers while VI00 remains hardwired to zero");
+}
+
+void testVu0CoprocessorUnusableReportsCop2() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    cop0.writeRegister(EeCop0::Status,
+        cop0.readRegister(EeCop0::Status) &
+        ~(EeCop0::kStatusErl | EeCop0::kStatusCoprocessor2Usable));
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const std::uint32_t qmfc2 = encodeCop2Transfer(0x01U, 1U, 2U);
+    check(memory.write32(0U, qmfc2), "write COP2 instruction for CU2 exception test");
+    interpreter.stateForTesting().pc = 0x80000000U;
+
+    const auto result = interpreter.step();
+    const std::uint32_t cause = cop0.readRegister(EeCop0::Cause);
+    check(result.status == EeStepStatus::Exception &&
+              ((cause >> 2U) & 0x1FU) ==
+                  static_cast<std::uint32_t>(EeExceptionCode::CoprocessorUnusable),
+          "using COP2 while Status.CU2 is clear raises Coprocessor Unusable");
+    check(((cause >> 28U) & 0x3U) == 2U,
+          "Coprocessor Unusable records COP2 in Cause.CE");
+}
+
 } // namespace
 
 int main() {
@@ -2318,6 +2420,8 @@ int main() {
     testCop1SinglePrecisionArithmeticAndMemoryTransfers();
     testCop1ConversionsAccumulatorAndExceptionFlags();
     testCop1BranchDelayAndCoprocessorUnusable();
+    testVu0Cop2RegisterAndMemoryTransfers();
+    testVu0CoprocessorUnusableReportsCop2();
     testBiosMmi3PorInstruction();
     testBranchDelaySlot();
     testMemoryLoadsStoresAndAddressExceptions();
