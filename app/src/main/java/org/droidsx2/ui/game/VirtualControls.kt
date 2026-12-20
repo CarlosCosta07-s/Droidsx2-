@@ -81,7 +81,6 @@ fun VirtualControlsOverlay(
     visible: Boolean,
     onVisibilityChange: (Boolean) -> Unit
 ) {
-    var interactionGeneration by remember { mutableStateOf(0) }
     var activeButtonKeys by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var activeStickGroups by remember {
         mutableStateOf<Set<VirtualControlGroup>>(emptySet())
@@ -92,7 +91,6 @@ fun VirtualControlsOverlay(
         settings.autoHideDelaySeconds,
         settings.enabled,
         visible,
-        interactionGeneration,
         hasActiveTouch
     ) {
         val timeout = VirtualControlsDefaults.sanitizeAutoHideDelaySeconds(
@@ -141,7 +139,6 @@ fun VirtualControlsOverlay(
                             modifier = Modifier.fillMaxSize(),
                             dpadGlideEnabled = settings.dpadGlideEnabled,
                             onPress = { key, pressed ->
-                                interactionGeneration += 1
                                 activeButtonKeys = if (pressed) {
                                     activeButtonKeys + key
                                 } else {
@@ -150,7 +147,6 @@ fun VirtualControlsOverlay(
                                 sendVirtualButton(key, pressed)
                             },
                             onAxisMove = { stick, x, y ->
-                                interactionGeneration += 1
                                 activeStickGroups = if (x == 0f && y == 0f) {
                                     activeStickGroups - stick
                                 } else {
