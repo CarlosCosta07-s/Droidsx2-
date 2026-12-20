@@ -673,6 +673,77 @@ void testMmiHalfwordAndByteArithmetic() {
           "MMI halfword and byte operations preserve immutable GPR zero");
 }
 
+void testMmi1PackedAbsoluteCompareAndSaturatingOps() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const auto encodeMmi1 = [](std::uint32_t rd,
+                               std::uint32_t subOpcode) noexcept {
+        return (0x1CU << 26U) | (1U << 21U) | (2U << 16U) |
+               (rd << 11U) | (subOpcode << 6U) | 0x28U;
+    };
+    const std::uint32_t program[] = {
+        encodeMmi1(3U, 1U),  // PABSW
+        encodeMmi1(4U, 5U),  // PABSH
+        encodeMmi1(5U, 6U),  // PCEQH
+        encodeMmi1(6U, 7U),  // PMINH
+        encodeMmi1(7U, 10U), // PCEQB
+        encodeMmi1(8U, 20U), // PADDUH
+        encodeMmi1(9U, 21U), // PSUBUH
+        encodeMmi1(10U, 24U), // PADDUB
+        encodeMmi1(11U, 25U) // PSUBUB
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[1] = {
+        0xAA55FE0100FF7F80ULL,
+        0xCC33FF00F010807FULL
+    };
+    interpreter.stateForTesting().gpr[2] = {
+        0xD5AA02FF80007F80ULL,
+        0xB3CC00FF80F00180ULL
+    };
+
+    for (std::size_t index = 0U; index < 9U; ++index) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "MMI1 packed operation executes");
+    }
+
+    const auto& state = interpreter.state();
+    check(state.gpr[3].low == 0x2A55FD017FFF8080ULL &&
+              state.gpr[3].high == 0x4C33FF017F0FFE80ULL,
+          "PABSW computes signed absolute values across four words");
+    check(state.gpr[4].low == 0x2A5602FF7FFF7F80ULL &&
+              state.gpr[4].high == 0x4C3400FF7F100180ULL,
+          "PABSH computes signed absolute values and clamps INT16_MIN");
+    check(state.gpr[5].low == 0x000000000000FFFFULL &&
+              state.gpr[5].high == 0U,
+          "PCEQH compares eight halfwords and produces full-lane masks");
+    check(state.gpr[6].low == 0xAA55FE0180007F80ULL &&
+              state.gpr[6].high == 0xB3CCFF0080F0807FULL,
+          "PMINH selects signed minima in each halfword lane");
+    check(state.gpr[7].low == 0x000000000000FFFFULL &&
+              state.gpr[7].high == 0U,
+          "PCEQB compares all sixteen bytes and produces full-byte masks");
+    check(state.gpr[8].low == 0xFFFFFFFF80FFFF00ULL &&
+              state.gpr[8].high == 0xFFFFFFFFFFFF81FFULL,
+          "PADDUH saturates unsigned halfword additions");
+    check(state.gpr[9].low == 0x0000FB0200000000ULL &&
+              state.gpr[9].high == 0x1867FE016F207EFFULL,
+          "PSUBUH clamps unsigned halfword underflow to zero");
+    check(state.gpr[10].low == 0xFFFFFFFF80FFFEFFULL &&
+              state.gpr[10].high == 0xFFFFFFFFFFFF81FFULL,
+          "PADDUB saturates unsigned byte additions");
+    check(state.gpr[11].low == 0x0000FC0000FF0000ULL &&
+              state.gpr[11].high == 0x1900FF0070007F00ULL,
+          "PSUBUB clamps unsigned byte underflow to zero");
+    check(state.gpr[0].low == 0U && state.gpr[0].high == 0U,
+          "MMI1 packed operations preserve immutable GPR zero");
+}
+
 void testMmiSecondaryHiLoBankAndArithmetic() {
     EeMemory memory;
     EeCop0 cop0;
@@ -1081,6 +1152,7 @@ int main() {
     testRealResetProbeUsesEeProcessorId();
     testBiosUsedPadduwMmi1Instruction();
     testMmiHalfwordAndByteArithmetic();
+    testMmi1PackedAbsoluteCompareAndSaturatingOps();
     testMmiSecondaryHiLoBankAndArithmetic();
     testMmiWordLaneArithmeticAndComparisons();
     testCop1SinglePrecisionArithmeticAndMemoryTransfers();

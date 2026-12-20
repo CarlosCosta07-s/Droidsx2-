@@ -482,35 +482,159 @@ bool executeMmi0WordOperation(const EeGpr128& lhs,
     return true;
 }
 
-bool executeMmi1WordOperation(const EeGpr128& lhs,
-                              const EeGpr128& rhs,
-                              std::uint32_t subOpcode,
-                              EeGpr128& result) noexcept {
-    if (subOpcode != 2U && subOpcode != 3U) {
-        return false;
-    }
+bool executeMmi1PackedOperation(const EeGpr128& lhs,
+                                const EeGpr128& rhs,
+                                std::uint32_t subOpcode,
+                                EeGpr128& result) noexcept {
 #if defined(__aarch64__)
     const uint32x4_t left = packWordLanes(lhs);
     const uint32x4_t right = packWordLanes(rhs);
-    if (subOpcode == 2U) { // PCEQW
+    const int32x4_t signedLeft = vreinterpretq_s32_u32(left);
+    const int32x4_t signedRight = vreinterpretq_s32_u32(right);
+    const uint16x8_t leftHalf = packHalfLanes(lhs);
+    const uint16x8_t rightHalf = packHalfLanes(rhs);
+    const int16x8_t signedLeftHalf = vreinterpretq_s16_u16(leftHalf);
+    const int16x8_t signedRightHalf = vreinterpretq_s16_u16(rightHalf);
+    const uint8x16_t leftByte = packByteLanes(lhs);
+    const uint8x16_t rightByte = packByteLanes(rhs);
+
+    switch (subOpcode) {
+    case 1U: // PABSW: saturating absolute value of RT.
+        result = unpackWordLanes(vreinterpretq_u32_s32(
+            vqabsq_s32(vreinterpretq_s32_u32(right))));
+        return true;
+    case 2U: // PCEQW
         result = unpackWordLanes(vceqq_u32(left, right));
-    } else { // PMINW: signed minimum.
-        const int32x4_t signedLeft = vreinterpretq_s32_u32(left);
-        const int32x4_t signedRight = vreinterpretq_s32_u32(right);
+        return true;
+    case 3U: // PMINW: signed minimum.
         result = unpackWordLanes(
             vreinterpretq_u32_s32(vminq_s32(signedLeft, signedRight)));
+        return true;
+    case 5U: // PABSH: saturating absolute value of RT.
+        result = unpackHalfLanes(vreinterpretq_u16_s16(
+            vqabsq_s16(vreinterpretq_s16_u16(rightHalf))));
+        return true;
+    case 6U: // PCEQH
+        result = unpackHalfLanes(vceqq_u16(leftHalf, rightHalf));
+        return true;
+    case 7U: // PMINH: signed minimum.
+        result = unpackHalfLanes(
+            vreinterpretq_u16_s16(vminq_s16(signedLeftHalf, signedRightHalf)));
+        return true;
+    case 10U: // PCEQB
+        result = unpackByteLanes(vceqq_u8(leftByte, rightByte));
+        return true;
+    case 20U: // PADDUH: unsigned saturating halfword addition.
+        result = unpackHalfLanes(vqaddq_u16(leftHalf, rightHalf));
+        return true;
+    case 21U: // PSUBUH: unsigned saturating halfword subtraction.
+        result = unpackHalfLanes(vqsubq_u16(leftHalf, rightHalf));
+        return true;
+    case 24U: // PADDUB: unsigned saturating byte addition.
+        result = unpackByteLanes(vqaddq_u8(leftByte, rightByte));
+        return true;
+    case 25U: // PSUBUB: unsigned saturating byte subtraction.
+        result = unpackByteLanes(vqsubq_u8(leftByte, rightByte));
+        return true;
+    default:
+        return false;
     }
-    return true;
+#else
+    if (subOpcode == 1U || subOpcode == 2U || subOpcode == 3U) {
+        for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+            const std::uint32_t left = wordLane(lhs, lane);
+            const std::uint32_t rightWord = wordLane(rhs, lane);
+            std::uint32_t output = 0U;
+            switch (subOpcode) {
+            case 1U: {
+                const std::int32_t value = signedValue32(rightWord);
+                output = value == std::numeric_limits<std::int32_t>::min()
+                    ? 0x7FFFFFFFU
+                    : static_cast<std::uint32_t>(value < 0 ? -value : value);
+                break;
+            }
+            case 2U:
+                output = left == rightWord ? 0xFFFFFFFFU : 0U;
+                break;
+            case 3U:
+                output = signedValue32(left) < signedValue32(rightWord)
+                    ? left : rightWord;
+                break;
+            default:
+                return false;
+            }
+            setWordLane(result, lane, output);
+        }
+        return true;
+    }
+    if (subOpcode == 5U || subOpcode == 6U || subOpcode == 7U ||
+        subOpcode == 20U || subOpcode == 21U) {
+        for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
+            const std::uint16_t left = halfLane(lhs, lane);
+            const std::uint16_t rightHalf = halfLane(rhs, lane);
+            std::uint16_t output = 0U;
+            switch (subOpcode) {
+            case 5U: {
+                const std::int16_t value = signedValue16(rightHalf);
+                output = value == std::numeric_limits<std::int16_t>::min()
+                    ? 0x7FFFU
+                    : static_cast<std::uint16_t>(value < 0 ? -value : value);
+                break;
+            }
+            case 6U:
+                output = left == rightHalf ? 0xFFFFU : 0U;
+                break;
+            case 7U:
+                output = signedValue16(left) < signedValue16(rightHalf)
+                    ? left : rightHalf;
+                break;
+            case 20U: {
+                const std::uint32_t sum =
+                    static_cast<std::uint32_t>(left) + rightHalf;
+                output = static_cast<std::uint16_t>(
+                    sum > 0xFFFFU ? 0xFFFFU : sum);
+                break;
+            }
+            case 21U:
+                output = left > rightHalf
+                    ? static_cast<std::uint16_t>(left - rightHalf) : 0U;
+                break;
+            default:
+                return false;
+            }
+            setHalfLane(result, lane, output);
+        }
+        return true;
+    }
+    if (subOpcode == 10U || subOpcode == 24U || subOpcode == 25U) {
+        for (std::uint32_t lane = 0U; lane < 16U; ++lane) {
+            const std::uint8_t left = byteLane(lhs, lane);
+            const std::uint8_t rightByte = byteLane(rhs, lane);
+            std::uint8_t output = 0U;
+            switch (subOpcode) {
+            case 10U:
+                output = left == rightByte ? 0xFFU : 0U;
+                break;
+            case 24U: {
+                const std::uint16_t sum =
+                    static_cast<std::uint16_t>(left) + rightByte;
+                output = static_cast<std::uint8_t>(
+                    sum > 0xFFU ? 0xFFU : sum);
+                break;
+            }
+            case 25U:
+                output = left > rightByte
+                    ? static_cast<std::uint8_t>(left - rightByte) : 0U;
+                break;
+            default:
+                return false;
+            }
+            setByteLane(result, lane, output);
+        }
+        return true;
+    }
+    return false;
 #endif
-    for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
-        const std::uint32_t left = wordLane(lhs, lane);
-        const std::uint32_t right = wordLane(rhs, lane);
-        const std::uint32_t output = subOpcode == 2U
-            ? (left == right ? 0xFFFFFFFFU : 0U) // PCEQW
-            : (signedValue32(left) < signedValue32(right) ? left : right); // PMINW
-        setWordLane(result, lane, output);
-    }
-    return true;
 }
 
 // MMI1 PADDUW is four independent unsigned 32-bit saturating additions.
@@ -1434,7 +1558,7 @@ EeStepResult EeInterpreter::step() noexcept {
             if (shift == 16U) {
                 // PADDUW: four independent unsigned saturating additions.
                 result = addUnsignedSaturatingWords(lhs, rhs);
-            } else if (!executeMmi1WordOperation(lhs, rhs, shift, result)) {
+            } else if (!executeMmi1PackedOperation(lhs, rhs, shift, result)) {
                 return raiseException(EeExceptionCode::ReservedInstruction,
                                       instructionPc, inDelaySlot, instruction);
             }
