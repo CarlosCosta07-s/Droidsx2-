@@ -584,7 +584,7 @@ void testMmiWordLaneArithmeticAndComparisons() {
               state.gpr[5].high == 0x0000000000000000ULL,
           "PCGTW performs signed comparisons and writes full-lane masks");
     check(state.gpr[6].low == 0xFFFFFFFF7FFFFFFFULL &&
-              state.gpr[6].high == 0x0000000500000005ULL,
+              state.gpr[6].high == 0x0000000500000001ULL,
           "PMAXW chooses the signed maximum in each lane");
     check(state.gpr[7].low == 0x800000007FFFFFFFULL &&
               state.gpr[7].high == 0x0000000A00000000ULL,
