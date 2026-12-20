@@ -13,7 +13,7 @@ val syncArmsx2ShadercDependencies by tasks.registering(Exec::class) {
     group = "build setup"
     description = "Fetches the exact shaderc dependencies pinned by the ARMSX2 DEPS file."
 
-    workingDir(armsx2ShadercDirectory)
+    workingDir(armsx2ShadercDirectory.asFile)
     val python = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
         "python"
     } else {
