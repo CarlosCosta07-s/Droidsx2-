@@ -1,4 +1,5 @@
 #include "droidsx2/core/ps2/ee_arm64_executable_cache.hpp"
+#include "droidsx2/core/common/scope_guard.hpp"
 
 #include <cstdint>
 #include <iostream>
@@ -29,6 +30,44 @@ EeArm64CodeImage makeImage(EeMemoryBus& bus, std::uint32_t address) {
         image.status = EeArm64CompileStatus::InvalidBlock;
     }
     return image;
+}
+
+void testScopeGuardLifecycle() {
+    int cleanupCalls = 0;
+    {
+        auto guard = common::ScopeGuard(
+            [&cleanupCalls]() noexcept { ++cleanupCalls; });
+        check(guard.active(), "scope guard starts active");
+    }
+    check(cleanupCalls == 1,
+          "scope guard executes cleanup when leaving scope");
+
+    {
+        auto guard = common::ScopeGuard(
+            [&cleanupCalls]() noexcept { ++cleanupCalls; });
+        guard.dismiss();
+    }
+    check(cleanupCalls == 1,
+          "dismiss prevents cleanup after ownership is transferred");
+
+    {
+        auto guard = common::ScopeGuard(
+            [&cleanupCalls]() noexcept { ++cleanupCalls; });
+        guard.run();
+        guard.run();
+    }
+    check(cleanupCalls == 2,
+          "explicit run executes cleanup exactly once");
+
+    {
+        auto original = common::ScopeGuard(
+            [&cleanupCalls]() noexcept { ++cleanupCalls; });
+        auto moved = std::move(original);
+        check(!original.active() && moved.active(),
+              "moving a scope guard transfers cleanup ownership");
+    }
+    check(cleanupCalls == 3,
+          "moved scope guard executes cleanup once at final scope exit");
 }
 
 void testRejectsMalformedImages() {
@@ -114,6 +153,7 @@ void testBufferMoveAndInvalidImageSafety() {
 } // namespace
 
 int main() {
+    testScopeGuardLifecycle();
     testRejectsMalformedImages();
     testUnsupportedHostFallsBackWithoutPublishing();
     testRejectsStaleSourceBeforePublication();

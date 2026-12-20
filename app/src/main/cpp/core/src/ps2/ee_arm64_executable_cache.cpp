@@ -1,4 +1,5 @@
 #include "droidsx2/core/ps2/ee_arm64_executable_cache.hpp"
+#include "droidsx2/core/common/scope_guard.hpp"
 
 #include <cerrno>
 #include <cstddef>
@@ -112,6 +113,12 @@ bool EeArm64ExecutableBuffer::create(
         return false;
     }
 
+    // Keep the partially initialized mapping owned until publication succeeds.
+    auto unmapOnFailure = common::ScopeGuard(
+        [writable, allocationBytes]() noexcept {
+            (void)::munmap(writable, allocationBytes);
+        });
+
     auto* words = static_cast<std::uint32_t*>(writable);
     words[0] = kBtiCallLandingPad;
     std::memcpy(words + 1U, image.words.data(),
@@ -134,7 +141,6 @@ bool EeArm64ExecutableBuffer::create(
 #endif
         ) {
             if (nativeError != nullptr) *nativeError = btiError;
-            ::munmap(writable, allocationBytes);
             status = EeArm64ExecutableStatus::ProtectionFailed;
             return false;
         }
@@ -143,7 +149,6 @@ bool EeArm64ExecutableBuffer::create(
         // optional landing-pad enforcement flag is omitted on that kernel.
         if (::mprotect(writable, allocationBytes, executeProtection) != 0) {
             if (nativeError != nullptr) *nativeError = errno;
-            ::munmap(writable, allocationBytes);
             status = EeArm64ExecutableStatus::ProtectionFailed;
             return false;
         }
@@ -152,7 +157,6 @@ bool EeArm64ExecutableBuffer::create(
 #else
     if (::mprotect(writable, allocationBytes, executeProtection) != 0) {
         if (nativeError != nullptr) *nativeError = errno;
-        ::munmap(writable, allocationBytes);
         status = EeArm64ExecutableStatus::ProtectionFailed;
         return false;
     }
@@ -161,6 +165,7 @@ bool EeArm64ExecutableBuffer::create(
     mapping_ = writable;
     mappedBytes_ = allocationBytes;
     codeBytes_ = payloadBytes;
+    unmapOnFailure.dismiss();
     if (usedBtiFallback != nullptr) *usedBtiFallback = btiFallback;
     status = EeArm64ExecutableStatus::Ready;
     return true;
