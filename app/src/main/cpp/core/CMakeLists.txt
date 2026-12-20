@@ -1,4 +1,4 @@
-add_library(droidsx2_engine STATIC
+add_library(droids2-core STATIC
     src/ps2/ee_memory.cpp
     src/ps2/iop_memory.cpp
     src/ps2/iop_memory_bus.cpp
@@ -22,10 +22,10 @@ add_library(droidsx2_engine STATIC
     src/ps2/ee_arm64_executable_cache.cpp
 )
 
-target_include_directories(droidsx2_engine
+target_include_directories(droids2-core
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 
-target_compile_features(droidsx2_engine PUBLIC cxx_std_17)
-target_compile_options(droidsx2_engine PRIVATE -Wall -Wextra -Wpedantic)
+target_compile_features(droids2-core PUBLIC cxx_std_17)
+target_compile_options(droids2-core PRIVATE -Wall -Wextra -Wpedantic)
