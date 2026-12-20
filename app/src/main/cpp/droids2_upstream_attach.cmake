@@ -9,20 +9,19 @@ if(NOT DROIDS2_ATTACH_SCHEDULED)
     set_property(GLOBAL PROPERTY DROIDS2_ATTACH_SCHEDULED TRUE)
     set(DROIDS2_CPP_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}")
 
+    # add_subdirectory() cannot run from CMake's deferred-call phase. Declare
+    # the original Droidsx2 target now; it remains isolated from the APK link.
+    add_subdirectory(
+        "${DROIDS2_CPP_SOURCE_DIR}/core"
+        "${CMAKE_BINARY_DIR}/droids2-original"
+    )
+
     function(droids2_attach_unified_core)
         foreach(required_target PCSX2 PCSX2_FLAGS common imgui libzip::zip SDL3::SDL3 shaderc vixl adrenotools Zstd::Zstd libminiupnpc-static)
             if(NOT TARGET ${required_target})
                 message(FATAL_ERROR "Droidsx2 integration: required upstream target '${required_target}' was not created.")
             endif()
         endforeach()
-
-        # Keep the original Droidsx2 engine available as a separate host-test target.
-        # It is deliberately NOT linked into the Android runtime: the APK must not
-        # instantiate a second PS2 system alongside the upstream VM.
-        add_subdirectory(
-            "${DROIDS2_CPP_SOURCE_DIR}/core"
-            "${CMAKE_BINARY_DIR}/droids2-original"
-        )
 
         # The only native library selected by Gradle and loaded by NativeBridge.
         # It contains the upstream Android VM host and the upstream PS2 hardware core.
