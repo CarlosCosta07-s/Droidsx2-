@@ -15,6 +15,8 @@ struct EeGpr128 final {
 struct EeVu0State final {
     std::array<EeGpr128, 32> vectorRegisters{};
     std::array<std::uint16_t, 16> integerRegisters{};
+    // VU0 VPU_STAT control register; BC2 tests its condition flag at bit 8.
+    std::uint32_t vpuStatus = 0U;
 };
 
 struct EeCpuState final {
