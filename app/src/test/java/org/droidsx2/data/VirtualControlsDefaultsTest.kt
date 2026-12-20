@@ -51,6 +51,7 @@ class VirtualControlsDefaultsTest {
 
     @Test
     fun dpadGlideDefaultsToEnabledAndIsPreservedAcrossProfiles() {
+        assertEquals(true, VirtualControlsDefaults.create().dpadGlideEnabled)
         val original = VirtualControlsDefaults.create().copy(dpadGlideEnabled = false)
         val compact = VirtualControlsDefaults.withProfile(original, VirtualControlsProfile.COMPACT)
 

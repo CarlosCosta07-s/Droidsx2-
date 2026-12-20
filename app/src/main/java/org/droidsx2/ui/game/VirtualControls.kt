@@ -283,7 +283,7 @@ private fun DpadControl(
             Modifier.align(Alignment.TopCenter).size(38.dp),
             interactive && !glideEnabled,
             onPress,
-            pressedOverride = VirtualDpadDirection.UP in activeDirections
+            pressedOverride = if (glideEnabled) VirtualDpadDirection.UP in activeDirections else null
         )
         ControlButton(
             "▼",
@@ -291,7 +291,7 @@ private fun DpadControl(
             Modifier.align(Alignment.BottomCenter).size(38.dp),
             interactive && !glideEnabled,
             onPress,
-            pressedOverride = VirtualDpadDirection.DOWN in activeDirections
+            pressedOverride = if (glideEnabled) VirtualDpadDirection.DOWN in activeDirections else null
         )
         ControlButton(
             "◀",
@@ -299,7 +299,7 @@ private fun DpadControl(
             Modifier.align(Alignment.CenterStart).size(38.dp),
             interactive && !glideEnabled,
             onPress,
-            pressedOverride = VirtualDpadDirection.LEFT in activeDirections
+            pressedOverride = if (glideEnabled) VirtualDpadDirection.LEFT in activeDirections else null
         )
         ControlButton(
             "▶",
@@ -307,7 +307,7 @@ private fun DpadControl(
             Modifier.align(Alignment.CenterEnd).size(38.dp),
             interactive && !glideEnabled,
             onPress,
-            pressedOverride = VirtualDpadDirection.RIGHT in activeDirections
+            pressedOverride = if (glideEnabled) VirtualDpadDirection.RIGHT in activeDirections else null
         )
         Box(
             Modifier.align(Alignment.Center).size(28.dp).clip(CircleShape)
