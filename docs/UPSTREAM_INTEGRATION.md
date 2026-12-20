@@ -1,14 +1,26 @@
 # Política de referências, procedência e licenças
 
-## Direção do projeto
+## Identidade e arquitetura do núcleo
 
-Droidsx2 é um emulador independente para Android. A arquitetura Android, os adaptadores nativos e a integração de sessão continuam próprios deste repositório. Projetos externos podem ser referências técnicas e, quando aprovado, fontes de trechos portáveis de código; nenhum núcleo desktop completo é carregado pelo aplicativo.
+Droidsx2 é um emulador independente para Android, e o núcleo executado pelo aplicativo continua identificado como Droidsx2 (`droidsx2_engine`). O código original do projeto mantém os estados de CPU/dispositivos, barramentos, ciclo de sessão, APIs e integração Android. Implementações e otimizações selecionadas do ARMSX2 são portadas ou adaptadas por subsistema e fundidas nessa única implementação integrada; o aplicativo não carrega um segundo núcleo em paralelo.
 
-## Fusão de implementações no núcleo original
+A identidade do produto e do núcleo é Droidsx2. Isso não elimina a procedência de código de terceiros: qualquer trecho copiado ou adaptado deve conservar os avisos de copyright, a licença e a referência ao arquivo/commit de origem. O nome Droidsx2 identifica o motor integrado, não uma alegação de autoria exclusiva sobre código upstream incorporado.
 
-O Droidsx2 pode combinar informações de hardware, abordagens algorítmicas e utilitários selecionados das referências para produzir uma implementação integrada própria. O objetivo não é manter dois motores em paralelo: cada comportamento novo deve atuar diretamente sobre os estados, registradores, callbacks e testes do subsistema original.
+## Fusão de implementações
 
-Primeiro exemplo integrado: a política comum de habilitação do EE DMAC combina DMAE/master-disable com PCE/CDE do D_PCR. Os serviços originais consultam o mesmo gate; D8 e D9 mantêm estados e direções separados. A segunda fusão conecta a máscara CPCOND do D_PCR às instruções BC0F/BC0T/BC0FL/BC0TL do R5900: a condição é calculada diretamente dos flags CIS selecionados, permitindo aguardar várias transferências sem depender de IRQ. A fórmula foi reimplementada no Droidsx2, sem trazer um controlador upstream como bloco. Na CPU, os primeiros grupos MMI0/MMI1 também são implementações próprias por lane, com a tabela de decodificação conferida na referência PCSX2 e sem copiar sua rotina de execução.
+O método é manter uma única fonte de verdade para cada estado e dispositivo. O código original do Droidsx2 define os contratos e o ciclo de vida; um componente ARMSX2 só entra quando suas dependências, comportamento, licença e adequação ao Android foram revisados. Quando um módulo upstream depende de VIXL, macros, globais ou serviços PCSX2, ele não é ligado em bloco: suas rotinas são adaptadas ao estado e às APIs locais e testadas contra o caminho de referência.
+
+Primeira fusão de otimização de CPU: as operações R5900 MMI0 `PADDW`, `PSUBW`, `PCGTW`, `PMAXW`, `PADDSW`, `PSUBSW` e MMI1 `PCEQW`/`PMINW` agora têm caminhos NEON AArch64 no interpretador Droidsx2. A estrutura de quatro lanes de 32 bits e as operações vetoriais ARM64 foram estudadas em `pcsx2/arm64/iMMI-arm64.cpp`; a integração usa `EeGpr128`, o despachante e os testes do Droidsx2, mantendo o caminho escalar como fallback. Nenhuma rotina de `iMMI-arm64.cpp` foi copiada literalmente para essa etapa.
+
+## PCSX2 e ARMSX2 — código e referência
+
+PCSX2 é a base histórica de engenharia de hardware do ARMSX2. ARMSX2 é, portanto, uma fonte real de implementações de CPU/ARM64, GS, VIF e áudio, além da integração Android. O objetivo é aproveitar módulos que resolvam lacunas concretas, sem importar a aplicação desktop inteira.
+
+- O projeto final continua usando uma única biblioteca de núcleo: `droidsx2_engine`.
+- O submódulo `external/ARMSX2` é fonte versionada para leitura, comparação e portabilidade; não é carregado como uma biblioteca executável paralela.
+- Os caminhos ARM64 do ARMSX2 usam componentes do próprio PCSX2, incluindo VIXL e tipos/macros de estado. A inclusão direta só é aceitável depois de portar também suas dependências necessárias ou substituir a interface por uma adaptação compatível com o núcleo Droidsx2.
+- Não importar Qt, interfaces de PC, APIs de Windows/X11, backends desktop ou caminhos de filesystem incompatíveis com Android.
+- Cada arquivo efetivamente incorporado mantém seus avisos SPDX/copyright e é registrado no inventário `docs/UPSTREAM_CODE_IMPORTS.md`.
 
 ## PCSX2 — referência e reutilização seletiva
 
@@ -21,21 +33,26 @@ Primeiro exemplo integrado: a política comum de habilitação do EE DMAC combin
 - O Droidsx2 não compila o target desktop, a interface Qt ou a biblioteca completa do PCSX2.
 - Cada trecho reutilizado deve manter avisos de copyright/SPDX aplicáveis e registrar arquivo de origem, commit exato, autoria, licença, dependências, alterações locais e testes em `docs/UPSTREAM_CODE_IMPORTS.md`.
 
-## ARMSX2 — referência de Android/ARM64
+## ARMSX2 — fonte de implementações e otimizações Android/ARM64
 
 - Repositório: https://github.com/ARMSX2/ARMSX2
-- Submódulo de pesquisa: external/ARMSX2, fixado na revisão 82ebc6e67e0362784e031b786cef1c755de454fb.
-- É consultado para estudar NDK/CMake Android, JNI, ciclo de vida de superfície, áudio e otimizações AArch64.
-- Não é target CMake, dependência do Gradle, biblioteca JNI, asset de runtime ou núcleo de emulação do Droidsx2.
-- Reutilização Android seletiva é permitida após revisão por arquivo. A primeira adaptação é `DeviceTier.kt` → `AndroidDeviceProfile.kt`, apenas para consulta defensiva de dados públicos do dispositivo; a heurística upstream de tier não é usada como benchmark nem força configurações.
-- Não copiar o host Android inteiro nem assumir que um caminho de build upstream está validado para o Droidsx2.
+- Submódulo: `external/ARMSX2`, atualizado para o commit imutável `1707368a55668dfa490d4735dae229a130b79a41` (branch `master`, consultado em 20/12/2026 UTC).
+- O repositório contém a aplicação Android, mas também a árvore de núcleo baseada em PCSX2; os diretórios `pcsx2/arm64`, `pcsx2/GS`, `pcsx2/SPU2` e o backend VIF são fontes para portabilidade seletiva.
+- Arquivos ARM64 prioritários na revisão fixada: `pcsx2/arm64/iMMI-arm64.cpp` (SHA `aade3403dd8836c8db54bbf28e95df4fbfd0a4a7`), `iR5900-arm64.cpp` (SHA `2b14b04b18489e97a3b634b476fc7cf09c7bb3d3`), `Vif_UnpackNEON.cpp` (SHA `28509329b4c7b575cf52a40ac3af2d9b56f818a7`), `GSLocalMemoryMultiISA.cpp` (SHA `05a03ef79af14fe0f1680e9de95e41ddd3782e79`) e `SPU2/spu2_neon.cpp` (SHA `e2284ef04e84d2ae64de5ffd304f0f560ad7253e`).
+- Esses caminhos usam classes e serviços do PCSX2, incluindo VIXL, estado global do recompiler, tipos GS/VIF e roteamento de funções. Não são arquivos isolados prontos para adicionar ao CMake atual.
+- A adaptação Android já existente `DeviceTier.kt` → `AndroidDeviceProfile.kt` é mantida, com a revisão original de origem registrada no inventário.
+- A primeira fusão de CPU é a vetorização NEON MMI0/MMI1 no interpretador R5900 do Droidsx2. Ela preserva a estrutura e o fallback local, usando o backend ARMSX2 como referência de instruções e estratégia, sem copiar a unidade upstream inteira.
+- O submódulo permanece fora do target CMake/Gradle e não é carregado pelo runtime. Componentes portados/adaptados são compilados dentro de `droidsx2_engine`, sem um segundo motor.
+- Toda inclusão literal de código ARMSX2/PCSX2 deve preservar os avisos originais e ser registrada com commit, arquivo, autor, licença, dependências e testes. A licença raiz do ARMSX2 é GPL-3.0; confirmar o SPDX do arquivo exato e de cada dependência.
 
-## Revisão recente de desempenho ARMSX2
+## Plano de portabilidade do núcleo
 
-- Release upstream consultada: ARMSX2 3.0.4, commit `1a505bd7714a6a675752fd4a3c32a4aaf78a4eee`, publicado em 18/12/2026.
-- A release confirma o avanço do projeto em recompilação ARM64 nativa. A estratégia adotada pelo Droidsx2 é incremental: otimizações locais e verificáveis primeiro, depois benchmark em aparelho e, somente então, desenho de um recompiler/JIT.
-- O marco NEON do Droidsx2 é código próprio: transferência little-endian de largura fixa e saturating-add de quatro lanes para `PADDUW`. Nenhum arquivo do núcleo ARMSX2 foi copiado ou ligado ao aplicativo.
-- O submódulo de consulta continua fixado na revisão `82ebc6e67e0362784e031b786cef1c755de454fb` para reprodutibilidade; a consulta à release mais recente não altera silenciosamente esse snapshot.
+1. CPU EE/R5900 e operações ARM64: ampliar o interpretador e, depois, o recompiler próprio Droidsx2 com equivalência diferencial; adotar VIXL somente se a dependência puder ser isolada e compilada para o NDK.
+2. GS: usar a lógica de formatos, swizzle e otimizações Multi-ISA como fonte para completar leitura de textura, primitivas e rasterização, conectando tudo à memória GS/GIF que já existe.
+3. VIF/VU: implementar primeiro o contrato de comandos, estado e memória no núcleo original; depois portar o unpack NEON e o microVU ARM64 com fronteiras claras.
+4. SPU2 e CD/DVD: integrar processamento de áudio/mídia ao relógio e aos barramentos Droidsx2 antes de importar otimizações de mistura/ressamostragem.
+5. Em cada etapa, manter caminho de referência escalar, testes host, build NDK e validação em aparelho. Não marcar subsistema como completo apenas por compilar.
+
 
 ## Código próprio e código adaptado
 

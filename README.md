@@ -6,7 +6,7 @@
 
 **Emulador de PlayStation 2 desenvolvido exclusivamente para Android.**
 
-Droidsx2 é um projeto independente. O motor de emulação, os adaptadores nativos e a integração com Android são mantidos neste repositório. O PCSX2 é a principal referência técnica para o comportamento do hardware do PS2; trechos utilitários portáveis podem ser adaptados seletivamente após revisão de licença, dependências e compatibilidade Android. O ARMSX2 é uma referência de engenharia para otimizações ARM64 e integração Android. Nenhum dos dois é carregado como núcleo executável pelo aplicativo.
+Droidsx2 é um projeto independente e o núcleo executado pelo aplicativo é o `droidsx2_engine`, uma implementação integrada identificada como Droidsx2. Seu estado de CPU/dispositivos, barramentos, ciclo de sessão e integração Android permanecem no projeto; implementações e otimizações selecionadas do ARMSX2/PCSX2 são portadas ou adaptadas por subsistema e fundidas nesse único motor. O ARMSX2 não é carregado como um segundo núcleo em runtime. Trechos externos incorporados preservam os avisos de autoria e licenças aplicáveis.
 
 ## Estado atual
 

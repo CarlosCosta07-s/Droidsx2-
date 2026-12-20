@@ -1,6 +1,6 @@
 # Inventário de reutilização de código upstream
 
-Atualizado em 2026-12-19.
+Atualizado em 2026-12-20.
 
 Este arquivo registra somente trechos efetivamente incorporados e candidatos em avaliação. A referência upstream pode avançar; toda importação deve apontar para um commit imutável.
 
@@ -21,13 +21,20 @@ O helper local preserva a atribuição SPDX upstream e indica a revisão exata. 
 
 ## ARMSX2 — código adaptado e incorporado
 
-- Referência fixada: `ARMSX2/ARMSX2` commit `82ebc6e67e0362784e031b786cef1c755de454fb`.
+- Referência fixada: `ARMSX2/ARMSX2` commit `1707368a55668dfa490d4735dae229a130b79a41` (submódulo atualizado; ver também a revisão original da adaptação Android abaixo).
 - Código local: `app/src/main/java/org/droidsx2/device/AndroidDeviceProfile.kt`.
 - Origem: `platforms/android/app/src/main/java/com/armsx2/DeviceTier.kt`.
 - Licença: GPL-3.0-or-later, conforme `COPYING.GPLv3` do snapshot ARMSX2; o histórico do arquivo identifica Brian Degenhardt como autor/committer da revisão funcional consultada (`19b23ea4278062ca6a9d8ee905eb00d1ed7e7054`).
 - Adaptação: coleta defensiva do identificador SoC/hardware, processadores disponíveis, RAM total e sinalizador Android `isLowRamDevice`; removida a classificação heurística low-end e qualquer efeito automático em configurações.
 - Integração: cartão de diagnóstico em Ajustes > Sistema. Os valores são informativos e não equivalem a benchmark de desempenho PS2.
 - Testes: `AndroidDeviceProfileTest` cobre formatação, dados indisponíveis e limites de apresentação.
+
+### Otimizações ARM64 referenciadas e reimplementadas localmente
+
+- Fonte: `pcsx2/arm64/iMMI-arm64.cpp`, commit `1707368a55668dfa490d4735dae229a130b79a41`, arquivo SHA `aade3403dd8836c8db54bbf28e95df4fbfd0a4a7`, SPDX `GPL-3.0`.
+- Uso no Droidsx2: referência para a organização vetorial das operações MMI em ARM64. O código local em `ee_interpreter.cpp` usa intrinsics NEON sobre `EeGpr128` para PADDW, PSUBW, PCGTW, PMAXW, PADDSW, PSUBSW, PCEQW e PMINW.
+- Procedência: nenhum trecho-fonte da unidade upstream foi copiado literalmente nessa fusão; o caminho local foi escrito para o estado e os contratos do Droidsx2. A referência permanece listada para facilitar auditoria e comparação.
+- Testes: `ee_interpreter_tests.cpp` cobre as operações, wrap, comparações com sinal e saturação em quatro lanes; o caminho escalar permanece como fallback fora de AArch64.
 
 ## Candidatos avaliados, ainda não importados
 

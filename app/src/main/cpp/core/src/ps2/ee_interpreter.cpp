@@ -232,10 +232,71 @@ void setWordLane(EeGpr128& value,
     packed = (packed & ~mask) | (static_cast<std::uint64_t>(word) << shift);
 }
 
+#if defined(__aarch64__)
+// ARMSX2's ARM64 MMI backend is the performance reference for processing
+// R5900 packed lanes as native NEON vectors. This adapter uses the Droidsx2
+// EeGpr128 state; the scalar implementation below remains the behavior oracle.
+uint32x4_t packWordLanes(const EeGpr128& value) noexcept {
+    const uint64x2_t packed = vcombine_u64(
+        vcreate_u64(value.low), vcreate_u64(value.high));
+    return vreinterpretq_u32_u64(packed);
+}
+
+EeGpr128 unpackWordLanes(uint32x4_t lanes) noexcept {
+    const uint64x2_t packed = vreinterpretq_u64_u32(lanes);
+    return {
+        vgetq_lane_u64(packed, 0),
+        vgetq_lane_u64(packed, 1)
+    };
+}
+
+bool executeMmi0WordOperationNeon(const EeGpr128& lhs,
+                                  const EeGpr128& rhs,
+                                  std::uint32_t subOpcode,
+                                  EeGpr128& result) noexcept {
+    const uint32x4_t left = packWordLanes(lhs);
+    const uint32x4_t right = packWordLanes(rhs);
+    const int32x4_t signedLeft = vreinterpretq_s32_u32(left);
+    const int32x4_t signedRight = vreinterpretq_s32_u32(right);
+
+    switch (subOpcode) {
+    case 0U: // PADDW: wrapping unsigned lane addition.
+        result = unpackWordLanes(vaddq_u32(left, right));
+        return true;
+    case 1U: // PSUBW: wrapping unsigned lane subtraction.
+        result = unpackWordLanes(vsubq_u32(left, right));
+        return true;
+    case 2U: // PCGTW: signed lane comparison.
+        result = unpackWordLanes(
+            vreinterpretq_u32_s32(vcgtq_s32(signedLeft, signedRight)));
+        return true;
+    case 3U: // PMAXW: signed lane maximum.
+        result = unpackWordLanes(
+            vreinterpretq_u32_s32(vmaxq_s32(signedLeft, signedRight)));
+        return true;
+    case 16U: // PADDSW: signed saturating lane addition.
+        result = unpackWordLanes(
+            vreinterpretq_u32_s32(vqaddq_s32(signedLeft, signedRight)));
+        return true;
+    case 17U: // PSUBSW: signed saturating lane subtraction.
+        result = unpackWordLanes(
+            vreinterpretq_u32_s32(vqsubq_s32(signedLeft, signedRight)));
+        return true;
+    default:
+        return false;
+    }
+}
+#endif
+
 bool executeMmi0WordOperation(const EeGpr128& lhs,
                               const EeGpr128& rhs,
                               std::uint32_t subOpcode,
                               EeGpr128& result) noexcept {
+#if defined(__aarch64__)
+    if (executeMmi0WordOperationNeon(lhs, rhs, subOpcode, result)) {
+        return true;
+    }
+#endif
     for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
         const std::uint32_t left = wordLane(lhs, lane);
         const std::uint32_t right = wordLane(rhs, lane);
@@ -290,6 +351,19 @@ bool executeMmi1WordOperation(const EeGpr128& lhs,
     if (subOpcode != 2U && subOpcode != 3U) {
         return false;
     }
+#if defined(__aarch64__)
+    const uint32x4_t left = packWordLanes(lhs);
+    const uint32x4_t right = packWordLanes(rhs);
+    if (subOpcode == 2U) { // PCEQW
+        result = unpackWordLanes(vceqq_u32(left, right));
+    } else { // PMINW: signed minimum.
+        const int32x4_t signedLeft = vreinterpretq_s32_u32(left);
+        const int32x4_t signedRight = vreinterpretq_s32_u32(right);
+        result = unpackWordLanes(
+            vreinterpretq_u32_s32(vminq_s32(signedLeft, signedRight)));
+    }
+    return true;
+#endif
     for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
         const std::uint32_t left = wordLane(lhs, lane);
         const std::uint32_t right = wordLane(rhs, lane);

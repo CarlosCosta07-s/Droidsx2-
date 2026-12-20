@@ -82,6 +82,7 @@ Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o sub
 - [x] Executar automaticamente um lote diagnóstico limitado após carregar a BIOS na sessão Android, a partir do vetor de reset e fora da thread de UI.
 - [ ] Validar a sequência inicial de uma BIOS real em aparelho Android.
 - [x] Implementar a primeira expansão MMI0/MMI1 com PADDW, PSUBW, PCGTW, PMAXW, PADDSW, PSUBSW, PCEQW e PMINW em quatro lanes de 32 bits, incluindo saturação e testes nas duas metades de 128 bits.
+- [x] Adicionar caminhos NEON AArch64 para MMI0 PADDW/PSUBW/PCGTW/PMAXW/PADDSW/PSUBSW e MMI1 PCEQW/PMINW; preservar a implementação escalar para hosts não ARM64 e como referência de comportamento.
 - [ ] Completar a cobertura de instruções do interpretador EE (MMI, COP1 e COP2 ainda parciais), priorizando a execução real da BIOS antes de JIT.
 - [x] Medir blocos básicos concluídos no runner e expor os candidatos quentes no diagnóstico Android, preservando blocos que atravessam lotes de execução.
 - [x] Implementar branch delay, exceções iniciais e loads/stores escalares no subconjunto atual.

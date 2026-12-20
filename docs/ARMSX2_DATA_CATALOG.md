@@ -1,12 +1,12 @@
 # Catálogo de dados de hardware PS2
 
-Este catálogo reúne **dados factuais** usados pelo núcleo Droidsx2: intervalos de endereços, registradores, campos de bits, códigos de enumeração e dimensões de memória. Ele não contém rotinas de emulação importadas.
+Este catálogo reúne **dados factuais** usados pelo núcleo Droidsx2: intervalos de endereços, registradores, campos de bits, códigos de enumeração e dimensões de memória. Ele não contém rotinas de emulação importadas; otimizações e algoritmos portados/reimplementados são rastreados separadamente em `docs/UPSTREAM_INTEGRATION.md` e `docs/UPSTREAM_CODE_IMPORTS.md`.
 
 ## Regra de integração
 
 - As tabelas de endereços e valores foram organizadas em uma estrutura própria no arquivo `hardware_data.hpp`.
 - O controlador GIF, o barramento EE, o DMAC, o GS e os periféricos continuam sendo implementações originais do Droidsx2.
-- Não foram incorporadas funções, classes, algoritmos, arquivos de implementação ou bibliotecas do ARMSX2/PCSX2.
+- Este catálogo não incorpora funções, classes ou arquivos de implementação do ARMSX2/PCSX2. O núcleo passou a portar/reimplementar otimizações selecionadas em módulos separados; a origem e o tipo de integração ficam registrados no inventário de procedência.
 - Valores de compatibilidade observados em um emulador devem ser tratados como referência e confrontados com outros comportamentos e testes; não substituem automaticamente a especificação de hardware.
 
 ## Snapshot de referência
