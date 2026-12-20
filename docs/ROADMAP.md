@@ -78,6 +78,7 @@ Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o sub
 - [x] Implementar leitura/escrita inicial dos registradores de controle COP2 VU0: STATUS com bits sticky, CLIP, R, I/Q, CMSAR0 e máscara de configuração FBRST; MAC/TPC/VPU_STAT são tratados como leitura somente.
 - [x] Implementar o strobe de reset de registradores VU0 pelo FBRST: limpar os oito bits inferiores de VPU_STAT/FBRST e preservar o estado superior/configuração, com teste nativo.
 - [x] Implementar as operações inteiras macro-mode VIADD, VISUB, VIADDI, VIAND e VIOR do VU0, com operações de 16 bits, VI00 constante zero e testes de wrap/operandos/imediato.
+- [x] Implementar VABS, VMOVE e VMR32 no macro-mode VU0, com máscara por componente e testes de preservação/ordem das lanes.
 - [ ] Implementar force-break do FBRST, handshake VIF0, atualização de flags pela unidade vetorial, aritmética vetorial FMAC macro-mode e execução de microprogramas.
 - [ ] Completar COP1 com todas as variantes, validação diferencial, precisão/temporização e integração com o restante do EE.
 - [x] Integrar o interpretador ao ciclo de vida de `Ps2System`.

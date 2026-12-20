@@ -2287,6 +2287,70 @@ EeStepResult EeInterpreter::step() noexcept {
                 const std::uint32_t viSourceT = rt & 0x0FU;
                 const std::uint32_t viDest = shift & 0x0FU;
 
+                if (function >= 0x3CU) {
+                    // SPECIAL2 selects its secondary opcode from SA[4:0]
+                    // and the low two bits of the primary function.
+                    const std::uint32_t secondaryOpcode =
+                        (instruction & 0x03U) |
+                        ((instruction >> 4U) & 0x7CU);
+                    const std::uint32_t componentMask = rs & 0x0FU;
+
+                    switch (secondaryOpcode) {
+                    case 29U: { // VABS: clear the sign bit of selected VF components.
+                        if (rt != 0U) {
+                            const EeGpr128 source =
+                                readVu0VectorRegister(state_, rd);
+                            EeGpr128 result = state_.vu0.vectorRegisters[rt];
+                            for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+                                const std::uint32_t maskBit = 1U << (3U - lane);
+                                if ((componentMask & maskBit) != 0U) {
+                                    setWordLane(result, lane,
+                                        wordLane(source, lane) & 0x7FFFFFFFU);
+                                }
+                            }
+                            state_.vu0.vectorRegisters[rt] = result;
+                        }
+                        break;
+                    }
+                    case 48U: { // VMOVE: copy selected VF components without arithmetic.
+                        if (rt != 0U) {
+                            const EeGpr128 source =
+                                readVu0VectorRegister(state_, rd);
+                            EeGpr128 result = state_.vu0.vectorRegisters[rt];
+                            for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+                                const std::uint32_t maskBit = 1U << (3U - lane);
+                                if ((componentMask & maskBit) != 0U) {
+                                    setWordLane(result, lane, wordLane(source, lane));
+                                }
+                            }
+                            state_.vu0.vectorRegisters[rt] = result;
+                        }
+                        break;
+                    }
+                    case 49U: { // VMR32: rotate source components X<-Y, Y<-Z, Z<-W, W<-X.
+                        if (rt != 0U) {
+                            const EeGpr128 source =
+                                readVu0VectorRegister(state_, rd);
+                            EeGpr128 result = state_.vu0.vectorRegisters[rt];
+                            for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+                                const std::uint32_t maskBit = 1U << (3U - lane);
+                                if ((componentMask & maskBit) != 0U) {
+                                    const std::uint32_t sourceLane = (lane + 1U) & 3U;
+                                    setWordLane(result, lane,
+                                        wordLane(source, sourceLane));
+                                }
+                            }
+                            state_.vu0.vectorRegisters[rt] = result;
+                        }
+                        break;
+                    }
+                    default:
+                        return raiseException(EeExceptionCode::ReservedInstruction,
+                                              instructionPc, inDelaySlot, instruction);
+                    }
+                    break;
+                }
+
                 switch (function) {
                 case 0x30U: { // VIADD: signed 16-bit addition with 16-bit wrap.
                     if (viDest != 0U) {

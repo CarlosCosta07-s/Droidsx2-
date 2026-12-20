@@ -2443,6 +2443,65 @@ void testVu0IntegerMacroOperations() {
           "VI00 remains hardwired to zero and ignores macro writes");
 }
 
+void testVu0VectorMacroMoveOperations() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const std::uint32_t program[] = {
+        encodeVu0Macro(0x0DU, 5U, 2U, 7U, 0x3DU), // VABS VF05,VF02 (X/Z/W)
+        encodeVu0Macro(0x06U, 6U, 4U, 12U, 0x3CU), // VMOVE VF06,VF04 (Y/Z)
+        encodeVu0Macro(0x0FU, 7U, 3U, 12U, 0x3DU)  // VMR32 VF07,VF03
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+
+    auto& vu0 = interpreter.stateForTesting().vu0;
+    vu0.vectorRegisters[2] = {
+        0x40000000BF800000ULL, // X=-1.0, Y=2.0
+        0x40800000C0400000ULL  // Z=-3.0, W=4.0
+    };
+    vu0.vectorRegisters[5] = {
+        0x2222222211111111ULL,
+        0x4444444433333333ULL
+    };
+    vu0.vectorRegisters[4] = {
+        0xBBBBBBBBAAAAAAAAULL,
+        0xDDDDDDDDCCCCCCCCULL
+    };
+    vu0.vectorRegisters[6] = {
+        0x6666666655555555ULL,
+        0x8888888877777777ULL
+    };
+    vu0.vectorRegisters[3] = {
+        0x0000000200000001ULL,
+        0x0000000400000003ULL
+    };
+    vu0.vectorRegisters[7] = {
+        0xBBBBBBBBAAAAAAAAULL,
+        0xDDDDDDDDCCCCCCCCULL
+    };
+
+    for (std::size_t index = 0U;
+         index < sizeof(program) / sizeof(program[0]); ++index) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "supported VU0 vector move macro operation executes");
+    }
+
+    const auto& state = interpreter.state();
+    check(state.vu0.vectorRegisters[5].low == 0x222222223F800000ULL &&
+              state.vu0.vectorRegisters[5].high == 0x4080000040400000ULL,
+          "VABS clears selected sign bits and preserves masked-off components");
+    check(state.vu0.vectorRegisters[6].low == 0xBBBBBBBB55555555ULL &&
+              state.vu0.vectorRegisters[6].high == 0x88888888CCCCCCCCULL,
+          "VMOVE copies only selected components and leaves other destination lanes intact");
+    check(state.vu0.vectorRegisters[7].low == 0x0000000300000002ULL &&
+              state.vu0.vectorRegisters[7].high == 0x0000000100000004ULL,
+          "VMR32 rotates X/Y/Z/W source components in architectural order");
+}
+
 void testVu0Cop2ConditionalBranches() {
     {
         EeMemory memory;
@@ -2726,6 +2785,7 @@ int main() {
     testCop1BranchDelayAndCoprocessorUnusable();
     testVu0Cop2RegisterAndMemoryTransfers();
     testVu0IntegerMacroOperations();
+    testVu0VectorMacroMoveOperations();
     testVu0Cop2ConditionalBranches();
     testVu0Cop2ControlRegisters();
     testVu0CoprocessorUnusableReportsCop2();
