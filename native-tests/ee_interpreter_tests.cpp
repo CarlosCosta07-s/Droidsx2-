@@ -782,6 +782,116 @@ void testCop1BranchDelayAndCoprocessorUnusable() {
           "COP1 raises Coprocessor Unusable when Status.CU1 is clear");
 }
 
+void testCop0DmacConditionBranches() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    constexpr std::uint32_t kUncached = 0xA0000000U;
+    constexpr std::uint32_t kDmacControl = kUncached | EeDmac::kControl;
+    constexpr std::uint32_t kDmacStatus = kUncached | EeDmac::kStatus;
+    constexpr std::uint32_t kDmacPcr = kUncached | EeDmac::kPriorityControl;
+    constexpr std::uint32_t kD8Chcr = kUncached | EeDmac::kSprFromChcr;
+    constexpr std::uint32_t kD8Madr = kUncached | EeDmac::kSprFromMadr;
+    constexpr std::uint32_t kD8Qwc = kUncached | EeDmac::kSprFromQwc;
+    constexpr std::uint32_t kD8Sadr = kUncached | EeDmac::kSprFromSadr;
+    constexpr std::uint32_t kD9Chcr = kUncached | EeDmac::kSprToChcr;
+    constexpr std::uint32_t kD9Madr = kUncached | EeDmac::kSprToMadr;
+    constexpr std::uint32_t kD9Qwc = kUncached | EeDmac::kSprToQwc;
+    constexpr std::uint32_t kD9Sadr = kUncached | EeDmac::kSprToSadr;
+    constexpr std::uint32_t kCpcConditionMask = (1U << 8U) | (1U << 9U);
+
+    const std::uint32_t program[] = {
+        encodeI(0x10U, 8U, 0U, 2),  // BC0F -> index 3 while condition is false
+        encodeI(0x09U, 0U, 1U, 1),  // delay slot
+        encodeI(0x09U, 0U, 2U, 2),  // skipped
+        encodeI(0x10U, 8U, 3U, 2),  // BC0TL -> skip its delay slot while false
+        encodeI(0x09U, 0U, 3U, 3),  // annulled delay slot
+        encodeI(0x09U, 0U, 4U, 4),  // fallthrough
+        encodeI(0x10U, 8U, 1U, 2),  // BC0T -> index 9 after both DMAs complete
+        encodeI(0x09U, 0U, 5U, 5),  // delay slot
+        encodeI(0x09U, 0U, 6U, 6),  // skipped
+        encodeI(0x10U, 8U, 2U, 2),  // BC0FL -> annul delay slot while condition is true
+        encodeI(0x09U, 0U, 7U, 7),  // annulled delay slot
+        encodeI(0x09U, 0U, 8U, 8),  // fallthrough
+        encodeI(0x10U, 8U, 4U, 0)   // reserved BC0 encoding
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    check(bus.write32(kDmacControl, 1U).succeeded() &&
+              bus.write32(kDmacPcr, kCpcConditionMask).succeeded(),
+          "enable EE DMAC and select channels 8/9 for CPCOND0");
+    check(!bus.dmacUnit().cop0Condition0(),
+          "CPCOND0 is false until every selected channel completion flag is set");
+
+    interpreter.stateForTesting().pc = 0x80000000U;
+    const auto bc0f = interpreter.step();
+    check(bc0f.status == EeStepStatus::Executed &&
+              interpreter.state().branchPending &&
+              interpreter.state().branchTarget == 0x8000000CU,
+          "BC0F branches while CPCOND0 is false");
+    check(interpreter.step().status == EeStepStatus::Executed &&
+              interpreter.state().pc == 0x8000000CU &&
+              interpreter.state().gpr[1].low == 1U,
+          "BC0F executes its delay slot before the target");
+
+    const auto bc0tl = interpreter.step();
+    check(bc0tl.status == EeStepStatus::Executed &&
+              !interpreter.state().branchPending &&
+              interpreter.state().pc == 0x80000014U,
+          "BC0TL annuls its delay slot when CPCOND0 is false");
+
+    // Complete both selected EE channels through the real bus/DMAC path.
+    const std::uint64_t source = 0x8877665544332211ULL;
+    check(memory.write64(EeMemory::kScratchpadBase, source) &&
+              memory.write64(0x00100010U, 0x1020304050607080ULL),
+          "seed D8 and D9 data for the CPCOND0 integration test");
+    check(bus.write32(kD8Madr, 0x00100000U).succeeded() &&
+              bus.write32(kD8Qwc, 1U).succeeded() &&
+              bus.write32(kD8Sadr, 0U).succeeded() &&
+              bus.write32(kD8Chcr, EeDmac::kChcrStartMask).succeeded(),
+          "complete D8 through the EE DMAC");
+    check(!bus.dmacUnit().cop0Condition0(),
+          "CPCOND0 remains false while selected channel D9 is incomplete");
+    check(bus.write32(kD9Madr, 0x00100010U).succeeded() &&
+              bus.write32(kD9Qwc, 1U).succeeded() &&
+              bus.write32(kD9Sadr, 0x10U).succeeded() &&
+              bus.write32(kD9Chcr, EeDmac::kChcrStartMask).succeeded(),
+          "complete D9 through the EE DMAC");
+    check(bus.dmacUnit().cop0Condition0(),
+          "CPCOND0 becomes true when every selected CIS flag is latched");
+
+    const auto bc0t = interpreter.step();
+    check(bc0t.status == EeStepStatus::Executed &&
+              interpreter.state().branchPending &&
+              interpreter.state().branchTarget == 0x80000024U,
+          "BC0T branches when CPCOND0 becomes true");
+    check(interpreter.step().status == EeStepStatus::Executed &&
+              interpreter.state().pc == 0x80000024U &&
+              interpreter.state().gpr[5].low == 5U,
+          "BC0T retires its delay slot before the branch target");
+
+    const auto bc0fl = interpreter.step();
+    check(bc0fl.status == EeStepStatus::Executed &&
+              !interpreter.state().branchPending &&
+              interpreter.state().pc == 0x8000002CU,
+          "BC0FL annuls its delay slot when CPCOND0 is true");
+
+    check(bus.write32(kDmacStatus, 1U << 8U).succeeded() &&
+              !bus.dmacUnit().cop0Condition0(),
+          "clearing a selected D_STAT completion flag clears CPCOND0 combinationally");
+
+    cop0.writeRegister(EeCop0::Status,
+        cop0.readRegister(EeCop0::Status) & ~EeCop0::kStatusErl);
+    interpreter.stateForTesting().pc = 0x80000030U;
+    const auto reserved = interpreter.step();
+    check(reserved.status == EeStepStatus::Exception &&
+              ((cop0.readRegister(EeCop0::Cause) >> 2U) & 0x1FU) ==
+                  static_cast<std::uint32_t>(EeExceptionCode::ReservedInstruction),
+          "BC0 rejects reserved rt encodings with Reserved Instruction");
+}
+
 void testBiosMmi3PorInstruction() {
     EeMemory memory;
     EeCop0 cop0;
@@ -836,6 +946,7 @@ int main() {
     testEiDiAndCacheHints();
     testTlbMissDuringBranchDelay();
     testCop0MovesAndEret();
+    testCop0DmacConditionBranches();
 
     if (failures != 0) {
         std::cerr << failures << " EE interpreter test(s) failed.\n";

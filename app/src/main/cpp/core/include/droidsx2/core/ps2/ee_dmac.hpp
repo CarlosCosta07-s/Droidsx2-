@@ -215,6 +215,14 @@ public:
     std::uint32_t gifMadr() const noexcept { return gifMadr_; }
     std::uint32_t gifQwc() const noexcept { return gifQwc_; }
     std::uint32_t status() const noexcept { return status_; }
+    bool cop0Condition0() const noexcept {
+        constexpr std::uint32_t mask =
+            hardware_data::ee::kDmacPcrFields[0].mask;
+        constexpr std::uint32_t channelMask =
+            hardware_data::ee::kDmacStatusFields[0].mask;
+        return ((status_ & channelMask) |
+                (~priorityControl_ & mask)) == channelMask;
+    }
     bool interruptPending() const noexcept {
         if ((control_ & kDmaEnableMask) == 0U ||
             (enableRead_ & kMasterDisableMask) != 0U) {

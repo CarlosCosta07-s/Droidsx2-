@@ -482,7 +482,7 @@ inline constexpr BitField kDmacCtrlFields[] = {
 };
 
 inline constexpr BitField kDmacPcrFields[] = {
-    {"CPC", 0U, 10U, 0x000003FFU},
+    {"CPCOND", 0U, 10U, 0x000003FFU},
     {"CDE", 16U, 10U, 0x03FF0000U},
     {"PCE", 31U, 1U, 0x80000000U}
 };

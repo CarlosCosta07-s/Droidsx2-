@@ -751,6 +751,18 @@ EeStepResult EeInterpreter::step() noexcept {
             cop0_.writeRegister(cop0Register, static_cast<std::uint32_t>(rtValue));
             break;
         }
+        if (rs == 0x08U) { // BC0F/T/FL/TL: EE DMAC completion condition
+            if ((rt & 0x1CU) != 0U) {
+                return raiseException(EeExceptionCode::ReservedInstruction,
+                                      instructionPc, inDelaySlot, instruction);
+            }
+            const bool condition = memoryBus_.dmacUnit().cop0Condition0();
+            const bool branchOnTrue = (rt & 1U) != 0U;
+            const bool likely = (rt & 2U) != 0U;
+            return scheduleBranch(
+                condition == branchOnTrue, likely,
+                branchTarget(nextPc, immediate));
+        }
         if (rs != 0x10U) {
             return raiseException(EeExceptionCode::ReservedInstruction,
                                   instructionPc, inDelaySlot, instruction);
