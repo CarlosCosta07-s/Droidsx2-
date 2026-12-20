@@ -198,6 +198,13 @@ std::size_t IopSifDma::serviceSif2(std::size_t budget) noexcept {
         return 0U;
     }
 
+    if ((channel2_.chcr & kDma2ModeMask) != 0U) {
+        // D2 chain/interleave modes are outside the first SIF2 normal-mode
+        // slice. Stop with BEIS rather than misinterpreting them as linear DMA.
+        failDma2();
+        return 0U;
+    }
+
     const std::uint32_t blockSize = channel2_.bcr & 0xFFFFU;
     while (budget != 0U && channel2_.wordsRemaining != 0U) {
         if (!validRamWord(channel2_.madr)) {

@@ -3777,6 +3777,137 @@ void verifySif1SourceTag(
           "SIF1 tag scenario consumes exactly one payload QW");
 }
 
+void testSif2D7StallsOnEmptyAndFullFifo() {
+    using namespace droidsx2::core::ps2;
+
+    // D7 is the consumer here. Starting it against an empty FIFO must leave
+    // MADR/QWC untouched until IOP DMA2 begins producing words.
+    {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        EeMemoryBus bus(memory, cop0);
+        constexpr std::uint32_t eeDestination = 0x00070000U;
+        constexpr std::uint32_t iopSource = 0x0000A000U;
+        const std::array<std::uint32_t, 8U> payload{
+            0x10101010U, 0x20202020U, 0x30303030U, 0x40404040U,
+            0x50505050U, 0x60606060U, 0x70707070U, 0x80808080U
+        };
+        for (std::size_t i = 0U; i < payload.size(); ++i) {
+            check(bus.iopBus().memory().write32(
+                      iopSource + static_cast<std::uint32_t>(i * 4U),
+                      payload[i]),
+                  "seed D2 source for D7 empty-FIFO stall");
+        }
+        check(bus.write32(0xA0000000U | EeDmac::kControl, 1U).succeeded() &&
+                  bus.write32(0xA0000000U | EeDmac::kSif2Madr,
+                              eeDestination).succeeded() &&
+                  bus.write32(0xA0000000U | EeDmac::kSif2Qwc, 2U).succeeded() &&
+                  bus.write32(0xA0000000U | EeDmac::kSif2Chcr,
+                              EeDmac::kChcrStartMask).succeeded(),
+              "start D7 receiver while SIF2 FIFO is empty");
+        bus.advanceIopCycles(3U);
+        check(bus.dmacUnit().sif2TransferActive() &&
+                  bus.dmacUnit().sif2Madr() == eeDestination &&
+                  bus.dmacUnit().sif2Qwc() == 2U &&
+                  bus.iopBus().sif().sif2WordsAvailable() == 0U,
+              "D7 stalls on empty FIFO without advancing MADR/QWC");
+
+        check(bus.iopBus().write32(IopSifDma::kDmaPriorityControl,
+                                   IopSifDma::kDma2PriorityEnableMask) &&
+                  bus.iopBus().write32(IopSifDma::kDma2Madr, iopSource) &&
+                  bus.iopBus().write32(IopSifDma::kDma2Bcr,
+                                       (2U << 16U) | 4U) &&
+                  bus.iopBus().write32(
+                      IopSifDma::kDma2Chcr,
+                      IopSifDma::kStartMask |
+                      IopSifDma::kDma2FromMemoryMask),
+              "start D2 producer to resume stalled D7");
+        for (std::uint32_t tick = 0U; tick < 3U; ++tick) {
+            bus.advanceIopCycles(1U);
+        }
+        check(!bus.dmacUnit().sif2TransferActive() &&
+                  !bus.iopBus().sifDmaUnit().channel2Active() &&
+                  bus.iopBus().sif().sif2WordsAvailable() == 0U,
+              "D7 resumes and completes after D2 fills the FIFO");
+        for (std::size_t i = 0U; i < payload.size(); ++i) {
+            std::uint32_t actual = 0U;
+            check(memory.read32(
+                      eeDestination + static_cast<std::uint32_t>(i * 4U),
+                      actual) && actual == payload[i],
+                  "D7 empty-FIFO resume preserves word order");
+        }
+    }
+
+    // D7 is the producer here. It must stop at 128 queued words when D2 is
+    // absent, then continue as D2 drains the FIFO into IOP RAM.
+    {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        EeMemoryBus bus(memory, cop0);
+        constexpr std::uint32_t eeSource = 0x00080000U;
+        constexpr std::uint32_t iopDestination = 0x0000C000U;
+        constexpr std::size_t wordCount = 160U;
+        for (std::size_t qword = 0U; qword < wordCount / 4U; ++qword) {
+            const std::uint32_t w0 = 0xD0000000U + static_cast<std::uint32_t>(qword * 4U);
+            const std::uint32_t w1 = w0 + 1U;
+            const std::uint32_t w2 = w0 + 2U;
+            const std::uint32_t w3 = w0 + 3U;
+            const std::uint64_t low = static_cast<std::uint64_t>(w0) |
+                                      (static_cast<std::uint64_t>(w1) << 32U);
+            const std::uint64_t high = static_cast<std::uint64_t>(w2) |
+                                       (static_cast<std::uint64_t>(w3) << 32U);
+            writeDmaTestQword(
+                memory, eeSource + static_cast<std::uint32_t>(qword * 16U),
+                low, high, "seed D7 producer backpressure source QW");
+        }
+
+        check(bus.write32(0xA0000000U | EeDmac::kControl, 1U).succeeded() &&
+                  bus.write32(0xA0000000U | EeDmac::kSif2Madr,
+                              eeSource).succeeded() &&
+                  bus.write32(0xA0000000U | EeDmac::kSif2Qwc, 40U).succeeded() &&
+                  bus.write32(0xA0000000U | EeDmac::kSif2Chcr,
+                              EeDmac::kChcrStartMask |
+                              EeDmac::kChcrDirectionMask).succeeded(),
+              "start D7 producer without an IOP D2 consumer");
+        bus.advanceIopCycles(33U);
+        check(bus.iopBus().sif().sif2WordsAvailable() ==
+                  IopSif::kFifoWordCapacity &&
+                  bus.dmacUnit().sif2TransferActive() &&
+                  bus.dmacUnit().sif2Madr() == eeSource + 128U * 4U &&
+                  bus.dmacUnit().sif2Qwc() == 8U,
+              "D7 stalls at full 128-word FIFO with its next QW pending");
+
+        check(bus.iopBus().write32(IopSifDma::kDmaPriorityControl,
+                                   IopSifDma::kDma2PriorityEnableMask) &&
+                  bus.iopBus().write32(IopSifDma::kDma2Madr,
+                                       iopDestination) &&
+                  bus.iopBus().write32(IopSifDma::kDma2Bcr,
+                                       (5U << 16U) | 32U) &&
+                  bus.iopBus().write32(
+                      IopSifDma::kDma2Chcr,
+                      IopSifDma::kStartMask |
+                      IopSifDma::kDma2ToMemoryMask),
+              "start D2 consumer to release the full FIFO");
+        for (std::uint32_t tick = 0U; tick < 40U; ++tick) {
+            bus.advanceIopCycles(1U);
+        }
+        check(!bus.dmacUnit().sif2TransferActive() &&
+                  !bus.iopBus().sifDmaUnit().channel2Active() &&
+                  bus.iopBus().sif().sif2WordsAvailable() == 0U,
+              "D7 resumes after D2 frees space and both engines complete");
+        for (std::size_t i = 0U; i < wordCount; ++i) {
+            std::uint32_t actual = 0U;
+            check(bus.iopBus().memory().read32(
+                      iopDestination + static_cast<std::uint32_t>(i * 4U),
+                      actual) &&
+                  actual == 0xD0000000U + static_cast<std::uint32_t>(i),
+                  "D7 full-FIFO resume preserves all words in order");
+        }
+    }
+}
+
 void testSif2NormalDmaBothDirectionsAndFifoBackpressure() {
     using namespace droidsx2::core::ps2;
 
@@ -4646,6 +4777,7 @@ int main() {
     testSif0EeDmaNormalTransferConsumesIopFifo();
     testSif0DmaStallsOnShortFifoAndResumesWithoutLosingData();
     testSif0DmaInvalidDestinationPreservesIopFifo();
+    testSif2D7StallsOnEmptyAndFullFifo();
     testSif2NormalDmaBothDirectionsAndFifoBackpressure();
     testSif1SourceTagVariantsAndUnsupportedCallRetFallback();
     testSif1EeDmaSourceChainStreamsCntThenEndPayload();

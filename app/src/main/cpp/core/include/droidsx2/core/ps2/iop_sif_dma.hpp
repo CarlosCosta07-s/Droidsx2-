@@ -13,6 +13,7 @@ public:
     static constexpr std::uint32_t kDmaPriorityControl=0x1F8010F0U;
     static constexpr std::uint32_t kDma2FromMemoryMask=1U<<0U;
     static constexpr std::uint32_t kDma2ToMemoryMask=1U<<30U;
+    static constexpr std::uint32_t kDma2ModeMask=3U<<28U;
     static constexpr std::uint32_t kDma2PriorityEnableMask=1U<<11U;
     static constexpr std::uint32_t kDma2ChannelInterruptMask=1U<<18U;
     static constexpr std::uint32_t kDma2ChannelFlagMask=1U<<26U;
