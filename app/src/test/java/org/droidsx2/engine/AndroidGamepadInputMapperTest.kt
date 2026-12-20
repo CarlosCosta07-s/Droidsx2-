@@ -38,6 +38,24 @@ class AndroidGamepadInputMapperTest {
     }
 
     @Test
+    fun virtualStickIgnoresPhysicalCenterCalibration() {
+        val inputX = 0.40f
+        val inputY = -0.15f
+        val defaultSettings = AnalogStickSettings()
+        val physicallyCalibrated = defaultSettings.copy(centerX = 0.20f, centerY = -0.10f)
+
+        val baseline = AndroidGamepadInputMapper.normalizeVirtualStick(
+            inputX, inputY, defaultSettings
+        )
+        val calibrated = AndroidGamepadInputMapper.normalizeVirtualStick(
+            inputX, inputY, physicallyCalibrated
+        )
+
+        assertEquals(baseline.x, calibrated.x, 0.0001f)
+        assertEquals(baseline.y, calibrated.y, 0.0001f)
+    }
+
+    @Test
     fun centerCorrectionCanCalibrateDriftingStickAxes() {
         val calibrated = AndroidGamepadInputMapper.normalizeStick(
             0.10f,

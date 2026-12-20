@@ -170,7 +170,7 @@ private fun sendVirtualStick(
             val mapped = if (x == 0f && y == 0f) {
                 AndroidGamepadInputMapper.StickVector(0f, 0f)
             } else {
-                AndroidGamepadInputMapper.normalizeStick(x, y, settings)
+                AndroidGamepadInputMapper.normalizeVirtualStick(x, y, settings)
             }
             sendAxisPair(113, 111, mapped.x)
             sendAxisPair(110, 112, mapped.y)
@@ -179,7 +179,7 @@ private fun sendVirtualStick(
             val mapped = if (x == 0f && y == 0f) {
                 AndroidGamepadInputMapper.StickVector(0f, 0f)
             } else {
-                AndroidGamepadInputMapper.normalizeStick(x, y, settings)
+                AndroidGamepadInputMapper.normalizeVirtualStick(x, y, settings)
             }
             sendAxisPair(123, 121, mapped.x)
             sendAxisPair(120, 122, mapped.y)

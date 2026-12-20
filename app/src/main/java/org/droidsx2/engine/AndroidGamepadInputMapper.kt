@@ -50,6 +50,20 @@ internal object AndroidGamepadInputMapper {
         )
     }
 
+    /**
+     * Touch sticks already have a virtual center defined by their hit area.
+     * Keep physical center-offset calibration out of the touchscreen path.
+     */
+    fun normalizeVirtualStick(
+        x: Float,
+        y: Float,
+        settings: AnalogStickSettings
+    ): StickVector = normalizeStick(
+        x,
+        y,
+        settings.copy(centerX = 0f, centerY = 0f)
+    )
+
     fun normalizeTrigger(value: Float, minimum: Float, maximum: Float): Float {
         if (!value.isFinite() || !minimum.isFinite() || !maximum.isFinite() || maximum <= minimum) {
             return 0f
