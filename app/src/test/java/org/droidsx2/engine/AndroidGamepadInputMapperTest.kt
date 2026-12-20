@@ -1,5 +1,6 @@
 package org.droidsx2.engine
 
+import org.droidsx2.data.AnalogStickSettings
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

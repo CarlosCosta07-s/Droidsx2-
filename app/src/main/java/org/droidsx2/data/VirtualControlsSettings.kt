@@ -80,12 +80,16 @@ object VirtualControlsDefaults {
         profile: VirtualControlsProfile
     ): VirtualControlsSettings {
         return when (profile) {
-            VirtualControlsProfile.CUSTOM -> current.copy(profile = profile)
+            VirtualControlsProfile.CUSTOM -> current.copy(
+                profile = profile,
+                leftStick = sanitize(current.leftStick),
+                rightStick = sanitize(current.rightStick)
+            )
             else -> create(profile).copy(
                 enabled = current.enabled,
                 dpadGlideEnabled = current.dpadGlideEnabled,
-                leftStick = current.leftStick,
-                rightStick = current.rightStick
+                leftStick = sanitize(current.leftStick),
+                rightStick = sanitize(current.rightStick)
             )
         }
     }
