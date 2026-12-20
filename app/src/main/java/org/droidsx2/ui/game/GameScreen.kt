@@ -62,6 +62,7 @@ fun GameScreen(
 
     var started by remember { mutableStateOf(false) }
     var ended by remember { mutableStateOf(false) }
+    var exitWhenStopped by remember { mutableStateOf(false) }
 
     LaunchedEffect(isSurfaceReady) {
         if (isSurfaceReady && !started) {
@@ -77,9 +78,22 @@ fun GameScreen(
         }
     }
 
+    LaunchedEffect(exitWhenStopped, isRunning) {
+        if (exitWhenStopped && !isRunning) {
+            exitWhenStopped = false
+            onExit()
+        }
+    }
+
     BackHandler {
-        if (!ended) NativeSession.stop()
-        onExit()
+        if (isRunning) {
+            // Keep the SurfaceView alive until the native CPU thread has observed
+            // the stop request and completed VMManager::Shutdown().
+            exitWhenStopped = true
+            NativeSession.stop()
+        } else {
+            onExit()
+        }
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
