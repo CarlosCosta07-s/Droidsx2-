@@ -78,6 +78,23 @@ class VirtualControlsDefaultsTest {
     }
 
     @Test
+    fun autoHideDelayCanBeDisabledAndIsClampedToSupportedRange() {
+        assertEquals(0, VirtualControlsDefaults.sanitizeAutoHideDelaySeconds(0))
+        assertEquals(0, VirtualControlsDefaults.sanitizeAutoHideDelaySeconds(-5))
+        assertEquals(3, VirtualControlsDefaults.sanitizeAutoHideDelaySeconds(1))
+        assertEquals(12, VirtualControlsDefaults.sanitizeAutoHideDelaySeconds(12))
+        assertEquals(30, VirtualControlsDefaults.sanitizeAutoHideDelaySeconds(90))
+    }
+
+    @Test
+    fun autoHideDelayIsPreservedWhenChangingLayoutProfile() {
+        val tuned = VirtualControlsDefaults.create().copy(autoHideDelaySeconds = 14)
+        val compact = VirtualControlsDefaults.withProfile(tuned, VirtualControlsProfile.COMPACT)
+
+        assertEquals(14, compact.autoHideDelaySeconds)
+    }
+
+    @Test
     fun invalidPlacementValuesAreClampedToSafeLayoutBounds() {
         val sanitized = VirtualControlsDefaults.sanitize(
             VirtualControlPlacement(

@@ -44,6 +44,7 @@ data class AnalogStickSettings(
 data class VirtualControlsSettings(
     val enabled: Boolean = true,
     val dpadGlideEnabled: Boolean = true,
+    val autoHideDelaySeconds: Int = 0,
     val leftStick: AnalogStickSettings = AnalogStickSettings(),
     val rightStick: AnalogStickSettings = AnalogStickSettings(),
     val profile: VirtualControlsProfile = VirtualControlsProfile.CLASSIC,
@@ -75,6 +76,9 @@ object VirtualControlsDefaults {
         }
     }
 
+    fun sanitizeAutoHideDelaySeconds(seconds: Int): Int =
+        if (seconds <= 0) 0 else seconds.coerceIn(3, 30)
+
     fun withProfile(
         current: VirtualControlsSettings,
         profile: VirtualControlsProfile
@@ -88,6 +92,7 @@ object VirtualControlsDefaults {
             else -> create(profile).copy(
                 enabled = current.enabled,
                 dpadGlideEnabled = current.dpadGlideEnabled,
+                autoHideDelaySeconds = sanitizeAutoHideDelaySeconds(current.autoHideDelaySeconds),
                 leftStick = sanitize(current.leftStick),
                 rightStick = sanitize(current.rightStick)
             )
@@ -157,6 +162,9 @@ class VirtualControlsSettingsStore(context: Context) {
             VirtualControlsSettings(
                 enabled = root.optBoolean("enabled", true),
                 dpadGlideEnabled = root.optBoolean("dpadGlideEnabled", true),
+                autoHideDelaySeconds = VirtualControlsDefaults.sanitizeAutoHideDelaySeconds(
+                    root.optInt("autoHideDelaySeconds", 0)
+                ),
                 leftStick = readStickSettings(root.optJSONObject("leftStick")),
                 rightStick = readStickSettings(root.optJSONObject("rightStick")),
                 profile = profile,
@@ -183,6 +191,10 @@ class VirtualControlsSettingsStore(context: Context) {
         val root = JSONObject()
             .put("enabled", settings.enabled)
             .put("dpadGlideEnabled", settings.dpadGlideEnabled)
+            .put(
+                "autoHideDelaySeconds",
+                VirtualControlsDefaults.sanitizeAutoHideDelaySeconds(settings.autoHideDelaySeconds)
+            )
             .put("leftStick", writeStickSettings(settings.leftStick))
             .put("rightStick", writeStickSettings(settings.rightStick))
             .put("profile", settings.profile.name)

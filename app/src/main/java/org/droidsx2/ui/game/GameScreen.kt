@@ -243,7 +243,7 @@ private fun SessionResultPanel(
                 )
             )
             Text(
-                "A abertura de imagens agora está conectada ao CD/DVD. O primeiro boot e o áudio ainda precisam de validação em aparelho. CHDs que dependem de outro arquivo CHD ainda precisam da integração de pasta SAF.",
+                "A montagem de imagens está conectada ao leitor CD/DVD. O primeiro boot, o vídeo e o áudio ainda precisam de validação em aparelho. Para CHDs com dependências, selecione em Ajustes a pasta que contém os arquivos pais.",
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center,
                 style = TextStyle(

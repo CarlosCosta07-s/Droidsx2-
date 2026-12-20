@@ -33,6 +33,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +70,7 @@ import org.droidsx2.engine.AndroidGamepadInputMapper
 import org.droidsx2.ui.components.Ps2PillButton
 import org.droidsx2.ui.theme.Ps2Colors
 import org.droidsx2.ui.theme.Ps2Fonts
+import kotlinx.coroutines.delay
 import kr.co.iefriends.pcsx2.NativeApp
 
 private const val MAX_PAD_PRESSURE = 32767
@@ -79,6 +81,29 @@ fun VirtualControlsOverlay(
     visible: Boolean,
     onVisibilityChange: (Boolean) -> Unit
 ) {
+    var interactionGeneration by remember { mutableStateOf(0) }
+    var activeButtonKeys by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var activeStickGroups by remember {
+        mutableStateOf<Set<VirtualControlGroup>>(emptySet())
+    }
+    val hasActiveTouch = activeButtonKeys.isNotEmpty() || activeStickGroups.isNotEmpty()
+
+    LaunchedEffect(
+        settings.autoHideDelaySeconds,
+        settings.enabled,
+        visible,
+        interactionGeneration,
+        hasActiveTouch
+    ) {
+        val timeout = VirtualControlsDefaults.sanitizeAutoHideDelaySeconds(
+            settings.autoHideDelaySeconds
+        )
+        if (timeout > 0 && settings.enabled && visible && !hasActiveTouch) {
+            delay(timeout * 1000L)
+            onVisibilityChange(false)
+        }
+    }
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val availableWidth = with(density) { maxWidth.toPx() }
@@ -115,8 +140,22 @@ fun VirtualControlsOverlay(
                             interactive = true,
                             modifier = Modifier.fillMaxSize(),
                             dpadGlideEnabled = settings.dpadGlideEnabled,
-                            onPress = ::sendVirtualButton,
+                            onPress = { key, pressed ->
+                                interactionGeneration += 1
+                                activeButtonKeys = if (pressed) {
+                                    activeButtonKeys + key
+                                } else {
+                                    activeButtonKeys - key
+                                }
+                                sendVirtualButton(key, pressed)
+                            },
                             onAxisMove = { stick, x, y ->
+                                interactionGeneration += 1
+                                activeStickGroups = if (x == 0f && y == 0f) {
+                                    activeStickGroups - stick
+                                } else {
+                                    activeStickGroups + stick
+                                }
                                 val stickSettings = if (stick == VirtualControlGroup.LEFT_STICK) {
                                     settings.leftStick
                                 } else {
@@ -707,6 +746,56 @@ fun VirtualControlsEditorScreen(
                     )
                 }
 
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Ocultar por inatividade",
+                        Modifier.weight(1f),
+                        style = TextStyle(
+                            fontFamily = Ps2Fonts.Ui,
+                            fontSize = 12.sp,
+                            color = Ps2Colors.TextSecondary
+                        )
+                    )
+                    Switch(
+                        checked = settings.autoHideDelaySeconds > 0,
+                        onCheckedChange = {
+                            onSettingsChange(
+                                settings.copy(
+                                    autoHideDelaySeconds = if (it) 10 else 0
+                                )
+                            )
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedTrackColor = Ps2Colors.Cyan,
+                            checkedThumbColor = Ps2Colors.Void
+                        )
+                    )
+                }
+
+                if (settings.autoHideDelaySeconds > 0) {
+                    val autoHideSeconds = VirtualControlsDefaults.sanitizeAutoHideDelaySeconds(
+                        settings.autoHideDelaySeconds
+                    )
+                    Text(
+                        "Tempo até ocultar  " + autoHideSeconds + "s",
+                        style = TextStyle(
+                            fontFamily = Ps2Fonts.Ui,
+                            fontSize = 12.sp,
+                            color = Ps2Colors.TextSecondary
+                        )
+                    )
+                    Slider(
+                        value = autoHideSeconds.toFloat(),
+                        onValueChange = {
+                            onSettingsChange(
+                                settings.copy(autoHideDelaySeconds = it.roundToInt())
+                            )
+                        },
+                        valueRange = 3f..30f,
+                        steps = 26
+                    )
+                }
+
                 if (selectedGroup == VirtualControlGroup.DPAD) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -865,6 +954,7 @@ fun VirtualControlsEditorScreen(
                             defaults.copy(
                                 enabled = settings.enabled,
                                 dpadGlideEnabled = settings.dpadGlideEnabled,
+                                autoHideDelaySeconds = settings.autoHideDelaySeconds,
                                 leftStick = settings.leftStick,
                                 rightStick = settings.rightStick
                             )
