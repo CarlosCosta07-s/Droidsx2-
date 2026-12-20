@@ -1,9 +1,11 @@
+
+import org.gradle.api.tasks.Exec
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
 
-android {
+tasks.named("preBuild").configure {\n    dependsOn(syncArmsx2ShadercDependencies)\n}\n\nandroid {
     namespace = "org.droidsx2"
     compileSdk {
         version = release(37) {
