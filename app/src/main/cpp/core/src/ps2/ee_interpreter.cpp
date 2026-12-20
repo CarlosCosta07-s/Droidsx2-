@@ -637,6 +637,62 @@ bool executeMmi1PackedOperation(const EeGpr128& lhs,
 #endif
 }
 
+// MMI2/MMI3 logical instructions operate on the complete 128-bit GPR.
+// The NEON path handles both 64-bit halves together; the scalar path is the
+// portable reference used by host tests.
+bool executeMmiLogicalOperation(const EeGpr128& lhs,
+                                const EeGpr128& rhs,
+                                std::uint32_t operation,
+                                EeGpr128& result) noexcept {
+#if defined(__aarch64__)
+    const uint64x2_t left = vcombine_u64(
+        vcreate_u64(lhs.low), vcreate_u64(lhs.high));
+    const uint64x2_t right = vcombine_u64(
+        vcreate_u64(rhs.low), vcreate_u64(rhs.high));
+    uint64x2_t output{};
+    switch (operation) {
+    case 18U: // PAND
+        output = vandq_u64(left, right);
+        break;
+    case 19U: // PXOR
+        output = veorq_u64(left, right);
+        break;
+    case 20U: // PNOR
+        output = vmvnq_u64(vorrq_u64(left, right));
+        break;
+    case 21U: // POR
+        output = vorrq_u64(left, right);
+        break;
+    default:
+        return false;
+    }
+    result.low = vgetq_lane_u64(output, 0);
+    result.high = vgetq_lane_u64(output, 1);
+    return true;
+#else
+    switch (operation) {
+    case 18U: // PAND
+        result.low = lhs.low & rhs.low;
+        result.high = lhs.high & rhs.high;
+        return true;
+    case 19U: // PXOR
+        result.low = lhs.low ^ rhs.low;
+        result.high = lhs.high ^ rhs.high;
+        return true;
+    case 20U: // PNOR
+        result.low = ~(lhs.low | rhs.low);
+        result.high = ~(lhs.high | rhs.high);
+        return true;
+    case 21U: // POR
+        result.low = lhs.low | rhs.low;
+        result.high = lhs.high | rhs.high;
+        return true;
+    default:
+        return false;
+    }
+#endif
+}
+
 // MMI1 PADDUW is four independent unsigned 32-bit saturating additions.
 // AArch64 NEON performs all four lanes in one instruction; the scalar path
 // remains the executable reference for host tests and non-ARM builds.
@@ -1468,6 +1524,32 @@ EeStepResult EeInterpreter::step() noexcept {
             }
             break;
         }
+        case 0x09U: { // MMI2 subtable
+            if (shift == 8U) { // PMFHI: copy the complete 128-bit HI register.
+                if (rd != 0U) {
+                    state_.gpr[rd] = state_.hi;
+                }
+            } else if (shift == 9U) { // PMFLO: copy the complete 128-bit LO register.
+                if (rd != 0U) {
+                    state_.gpr[rd] = state_.lo;
+                }
+            } else if (shift == 18U || shift == 19U) { // PAND / PXOR
+                const EeGpr128 lhs = rs == 0U ? EeGpr128{} : state_.gpr[rs];
+                const EeGpr128 rhs = rt == 0U ? EeGpr128{} : state_.gpr[rt];
+                EeGpr128 result{};
+                if (!executeMmiLogicalOperation(lhs, rhs, shift, result)) {
+                    return raiseException(EeExceptionCode::ReservedInstruction,
+                                          instructionPc, inDelaySlot, instruction);
+                }
+                if (rd != 0U) {
+                    state_.gpr[rd] = result;
+                }
+            } else {
+                return raiseException(EeExceptionCode::ReservedInstruction,
+                                      instructionPc, inDelaySlot, instruction);
+            }
+            break;
+        }
         case 0x10U: // MFHI1
             writeGpr(state_, rd, state_.hi.high);
             break;
@@ -1538,16 +1620,25 @@ EeStepResult EeInterpreter::step() noexcept {
             break;
         }
         case 0x29U: { // MMI3 subtable
-            if (shift != 18U) {
+            if (shift == 8U) { // PMTHI: transfer the complete source GPR to HI.
+                state_.hi = rs == 0U ? EeGpr128{} : state_.gpr[rs];
+            } else if (shift == 9U) { // PMTLO: transfer the complete source GPR to LO.
+                state_.lo = rs == 0U ? EeGpr128{} : state_.gpr[rs];
+            } else if (shift == 18U || shift == 19U) { // POR / PNOR
+                const EeGpr128 lhs = rs == 0U ? EeGpr128{} : state_.gpr[rs];
+                const EeGpr128 rhs = rt == 0U ? EeGpr128{} : state_.gpr[rt];
+                EeGpr128 result{};
+                const std::uint32_t operation = shift == 18U ? 21U : 20U;
+                if (!executeMmiLogicalOperation(lhs, rhs, operation, result)) {
+                    return raiseException(EeExceptionCode::ReservedInstruction,
+                                          instructionPc, inDelaySlot, instruction);
+                }
+                if (rd != 0U) {
+                    state_.gpr[rd] = result;
+                }
+            } else {
                 return raiseException(EeExceptionCode::ReservedInstruction,
                                       instructionPc, inDelaySlot, instruction);
-            }
-            // MMI3[18] = POR: bitwise OR across both 64-bit GPR lanes.
-            if (rd != 0U) {
-                const std::uint64_t rsHigh = rs == 0U ? 0U : state_.gpr[rs].high;
-                const std::uint64_t rtHigh = rt == 0U ? 0U : state_.gpr[rt].high;
-                state_.gpr[rd].low = rsValue | rtValue;
-                state_.gpr[rd].high = rsHigh | rtHigh;
             }
             break;
         }

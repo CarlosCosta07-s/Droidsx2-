@@ -744,6 +744,79 @@ void testMmi1PackedAbsoluteCompareAndSaturatingOps() {
           "MMI1 packed operations preserve immutable GPR zero");
 }
 
+void testMmi128BitLogicalAndHiLoTransfers() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const auto encodeMmiSubtable = [](std::uint32_t rs,
+                                      std::uint32_t rt,
+                                      std::uint32_t rd,
+                                      std::uint32_t subOpcode,
+                                      std::uint32_t function) noexcept {
+        return (0x1CU << 26U) | (rs << 21U) | (rt << 16U) |
+               (rd << 11U) | (subOpcode << 6U) | function;
+    };
+    const std::uint32_t program[] = {
+        encodeMmiSubtable(1U, 2U, 3U, 18U, 0x09U), // PAND
+        encodeMmiSubtable(1U, 2U, 4U, 19U, 0x09U), // PXOR
+        encodeMmiSubtable(0U, 0U, 5U, 8U, 0x09U),  // PMFHI
+        encodeMmiSubtable(0U, 0U, 6U, 9U, 0x09U),  // PMFLO
+        encodeMmiSubtable(7U, 0U, 0U, 8U, 0x29U),  // PMTHI
+        encodeMmiSubtable(8U, 0U, 0U, 9U, 0x29U),  // PMTLO
+        encodeMmiSubtable(1U, 2U, 9U, 18U, 0x29U), // POR
+        encodeMmiSubtable(1U, 2U, 10U, 19U, 0x29U) // PNOR
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+
+    const EeGpr128 left{0xF0F0F0F0F0F0F0F0ULL, 0x0123456789ABCDEFULL};
+    const EeGpr128 right{0x0FF00FF00FF00FF0ULL, 0xFEDCBA9876543210ULL};
+    const EeGpr128 initialHi{0x1111222233334444ULL, 0xAAAABBBBCCCCDDDDULL};
+    const EeGpr128 initialLo{0x5555666677778888ULL, 0x0123456789ABCDEFULL};
+    const EeGpr128 newHi{0x0F0F0F0F0F0F0F0FULL, 0xF0E0D0C0B0A09080ULL};
+    const EeGpr128 newLo{0x1020304050607080ULL, 0x8877665544332211ULL};
+    interpreter.stateForTesting().gpr[1] = left;
+    interpreter.stateForTesting().gpr[2] = right;
+    interpreter.stateForTesting().gpr[7] = newHi;
+    interpreter.stateForTesting().gpr[8] = newLo;
+    interpreter.stateForTesting().hi = initialHi;
+    interpreter.stateForTesting().lo = initialLo;
+
+    for (std::size_t index = 0U; index < sizeof(program) / sizeof(program[0]); ++index) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "128-bit MMI logical or HI/LO transfer instruction executes");
+    }
+
+    const auto& state = interpreter.state();
+    check(state.gpr[3].low == (left.low & right.low) &&
+              state.gpr[3].high == (left.high & right.high),
+          "PAND combines both 64-bit halves without cross-lane effects");
+    check(state.gpr[4].low == (left.low ^ right.low) &&
+              state.gpr[4].high == (left.high ^ right.high),
+          "PXOR combines both 64-bit halves without cross-lane effects");
+    check(state.gpr[5].low == initialHi.low &&
+              state.gpr[5].high == initialHi.high,
+          "PMFHI transfers the complete 128-bit HI register to a GPR");
+    check(state.gpr[6].low == initialLo.low &&
+              state.gpr[6].high == initialLo.high,
+          "PMFLO transfers the complete 128-bit LO register to a GPR");
+    check(state.hi.low == newHi.low && state.hi.high == newHi.high,
+          "PMTHI replaces both halves of the 128-bit HI register");
+    check(state.lo.low == newLo.low && state.lo.high == newLo.high,
+          "PMTLO replaces both halves of the 128-bit LO register");
+    check(state.gpr[9].low == (left.low | right.low) &&
+              state.gpr[9].high == (left.high | right.high),
+          "POR performs a 128-bit OR");
+    check(state.gpr[10].low == ~(left.low | right.low) &&
+              state.gpr[10].high == ~(left.high | right.high),
+          "PNOR performs a 128-bit NOR");
+    check(state.gpr[0].low == 0U && state.gpr[0].high == 0U,
+          "128-bit MMI operations preserve immutable GPR zero");
+}
+
 void testMmiSecondaryHiLoBankAndArithmetic() {
     EeMemory memory;
     EeCop0 cop0;
@@ -1153,6 +1226,7 @@ int main() {
     testBiosUsedPadduwMmi1Instruction();
     testMmiHalfwordAndByteArithmetic();
     testMmi1PackedAbsoluteCompareAndSaturatingOps();
+    testMmi128BitLogicalAndHiLoTransfers();
     testMmiSecondaryHiLoBankAndArithmetic();
     testMmiWordLaneArithmeticAndComparisons();
     testCop1SinglePrecisionArithmeticAndMemoryTransfers();

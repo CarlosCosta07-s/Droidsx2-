@@ -85,6 +85,8 @@ Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o sub
 - [x] Adicionar caminhos NEON AArch64 para MMI0 PADDW/PSUBW/PCGTW/PMAXW/PADDSW/PSUBSW e MMI1 PCEQW/PMINW; preservar a implementação escalar para hosts não ARM64 e como referência de comportamento.
 - [x] Completar a primeira faixa MMI0 de halfword/byte: PADDH, PSUBH, PCGTH, PMAXH, PADDB, PSUBB e PCGTB, com vetorização NEON AArch64 e fallback escalar coberto por testes.
 - [x] Expandir MMI1 para PABSW/PABSH, PCEQH/PMINH/PCEQB e PADDUH/PSUBUH/PADDUB/PSUBUB, incluindo NEON AArch64, fallback escalar e testes de saturação/underflow.
+- [x] Implementar MMI2 PAND/PXOR e MMI3 POR/PNOR em 128 bits, com NEON AArch64, fallback escalar e testes nas duas metades do GPR.
+- [x] Implementar PMFHI/PMFLO e PMTHI/PMTLO com transferência integral de 128 bits e testes de preservação das metades alta/baixa.
 - [ ] Completar a cobertura de instruções do interpretador EE (MMI, COP1 e COP2 ainda parciais), priorizando a execução real da BIOS antes de JIT.
 - [x] Medir blocos básicos concluídos no runner e expor os candidatos quentes no diagnóstico Android, preservando blocos que atravessam lotes de execução.
 - [x] Implementar branch delay, exceções iniciais e loads/stores escalares no subconjunto atual.
