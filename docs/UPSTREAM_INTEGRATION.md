@@ -1,5 +1,7 @@
 # Política de referências, procedência e licenças
 
+> **Diretriz vigente (20/12/2026):** para novas funcionalidades, correções da aplicação e otimizações, seguir `docs/DEVELOPMENT_POLICY.md`. O núcleo atualmente integrado em `droids2-core` permanece inalterado enquanto não houver um defeito reproduzível. Não serão importadas novas implementações do ARMSX2/PCSX2 nem criados runtimes paralelos. As seções históricas abaixo registram a procedência, os estudos e decisões da integração já existente; planos antigos de portar novos subsistemas externos estão superseded pela política vigente.
+
 ## Identidade e arquitetura do núcleo
 
 Droidsx2 é um emulador independente para Android, e o único núcleo carregado pelo aplicativo é `droids2-core`, baseado na VM Android/ARM64 upstream. As implementações originais Droidsx2 continuam preservadas em `droids2-original` e nos testes host, mas não são ligadas ao APK nem executadas em paralelo.
