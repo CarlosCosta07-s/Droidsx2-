@@ -2,7 +2,7 @@
 
 ## Identidade e arquitetura do núcleo
 
-Droidsx2 é um emulador independente para Android, e o núcleo executado pelo aplicativo continua identificado como Droidsx2 (`droidsx2_engine`). O código original do projeto mantém os estados de CPU/dispositivos, barramentos, ciclo de sessão, APIs e integração Android. Implementações e otimizações selecionadas do ARMSX2 são portadas ou adaptadas por subsistema e fundidas nessa única implementação integrada; o aplicativo não carrega um segundo núcleo em paralelo.
+Droidsx2 é um emulador independente para Android, e o único núcleo executado pelo aplicativo é `droids2-core`. O código original do projeto mantém os estados de CPU/dispositivos, barramentos, ciclo de sessão, APIs e integração Android. Implementações e otimizações selecionadas do ARMSX2 são portadas ou adaptadas por subsistema e fundidas nessa única implementação integrada; o aplicativo não carrega um segundo núcleo em paralelo.
 
 A identidade do produto e do núcleo é Droidsx2. Isso não elimina a procedência de código de terceiros: qualquer trecho copiado ou adaptado deve conservar os avisos de copyright, a licença e a referência ao arquivo/commit de origem. O nome Droidsx2 identifica o motor integrado, não uma alegação de autoria exclusiva sobre código upstream incorporado.
 
@@ -16,7 +16,7 @@ O conjunto MMI0 também cobre agora PADDSH/PSUBSH, PADDSB/PSUBSB com NEON AArch6
 
 PCSX2 é a base histórica de engenharia de hardware do ARMSX2. ARMSX2 é, portanto, uma fonte real de implementações de CPU/ARM64, GS, VIF e áudio, além da integração Android. O objetivo é aproveitar módulos que resolvam lacunas concretas, sem importar a aplicação desktop inteira.
 
-- O projeto final continua usando uma única biblioteca de núcleo: `droidsx2_engine`.
+- O projeto final continua usando uma única biblioteca de núcleo: `droids2-core`.
 - O submódulo `external/ARMSX2` é fonte versionada para leitura, comparação e portabilidade; não é carregado como uma biblioteca executável paralela.
 - Os caminhos ARM64 do ARMSX2 usam componentes do próprio PCSX2, incluindo VIXL e tipos/macros de estado. A inclusão direta só é aceitável depois de portar também suas dependências necessárias ou substituir a interface por uma adaptação compatível com o núcleo Droidsx2.
 - Não importar Qt, interfaces de PC, APIs de Windows/X11, backends desktop ou caminhos de filesystem incompatíveis com Android.
@@ -42,7 +42,7 @@ PCSX2 é a base histórica de engenharia de hardware do ARMSX2. ARMSX2 é, porta
 - Esses caminhos usam classes e serviços do PCSX2, incluindo VIXL, estado global do recompiler, tipos GS/VIF e roteamento de funções. Não são arquivos isolados prontos para adicionar ao CMake atual.
 - A adaptação Android já existente `DeviceTier.kt` → `AndroidDeviceProfile.kt` é mantida, com a revisão original de origem registrada no inventário.
 - A primeira fusão de CPU é a vetorização NEON MMI0/MMI1 no interpretador R5900 do Droidsx2. Ela preserva a estrutura e o fallback local, usando o backend ARMSX2 como referência de instruções e estratégia, sem copiar a unidade upstream inteira.
-- O submódulo permanece fora do target CMake/Gradle e não é carregado pelo runtime. Componentes portados/adaptados são compilados dentro de `droidsx2_engine`, sem um segundo motor.
+- O submódulo permanece fora do target CMake/Gradle e não é carregado pelo runtime. Componentes portados/adaptados são compilados dentro de `droids2-core`, sem um segundo motor.
 - Toda inclusão literal de código ARMSX2/PCSX2 deve preservar os avisos originais e ser registrada com commit, arquivo, autor, licença, dependências e testes. A licença raiz do ARMSX2 é GPL-3.0; confirmar o SPDX do arquivo exato e de cada dependência.
 
 ## Plano de portabilidade do núcleo
