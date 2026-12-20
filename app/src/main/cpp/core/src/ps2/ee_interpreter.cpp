@@ -783,6 +783,37 @@ void executeMmiWordDivide(const EeGpr128& lhs,
     }
 }
 
+// PMADDUW accumulates two unsigned 32x32 products in the paired
+// 64-bit HI/LO lanes. The architectural 32-bit HI/LO halves are sign-extended
+// into their 64-bit slots, while Rd receives the complete 64-bit sums.
+void executeMmiUnsignedWordMultiplyAccumulate(const EeGpr128& lhs,
+                                              const EeGpr128& rhs,
+                                              EeGpr128& hi,
+                                              EeGpr128& lo,
+                                              EeGpr128& result) noexcept {
+    for (std::uint32_t outputLane = 0U; outputLane < 2U; ++outputLane) {
+        const std::uint32_t sourceLane = outputLane * 2U;
+        const std::uint64_t accumulator =
+            static_cast<std::uint64_t>(wordLane(lo, sourceLane)) |
+            (static_cast<std::uint64_t>(wordLane(hi, sourceLane)) << 32U);
+        const std::uint64_t product =
+            static_cast<std::uint64_t>(wordLane(lhs, sourceLane)) *
+            static_cast<std::uint64_t>(wordLane(rhs, sourceLane));
+        const std::uint64_t sum = accumulator + product;
+        const std::uint32_t lowWord = static_cast<std::uint32_t>(sum);
+        const std::uint32_t highWord = static_cast<std::uint32_t>(sum >> 32U);
+        if (outputLane == 0U) {
+            result.low = sum;
+            lo.low = signExtend32(lowWord);
+            hi.low = signExtend32(highWord);
+        } else {
+            result.high = sum;
+            lo.high = signExtend32(lowWord);
+            hi.high = signExtend32(highWord);
+        }
+    }
+}
+
 // PMULTH multiplies all eight signed halfword lanes. Product lanes are
 // distributed between HI/LO exactly as the R5900 packed arithmetic unit
 // exposes them; Rd receives the even products from LO/HI.
@@ -1908,7 +1939,11 @@ EeStepResult EeInterpreter::step() noexcept {
                 const EeGpr128 rhs = rt == 0U ? EeGpr128{} : state_.gpr[rt];
                 EeGpr128 result{};
                 bool handled = false;
-                if (shift == 12U) { // PMULTUW
+                if (shift == 0U) { // PMADDUW
+                    executeMmiUnsignedWordMultiplyAccumulate(
+                        lhs, rhs, state_.hi, state_.lo, result);
+                    handled = true;
+                } else if (shift == 12U) { // PMULTUW
                     executeMmiWordMultiply(lhs, rhs, false, state_.hi,
                                            state_.lo, result);
                     handled = true;

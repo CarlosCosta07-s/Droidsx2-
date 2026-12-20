@@ -744,6 +744,63 @@ void testMmi1PackedAbsoluteCompareAndSaturatingOps() {
           "MMI1 packed operations preserve immutable GPR zero");
 }
 
+void testMmiUnsignedWordMultiplyAccumulate() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const auto encodeMmi = [](std::uint32_t rs, std::uint32_t rt,
+                              std::uint32_t rd, std::uint32_t sa,
+                              std::uint32_t function) noexcept {
+        return (0x1CU << 26U) | (rs << 21U) | (rt << 16U) |
+               (rd << 11U) | (sa << 6U) | function;
+    };
+    const std::uint32_t program[] = {
+        encodeMmi(1U, 2U, 3U, 0U, 0x29U), // PMADDUW
+        encodeMmi(1U, 2U, 0U, 0U, 0x29U)  // PMADDUW with Rd = zero
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[1] = {
+        0xAAAABBBB00000003ULL, 0xCCCCDDDD00000007ULL
+    };
+    interpreter.stateForTesting().gpr[2] = {
+        0x111122220000000AULL, 0x333344440000000BULL
+    };
+    interpreter.stateForTesting().hi = {
+        0xAAAA0000FFFFFFFFULL, 0xBBBB00007FFFFFFFULL
+    };
+    interpreter.stateForTesting().lo = {
+        0x55555555FFFFFFF0ULL, 0x66666666FFFFFFE0ULL
+    };
+
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "PMADDUW executes");
+    check(interpreter.state().gpr[3].low == 0x000000000000000EULL &&
+              interpreter.state().gpr[3].high == 0x800000000000002DULL,
+          "PMADDUW returns both unsigned product-accumulate results in Rd");
+    check(interpreter.state().lo.low == 0x000000000000000EULL &&
+              interpreter.state().hi.low == 0x0000000000000000ULL &&
+              interpreter.state().lo.high == 0x000000000000002DULL &&
+              interpreter.state().hi.high == 0xFFFFFFFF80000000ULL,
+          "PMADDUW updates paired HI/LO lanes with sign-extended 32-bit halves");
+
+    const EeGpr128 priorHi = interpreter.state().hi;
+    const EeGpr128 priorLo = interpreter.state().lo;
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "PMADDUW with Rd zero still updates the accumulator");
+    check(interpreter.state().gpr[0].low == 0U &&
+              interpreter.state().gpr[0].high == 0U,
+          "PMADDUW never modifies immutable GPR zero");
+    check(interpreter.state().hi.low != priorHi.low ||
+              interpreter.state().hi.high != priorHi.high ||
+              interpreter.state().lo.low != priorLo.low ||
+              interpreter.state().lo.high != priorLo.high,
+          "PMADDUW updates HI/LO even when Rd is zero");
+}
+
 void testMmiHalfwordMultiplyAndWordByHalfwordDivide() {
     EeMemory memory;
     EeCop0 cop0;
@@ -1543,6 +1600,7 @@ int main() {
     testMmi128BitLogicalAndHiLoTransfers();
     testMmiVariableWordShifts();
     testMmiWordMultiplyAndDivide();
+    testMmiUnsignedWordMultiplyAccumulate();
     testMmiHalfwordMultiplyAndWordByHalfwordDivide();
     testMmi2Mmi3PackedShufflesAndCopies();
     testMmiSecondaryHiLoBankAndArithmetic();
