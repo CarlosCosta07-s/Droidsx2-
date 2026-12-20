@@ -10,7 +10,7 @@ A identidade do produto e do núcleo é Droidsx2. Isso não elimina a procedênc
 
 O método é manter uma única fonte de verdade para cada estado e dispositivo. O código original do Droidsx2 define os contratos e o ciclo de vida; um componente ARMSX2 só entra quando suas dependências, comportamento, licença e adequação ao Android foram revisados. Quando um módulo upstream depende de VIXL, macros, globais ou serviços PCSX2, ele não é ligado em bloco: suas rotinas são adaptadas ao estado e às APIs locais e testadas contra o caminho de referência.
 
-Primeira fusão de otimização de CPU: as operações R5900 MMI0 `PADDW`, `PSUBW`, `PCGTW`, `PMAXW`, `PADDSW`, `PSUBSW` e MMI1 `PCEQW`/`PMINW` agora têm caminhos NEON AArch64 no interpretador Droidsx2. A estrutura de quatro lanes de 32 bits e as operações vetoriais ARM64 foram estudadas em `pcsx2/arm64/iMMI-arm64.cpp`; a integração usa `EeGpr128`, o despachante e os testes do Droidsx2, mantendo o caminho escalar como fallback. Nenhuma rotina de `iMMI-arm64.cpp` foi copiada literalmente para essa etapa.
+A primeira fusão de otimização de CPU foi ampliada: o interpretador R5900 possui caminhos NEON AArch64 para MMI0 `PADDW`/`PSUBW`/`PCGTW`/`PMAXW`, `PADDH`/`PSUBH`/`PCGTH`/`PMAXH`, `PADDB`/`PSUBB`/`PCGTB`, `PADDSW`/`PSUBSW` e MMI1 `PCEQW`/`PMINW`; `PADDUW` conserva seu caminho NEON. Os padrões SIMD ARM64 foram estudados em `pcsx2/arm64/iMMI-arm64.cpp`, mas a integração usa o estado `EeGpr128`, o despachante e os testes do Droidsx2. O fallback escalar permanece e nenhuma rotina da unidade upstream foi copiada literalmente.
 
 ## PCSX2 e ARMSX2 — código e referência
 

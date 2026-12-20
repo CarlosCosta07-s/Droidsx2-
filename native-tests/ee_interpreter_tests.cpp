@@ -610,6 +610,69 @@ void testMmiWordLaneArithmeticAndComparisons() {
           "unsupported MMI0 subopcodes still raise Reserved Instruction");
 }
 
+void testMmiHalfwordAndByteArithmetic() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const auto encodeMmi0 = [](std::uint32_t rd,
+                               std::uint32_t subOpcode) noexcept {
+        return (0x1CU << 26U) | (1U << 21U) | (2U << 16U) |
+               (rd << 11U) | (subOpcode << 6U) | 0x08U;
+    };
+    const std::uint32_t program[] = {
+        encodeMmi0(3U, 4U),  // PADDH
+        encodeMmi0(4U, 5U),  // PSUBH
+        encodeMmi0(5U, 6U),  // PCGTH
+        encodeMmi0(6U, 7U),  // PMAXH
+        encodeMmi0(7U, 8U),  // PADDB
+        encodeMmi0(8U, 9U),  // PSUBB
+        encodeMmi0(9U, 10U)  // PCGTB
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[1] = {
+        0xAA55FE0100FF7F80ULL,
+        0xCC33FF00F010807FULL
+    };
+    interpreter.stateForTesting().gpr[2] = {
+        0x55AA02FF01020101ULL,
+        0x33CC00FF10F00180ULL
+    };
+
+    for (std::size_t index = 0U; index < 7U; ++index) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "MMI halfword/byte arithmetic instruction executes");
+    }
+
+    const auto& state = interpreter.state();
+    check(state.gpr[3].low == 0xFFFF010002018081ULL &&
+              state.gpr[3].high == 0xFFFFFFFF010081FFULL,
+          "PADDH wraps independently in all eight 16-bit lanes");
+    check(state.gpr[4].low == 0x54ABFB02FFFD7E7FULL &&
+              state.gpr[4].high == 0x9867FE01DF207EFFULL,
+          "PSUBH wraps independently without cross-lane borrow");
+    check(state.gpr[5].low == 0x000000000000FFFFULL &&
+              state.gpr[5].high == 0U,
+          "PCGTH compares all eight signed halfword lanes");
+    check(state.gpr[6].low == 0x55AA02FF01027F80ULL &&
+              state.gpr[6].high == 0x33CC00FF10F00180ULL,
+          "PMAXH selects the signed maximum in every halfword lane");
+    check(state.gpr[7].low == 0xFFFF000001018081ULL &&
+              state.gpr[7].high == 0xFFFFFFFF000081FFULL,
+          "PADDB wraps independently in all sixteen byte lanes");
+    check(state.gpr[8].low == 0x55ABFC02FFFD7E7FULL &&
+              state.gpr[8].high == 0x9967FF01E0207FFFULL,
+          "PSUBB wraps independently without cross-lane borrow");
+    check(state.gpr[9].low == 0x00FF00FF0000FF00ULL &&
+              state.gpr[9].high == 0x00FF00FF00FF00FFULL,
+          "PCGTB compares signed values and emits full-byte masks");
+    check(state.gpr[0].low == 0U && state.gpr[0].high == 0U,
+          "MMI halfword and byte operations preserve immutable GPR zero");
+}
+
 void testMmiSecondaryHiLoBankAndArithmetic() {
     EeMemory memory;
     EeCop0 cop0;
@@ -1017,6 +1080,7 @@ int main() {
     testIntegerArithmeticAndZeroRegister();
     testRealResetProbeUsesEeProcessorId();
     testBiosUsedPadduwMmi1Instruction();
+    testMmiHalfwordAndByteArithmetic();
     testMmiSecondaryHiLoBankAndArithmetic();
     testMmiWordLaneArithmeticAndComparisons();
     testCop1SinglePrecisionArithmeticAndMemoryTransfers();

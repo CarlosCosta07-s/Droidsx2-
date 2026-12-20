@@ -232,6 +232,34 @@ void setWordLane(EeGpr128& value,
     packed = (packed & ~mask) | (static_cast<std::uint64_t>(word) << shift);
 }
 
+constexpr std::uint16_t halfLane(const EeGpr128& value,
+                                 std::uint32_t lane) noexcept {
+    const std::uint64_t packed = lane < 4U ? value.low : value.high;
+    return static_cast<std::uint16_t>(packed >> ((lane & 3U) * 16U));
+}
+
+void setHalfLane(EeGpr128& value, std::uint32_t lane,
+                 std::uint16_t half) noexcept {
+    std::uint64_t& packed = lane < 4U ? value.low : value.high;
+    const std::uint32_t shift = (lane & 3U) * 16U;
+    const std::uint64_t mask = 0xFFFFULL << shift;
+    packed = (packed & ~mask) | (static_cast<std::uint64_t>(half) << shift);
+}
+
+constexpr std::uint8_t byteLane(const EeGpr128& value,
+                                std::uint32_t lane) noexcept {
+    const std::uint64_t packed = lane < 8U ? value.low : value.high;
+    return static_cast<std::uint8_t>(packed >> ((lane & 7U) * 8U));
+}
+
+void setByteLane(EeGpr128& value, std::uint32_t lane,
+                 std::uint8_t byte) noexcept {
+    std::uint64_t& packed = lane < 8U ? value.low : value.high;
+    const std::uint32_t shift = (lane & 7U) * 8U;
+    const std::uint64_t mask = 0xFFULL << shift;
+    packed = (packed & ~mask) | (static_cast<std::uint64_t>(byte) << shift);
+}
+
 #if defined(__aarch64__)
 // ARMSX2's ARM64 MMI backend is the performance reference for processing
 // R5900 packed lanes as native NEON vectors. This adapter uses the Droidsx2
@@ -250,6 +278,34 @@ EeGpr128 unpackWordLanes(uint32x4_t lanes) noexcept {
     };
 }
 
+uint16x8_t packHalfLanes(const EeGpr128& value) noexcept {
+    const uint64x2_t packed = vcombine_u64(
+        vcreate_u64(value.low), vcreate_u64(value.high));
+    return vreinterpretq_u16_u64(packed);
+}
+
+EeGpr128 unpackHalfLanes(uint16x8_t lanes) noexcept {
+    const uint64x2_t packed = vreinterpretq_u64_u16(lanes);
+    return {
+        vgetq_lane_u64(packed, 0),
+        vgetq_lane_u64(packed, 1)
+    };
+}
+
+uint8x16_t packByteLanes(const EeGpr128& value) noexcept {
+    const uint64x2_t packed = vcombine_u64(
+        vcreate_u64(value.low), vcreate_u64(value.high));
+    return vreinterpretq_u8_u64(packed);
+}
+
+EeGpr128 unpackByteLanes(uint8x16_t lanes) noexcept {
+    const uint64x2_t packed = vreinterpretq_u64_u8(lanes);
+    return {
+        vgetq_lane_u64(packed, 0),
+        vgetq_lane_u64(packed, 1)
+    };
+}
+
 bool executeMmi0WordOperationNeon(const EeGpr128& lhs,
                                   const EeGpr128& rhs,
                                   std::uint32_t subOpcode,
@@ -258,8 +314,40 @@ bool executeMmi0WordOperationNeon(const EeGpr128& lhs,
     const uint32x4_t right = packWordLanes(rhs);
     const int32x4_t signedLeft = vreinterpretq_s32_u32(left);
     const int32x4_t signedRight = vreinterpretq_s32_u32(right);
+    const uint16x8_t leftHalf = packHalfLanes(lhs);
+    const uint16x8_t rightHalf = packHalfLanes(rhs);
+    const int16x8_t signedLeftHalf = vreinterpretq_s16_u16(leftHalf);
+    const int16x8_t signedRightHalf = vreinterpretq_s16_u16(rightHalf);
+    const uint8x16_t leftByte = packByteLanes(lhs);
+    const uint8x16_t rightByte = packByteLanes(rhs);
+    const int8x16_t signedLeftByte = vreinterpretq_s8_u8(leftByte);
+    const int8x16_t signedRightByte = vreinterpretq_s8_u8(rightByte);
 
     switch (subOpcode) {
+    case 4U: // PADDH: wrapping 16-bit lane addition.
+        result = unpackHalfLanes(vaddq_u16(leftHalf, rightHalf));
+        return true;
+    case 5U: // PSUBH: wrapping 16-bit lane subtraction.
+        result = unpackHalfLanes(vsubq_u16(leftHalf, rightHalf));
+        return true;
+    case 6U: // PCGTH: signed 16-bit lane comparison.
+        result = unpackHalfLanes(
+            vreinterpretq_u16_s16(vcgtq_s16(signedLeftHalf, signedRightHalf)));
+        return true;
+    case 7U: // PMAXH: signed 16-bit lane maximum.
+        result = unpackHalfLanes(
+            vreinterpretq_u16_s16(vmaxq_s16(signedLeftHalf, signedRightHalf)));
+        return true;
+    case 8U: // PADDB: wrapping byte lane addition.
+        result = unpackByteLanes(vaddq_u8(leftByte, rightByte));
+        return true;
+    case 9U: // PSUBB: wrapping byte lane subtraction.
+        result = unpackByteLanes(vsubq_u8(leftByte, rightByte));
+        return true;
+    case 10U: // PCGTB: signed byte lane comparison.
+        result = unpackByteLanes(
+            vreinterpretq_u8_s8(vcgtq_s8(signedLeftByte, signedRightByte)));
+        return true;
     case 0U: // PADDW: wrapping unsigned lane addition.
         result = unpackWordLanes(vaddq_u32(left, right));
         return true;
@@ -297,6 +385,40 @@ bool executeMmi0WordOperation(const EeGpr128& lhs,
         return true;
     }
 #endif
+    if (subOpcode >= 4U && subOpcode <= 7U) {
+        for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
+            const std::uint16_t left = halfLane(lhs, lane);
+            const std::uint16_t right = halfLane(rhs, lane);
+            std::uint16_t output = 0U;
+            switch (subOpcode) {
+            case 4U: output = static_cast<std::uint16_t>(left + right); break; // PADDH
+            case 5U: output = static_cast<std::uint16_t>(left - right); break; // PSUBH
+            case 6U: output = signedValue16(left) > signedValue16(right)
+                ? 0xFFFFU : 0U; break; // PCGTH
+            case 7U: output = signedValue16(left) > signedValue16(right)
+                ? left : right; break; // PMAXH
+            default: return false;
+            }
+            setHalfLane(result, lane, output);
+        }
+        return true;
+    }
+    if (subOpcode >= 8U && subOpcode <= 10U) {
+        for (std::uint32_t lane = 0U; lane < 16U; ++lane) {
+            const std::uint8_t left = byteLane(lhs, lane);
+            const std::uint8_t right = byteLane(rhs, lane);
+            std::uint8_t output = 0U;
+            switch (subOpcode) {
+            case 8U: output = static_cast<std::uint8_t>(left + right); break; // PADDB
+            case 9U: output = static_cast<std::uint8_t>(left - right); break; // PSUBB
+            case 10U: output = signedValue8(left) > signedValue8(right)
+                ? 0xFFU : 0U; break; // PCGTB
+            default: return false;
+            }
+            setByteLane(result, lane, output);
+        }
+        return true;
+    }
     for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
         const std::uint32_t left = wordLane(lhs, lane);
         const std::uint32_t right = wordLane(rhs, lane);
