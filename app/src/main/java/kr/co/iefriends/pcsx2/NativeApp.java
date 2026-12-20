@@ -47,6 +47,8 @@ public final class NativeApp {
     public static native void resume();
     public static native void shutdown();
     public static native boolean hasActiveVM();
+    public static native String getLastBootError();
+    public static native int getLastBootResult();
 
     public static native void onNativeSurfaceCreated();
     public static native void onNativeSurfaceChanged(Surface surface, int width, int height);
