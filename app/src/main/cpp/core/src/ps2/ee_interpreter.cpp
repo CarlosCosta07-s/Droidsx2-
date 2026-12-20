@@ -1663,6 +1663,34 @@ EeStepResult EeInterpreter::step() noexcept {
             }
             break;
         }
+        case 0x1CU: // MADD
+        case 0x1DU: { // MADDU
+            const std::uint32_t lhs = static_cast<std::uint32_t>(rsValue);
+            const std::uint32_t rhs = static_cast<std::uint32_t>(rtValue);
+            const std::uint64_t accumulator =
+                (static_cast<std::uint64_t>(wordLane(state_.hi, 0U)) << 32U) |
+                wordLane(state_.lo, 0U);
+            std::uint64_t product = 0U;
+            if (function == 0x1CU) {
+                const std::int64_t signedLhs = signedValue32(lhs);
+                const std::int64_t signedRhs = signedValue32(rhs);
+                product = static_cast<std::uint64_t>(signedLhs * signedRhs);
+            } else {
+                product = static_cast<std::uint64_t>(lhs) *
+                          static_cast<std::uint64_t>(rhs);
+            }
+            const std::uint64_t accumulated = accumulator + product;
+            const std::uint32_t lowWord = static_cast<std::uint32_t>(accumulated);
+            const std::uint32_t highWord =
+                static_cast<std::uint32_t>(accumulated >> 32U);
+            state_.lo.low = signExtend32(lowWord);
+            state_.hi.low = signExtend32(highWord);
+            if (rd != 0U) {
+                // SPECIAL MADD/MADDU write only the low 64-bit GPR lane.
+                state_.gpr[rd].low = state_.lo.low;
+            }
+            break;
+        }
         case 0x20U: // ADD
         case 0x21U: { // ADDU
             const std::int64_t lhs = signedValue32(static_cast<std::uint32_t>(rsValue));

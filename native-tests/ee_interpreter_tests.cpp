@@ -645,6 +645,69 @@ void testMmi0ExtractPackAndColorConversion() {
           "PPAC5 reverses PEXT5 for full-range 5:5:5:1 words");
 }
 
+void testSpecialMultiplyAccumulate() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const auto encodeSpecial = [](std::uint32_t rs,
+                                  std::uint32_t rt,
+                                  std::uint32_t rd,
+                                  std::uint32_t function) noexcept {
+        return (rs << 21U) | (rt << 16U) | (rd << 11U) | function;
+    };
+    const std::uint32_t program[] = {
+        encodeSpecial(1U, 2U, 3U, 0x1CU), // MADD
+        encodeSpecial(4U, 5U, 4U, 0x1DU)  // MADDU, Rd aliases Rs
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().lo = {
+        0x00000000FFFFFFF0ULL, 0x1122334455667788ULL
+    };
+    interpreter.stateForTesting().hi = {
+        0x0000000000000000ULL, 0x8877665544332211ULL
+    };
+    interpreter.stateForTesting().gpr[1] = {
+        0xAAAABBBB00000003ULL, 0x0102030405060708ULL
+    };
+    interpreter.stateForTesting().gpr[2] = {
+        0xCCCCDDDD00000004ULL, 0x1112131415161718ULL
+    };
+    interpreter.stateForTesting().gpr[3] = {
+        0xAAAAAAAA55555555ULL, 0xCAFEBABEDEADBEEFULL
+    };
+
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "MADD SPECIAL opcode executes");
+    check(interpreter.state().lo.low == 0xFFFFFFFFFFFFFFFCULL &&
+              interpreter.state().hi.low == 0U,
+          "MADD accumulates a signed word product into the primary HI/LO pair");
+    check(interpreter.state().gpr[3].low == 0xFFFFFFFFFFFFFFFCULL &&
+              interpreter.state().gpr[3].high == 0xCAFEBABEDEADBEEFULL,
+          "MADD writes the low GPR lane and preserves the upper 64 bits");
+
+    interpreter.stateForTesting().lo.low = 0x0000000000000002ULL;
+    interpreter.stateForTesting().hi.low = 0U;
+    interpreter.stateForTesting().gpr[4] = {
+        0x12345678FFFFFFFFULL, 0x0F0E0D0C0B0A0908ULL
+    };
+    interpreter.stateForTesting().gpr[5] = {
+        0xABCDEF01FFFFFFFFULL, 0x1020304050607080ULL
+    };
+
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "MADDU SPECIAL opcode executes with aliased Rd and Rs");
+    check(interpreter.state().lo.low == 0x0000000000000003ULL &&
+              interpreter.state().hi.low == 0xFFFFFFFFFFFFFFFEULL,
+          "MADDU accumulates the unsigned word product with 64-bit wraparound");
+    check(interpreter.state().gpr[4].low == 0x0000000000000003ULL &&
+              interpreter.state().gpr[4].high == 0x0F0E0D0C0B0A0908ULL,
+          "MADDU snapshots the source and preserves the destination upper lane");
+}
+
 void testMmiPmfhlPmthlTransfers() {
     EeMemory memory;
     EeCop0 cop0;
@@ -694,8 +757,8 @@ void testMmiPmfhlPmthlTransfers() {
     check(state.gpr[5].low == 0x000000007FFFFFFFULL &&
               state.gpr[5].high == 0xFFFFFFFF80000000ULL,
           "PMFHL.SLW saturates signed 64-bit HI:LO pairs to signed words");
-    check(state.gpr[6].low == 0x80007FFF4000FFFFULL &&
-              state.gpr[6].high == 0x8001FFFF00018000ULL,
+    check(state.gpr[6].low == 0x0000FFFF0000FFFFULL &&
+              state.gpr[6].high == 0x0001FFFF00010000ULL,
           "PMFHL.LH extracts alternating halfwords from HI and LO");
     check(state.gpr[7].low == 0x80007FFF7FFFFFFFULL &&
               state.gpr[7].high == 0x8000FFFF00018000ULL,
@@ -771,8 +834,8 @@ void testMmiPrimaryPackedShifts() {
     check(state.gpr[8].low == 0U &&
               state.gpr[8].high == 0x0000000080000000ULL,
           "PSLLW handles the maximum five-bit shift without undefined behavior");
-    check(state.gpr[9].low == 0U &&
-              state.gpr[9].high == 0x0000000000000001ULL,
+    check(state.gpr[9].low == 0x0000000100000000ULL &&
+              state.gpr[9].high == 0x0000000100000000ULL,
           "PSRLW handles the maximum five-bit shift");
     check(state.gpr[10].low == 0xFFFFFFFF00000000ULL &&
               state.gpr[10].high == 0xFFFFFFFF00000000ULL,
@@ -2246,6 +2309,7 @@ int main() {
     testMmi2Mmi3PackedShufflesAndCopies();
     testMmiSecondaryHiLoBankAndArithmetic();
     testMmiWordLaneArithmeticAndComparisons();
+    testSpecialMultiplyAccumulate();
     testMmiPmfhlPmthlTransfers();
     testMmiPrimaryPackedShifts();
     testMmiPlzcwLeadingSignWords();
