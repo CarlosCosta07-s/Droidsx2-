@@ -201,6 +201,81 @@ void testExtendedInterruptEnablePrivilege() {
           "EXL permits EI independent of KSU");
 }
  
+void testLevelTwoExceptionVectorsAndReturnPriority() {
+    using namespace droidsx2::core::ps2;
+    EeCop0 cop0;
+    cop0.reset();
+
+    constexpr std::uint32_t levelOneEpc = 0x80001234U;
+    constexpr std::uint32_t performancePc = 0x80005000U;
+    cop0.writeRegister(EeCop0::Status, EeCop0::kStatusExl);
+    cop0.writeRegister(EeCop0::Epc, levelOneEpc);
+
+    const auto performance = cop0.enterErrorLevelException(
+        EeErrorExceptionCode::PerformanceCounter, performancePc, false);
+    check(performance.entered && !performance.blockedByErrorLevel &&
+              performance.vectorAddress == 0x80000080U,
+          "performance counter enters the normal level-2 vector when DEV is clear");
+    check(cop0.readRegister(EeCop0::ErrorEpc) == performancePc,
+          "level-2 exception records the interrupted PC in ErrorEPC");
+    check((cop0.readRegister(EeCop0::Status) &
+              (EeCop0::kStatusExl | EeCop0::kStatusErl)) ==
+              (EeCop0::kStatusExl | EeCop0::kStatusErl),
+          "level-2 entry sets ERL without destroying an existing EXL state");
+    check(((cop0.readRegister(EeCop0::Cause) &
+              EeCop0::kCauseErrorCodeMask) >> 16U) == 2U,
+          "performance counter writes Cause.ErrorCode");
+
+    const auto errorReturn = cop0.returnFromException();
+    check(errorReturn.returned && errorReturn.returnedFromErrorLevel &&
+              errorReturn.targetAddress == performancePc,
+          "first ERET returns through ErrorEPC when ERL and EXL are both set");
+    check((cop0.readRegister(EeCop0::Status) & EeCop0::kStatusErl) == 0U &&
+              (cop0.readRegister(EeCop0::Status) & EeCop0::kStatusExl) != 0U,
+          "first ERET clears ERL but preserves the earlier EXL state");
+
+    const auto normalReturn = cop0.returnFromException();
+    check(normalReturn.returned && !normalReturn.returnedFromErrorLevel &&
+              normalReturn.targetAddress == levelOneEpc,
+          "second ERET returns through EPC after ERL has been cleared");
+    check((cop0.readRegister(EeCop0::Status) & EeCop0::kStatusExl) == 0U,
+          "second ERET clears the preserved EXL state");
+
+    cop0.writeRegister(EeCop0::Status, EeCop0::kStatusDev);
+    cop0.writeRegister(EeCop0::Cause, EeCop0::kCauseBranchDelay);
+    constexpr std::uint32_t branchPc = 0x80006004U;
+    const auto debug = cop0.enterErrorLevelException(
+        EeErrorExceptionCode::Debug, branchPc, true);
+    check(debug.entered && debug.vectorAddress == 0xBFC00300U,
+          "DEV selects the bootstrap debug exception vector");
+    check(cop0.readRegister(EeCop0::ErrorEpc) == branchPc - 4U,
+          "level-2 branch-delay entry records the branch address in ErrorEPC");
+    check((cop0.readRegister(EeCop0::Cause) &
+              EeCop0::kCauseBranchDelay2) != 0U,
+          "level-2 branch-delay entry sets Cause.BD2");
+    check((cop0.readRegister(EeCop0::Cause) &
+              EeCop0::kCauseBranchDelay) != 0U,
+          "level-2 entry preserves the independent level-1 Cause.BD bit");
+    check(((cop0.readRegister(EeCop0::Cause) &
+              EeCop0::kCauseErrorCodeMask) >> 16U) == 3U,
+          "debug entry records the level-2 debug error code");
+
+    const auto debugReturn = cop0.returnFromException();
+    check(debugReturn.returned && debugReturn.targetAddress == branchPc - 4U,
+          "ERET from a level-2 branch delay returns to the branch instruction");
+
+    const auto nmi = cop0.enterErrorLevelException(
+        EeErrorExceptionCode::NonMaskableInterrupt, 0x80007000U, false);
+    check(nmi.entered && nmi.vectorAddress == 0xBFC00000U,
+          "NMI uses the fixed reset vector regardless of DEV");
+    const std::uint32_t savedErrorEpc = cop0.readRegister(EeCop0::ErrorEpc);
+    const auto nested = cop0.enterErrorLevelException(
+        EeErrorExceptionCode::Debug, 0x80008000U, false);
+    check(!nested.entered && nested.blockedByErrorLevel &&
+              cop0.readRegister(EeCop0::ErrorEpc) == savedErrorEpc,
+          "a second level-2 event cannot overwrite an active ErrorEPC");
+}
+
 void testEretErrorLevelAndBlockedEntry() {
     using namespace droidsx2::core::ps2;
     EeCop0 cop0;
@@ -230,6 +305,7 @@ int main() {
     testTlbRefillExceptionAndEret();
     testGeneralVectorBranchDelayAndNestedException();
     testExtendedInterruptEnablePrivilege();
+    testLevelTwoExceptionVectorsAndReturnPriority();
     testEretErrorLevelAndBlockedEntry();
 
     if (failures != 0) {
