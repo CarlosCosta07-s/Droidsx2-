@@ -158,6 +158,22 @@ constexpr std::int64_t signedValue64(std::uint64_t value) noexcept {
     return -1 - static_cast<std::int64_t>(~value);
 }
 
+constexpr std::int16_t signedValue16(std::uint16_t value) noexcept {
+    if ((value & 0x8000U) == 0U) {
+        return static_cast<std::int16_t>(value);
+    }
+    return static_cast<std::int16_t>(
+        -1 - static_cast<std::int16_t>(static_cast<std::uint16_t>(~value)));
+}
+
+constexpr std::int8_t signedValue8(std::uint8_t value) noexcept {
+    if ((value & 0x80U) == 0U) {
+        return static_cast<std::int8_t>(value);
+    }
+    return static_cast<std::int8_t>(
+        -1 - static_cast<std::int8_t>(static_cast<std::uint8_t>(~value)));
+}
+
 constexpr std::int32_t signedValue32(std::uint32_t value) noexcept {
     if ((value & 0x80000000U) == 0U) {
         return static_cast<std::int32_t>(value);
