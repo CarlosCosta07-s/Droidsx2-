@@ -704,21 +704,12 @@ fun VirtualControlsEditorScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    "AJUSTES DO GRUPO",
+                    "AJUSTES GERAIS",
                     style = TextStyle(
                         fontFamily = Ps2Fonts.Display,
                         fontSize = 10.sp,
                         letterSpacing = 1.5.sp,
                         color = Ps2Colors.Cyan
-                    )
-                )
-                Text(
-                    selectedGroup.label,
-                    style = TextStyle(
-                        fontFamily = Ps2Fonts.Ui,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 18.sp,
-                        color = Ps2Colors.TextPrimary
                     )
                 )
 
@@ -791,6 +782,27 @@ fun VirtualControlsEditorScreen(
                         steps = 26
                     )
                 }
+
+                Spacer(Modifier.height(8.dp))
+
+                Text(
+                    "AJUSTES DO GRUPO",
+                    style = TextStyle(
+                        fontFamily = Ps2Fonts.Display,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.5.sp,
+                        color = Ps2Colors.Cyan
+                    )
+                )
+                Text(
+                    selectedGroup.label,
+                    style = TextStyle(
+                        fontFamily = Ps2Fonts.Ui,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 18.sp,
+                        color = Ps2Colors.TextPrimary
+                    )
+                )
 
                 if (selectedGroup == VirtualControlGroup.DPAD) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
