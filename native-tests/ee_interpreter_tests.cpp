@@ -2371,8 +2371,8 @@ void testVu0Cop2RegisterAndMemoryTransfers() {
               storedHigh == 0x3F80000000000000ULL,
           "SQC2 reads the constant VF00 value rather than a writable backing slot");
 
-    check(state.gpr[8].low == 0xFFFFFFFFFFFFFF80ULL,
-          "CFC2 sign-extends the selected 16-bit VI register");
+    check(state.gpr[8].low == 0x000000000000FF80ULL,
+          "CFC2 zero-extends the selected 16-bit VI register");
     check(state.vu0.integerRegisters[4] == 0xCDEFU &&
               state.gpr[9].low == 0U,
           "CTC2 writes VI registers while VI00 remains hardwired to zero");
@@ -2569,6 +2569,39 @@ void testVu0Cop2ControlRegisters() {
               gpr[10].low == signExtend32ForTest(initialTpc) &&
               gpr[11].low == signExtend32ForTest(initialVpuStatus),
           "MAC, TPC and VPU_STAT ignore CTC2 writes and remain readable");
+
+    {
+        EeMemory resetMemory;
+        EeCop0 resetCop0;
+        resetCop0.reset();
+        EeMemoryBus resetBus(resetMemory, resetCop0);
+        EeInterpreter resetInterpreter(resetBus, resetCop0);
+
+        const std::uint32_t resetProgram[] = {
+            encodeCop2Transfer(0x06U, 1U, 28U), // CTC2 r1,FBRST: reset VU0
+            encodeCop2Transfer(0x02U, 2U, 29U), // CFC2 r2,VPU_STAT
+            encodeCop2Transfer(0x02U, 3U, 28U)  // CFC2 r3,FBRST
+        };
+        writeProgram(resetMemory, 0U, resetProgram,
+                     sizeof(resetProgram) / sizeof(resetProgram[0]));
+        resetInterpreter.stateForTesting().pc = 0x80000000U;
+        resetInterpreter.stateForTesting().gpr[1].low = 0x00000C02U;
+        resetInterpreter.stateForTesting().vu0.vpuStatus = 0x000001FFU;
+        resetInterpreter.stateForTesting().vu0.controlRegisters[12U] = 0x0000000CU;
+
+        for (std::size_t index = 0U;
+             index < sizeof(resetProgram) / sizeof(resetProgram[0]); ++index) {
+            check(resetInterpreter.step().status == EeStepStatus::Executed,
+                  "VU0 FBRST reset sequence executes");
+        }
+        check(resetInterpreter.state().vu0.vpuStatus == 0x00000100U &&
+                  resetInterpreter.state().gpr[2].low == 0x00000100U,
+              "VU0 reset clears its low status byte and preserves upper status bits");
+        check(resetInterpreter.state().vu0.controlRegisters[12U] == 0x00000C00U &&
+                  resetInterpreter.state().gpr[3].low == 0x00000C00U,
+              "VU0 reset clears FBRST strobe bits but retains configuration bits");
+    }
+
 }
 
 void testVu0CoprocessorUnusableReportsCop2() {

@@ -2195,7 +2195,7 @@ EeStepResult EeInterpreter::step() noexcept {
             break;
         case 0x02U: { // CFC2: read the VU0 integer or control register bank.
             if (rd < 16U) {
-                writeGpr(state_, rt, signExtend16(readVu0IntegerRegister(state_, rd)));
+                writeGpr(state_, rt, readVu0IntegerRegister(state_, rd));
                 break;
             }
 
@@ -2244,9 +2244,16 @@ EeStepResult EeInterpreter::step() noexcept {
                 state_.vu0.controlRegisters[4U] =
                     (value & 0x007FFFFFU) | 0x3F800000U;
                 break;
-            case 28U: // FBRST configuration bits; force/reset strobes are not executed.
+            case 28U: { // FBRST configuration bits and the VU0 register-reset strobe.
                 state_.vu0.controlRegisters[12U] = value & 0x00000C0CU;
+                if ((value & 0x00000002U) != 0U) {
+                    // The reset stops VU0 and clears its low status/command byte.
+                    // It does not emulate a pending microprogram or VIF0 handshake.
+                    state_.vu0.vpuStatus &= ~0x000000FFU;
+                    state_.vu0.controlRegisters[12U] &= ~0x000000FFU;
+                }
                 break;
+            }
             case 31U:
                 // CMSAR1 starts a VU1 microprogram; VU1 is not implemented yet.
                 return raiseException(EeExceptionCode::ReservedInstruction,
