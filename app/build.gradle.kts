@@ -143,6 +143,13 @@ android {
         }
     }
 
+    sourceSets {
+        named("main") {
+            assets.srcDir(layout.buildDirectory.dir("generated/armsx2SharedResources").get().asFile)
+            assets.srcDir(layout.buildDirectory.dir("generated/armsx2LicenseDocs").get().asFile)
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
