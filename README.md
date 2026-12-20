@@ -79,3 +79,5 @@ Hardware data catalog: [docs/ARMSX2_DATA_CATALOG.md](docs/ARMSX2_DATA_CATALOG.md
 
 ### EE DMAC — canais de scratchpad
 A implementação original do Droidsx2 agora inclui os canais D8 (scratchpad → RAM principal) e D9 (RAM principal → scratchpad) em modo normal. As transferências atualizam MADR/SADR/QWC, respeitam o wrap dos 16 KiB da scratchpad e passam por uma política comum de habilitação que combina DMAE, master-disable e D_PCR.PCE/CDE. Com PCE ativo, CDE pode manter um canal pendente sem bloquear outro canal habilitado; conclusão e erros continuam sinalizados pelo DMAC. Os modos chain, interleave, MFIFO e arbitragem temporal continuam pendentes.
+### VU0/COP2 — estado parcial
+O interpretador EE já suporta transferências QMFC2/QMTC2, CFC2/CTC2 para VI0–VI15, leitura de VPU_STAT, LQC2/SQC2 e os desvios BC2F/BC2T/BC2FL/BC2TL. Os desvios usam o bit 8 de VPU_STAT e têm cobertura para delay slot e branch-likely. Isso ainda não implementa a aritmética vetorial macro-mode, a atualização real das flags, os microprogramas VU0 ou a VU1.
