@@ -744,6 +744,55 @@ void testMmi1PackedAbsoluteCompareAndSaturatingOps() {
           "MMI1 packed operations preserve immutable GPR zero");
 }
 
+void testMmiHalfwordPairMultiplyAccumulate() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const auto encodeMmi = [](std::uint32_t rs, std::uint32_t rt,
+                              std::uint32_t rd, std::uint32_t sa,
+                              std::uint32_t function) noexcept {
+        return (0x1CU << 26U) | (rs << 21U) | (rt << 16U) |
+               (rd << 11U) | (sa << 6U) | function;
+    };
+    const std::uint32_t program[] = {
+        encodeMmi(1U, 2U, 3U, 17U, 0x09U), // PHMADH
+        encodeMmi(1U, 2U, 4U, 21U, 0x09U)  // PHMSBH
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[1] = {
+        0xFFFC0003FFFE0001ULL, 0xFFF80007FFFA0005ULL
+    };
+    interpreter.stateForTesting().gpr[2] = {
+        0xFFFBFFFC00030002ULL, 0xFFF7FFF800070006ULL
+    };
+
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "PHMADH executes");
+    check(interpreter.state().lo.low == 0xFFFFFFFAFFFFFFFCULL &&
+              interpreter.state().lo.high == 0xFFFFFFD6FFFFFFF4ULL &&
+              interpreter.state().hi.low == 0x0000001400000008ULL &&
+              interpreter.state().hi.high == 0x0000004800000010ULL,
+          "PHMADH stores pair sums and second products in the expected HI/LO lanes");
+    check(interpreter.state().gpr[3].low == 0x00000008FFFFFFFCULL &&
+              interpreter.state().gpr[3].high == 0x00000010FFFFFFF4ULL,
+          "PHMADH returns the selected pair sums in Rd");
+
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "PHMSBH executes");
+    check(interpreter.state().lo.low == 0x00000005FFFFFFF8ULL &&
+              interpreter.state().lo.high == 0x00000029FFFFFFB8ULL &&
+              interpreter.state().hi.low == 0xFFFFFFEB00000020ULL &&
+              interpreter.state().hi.high == 0xFFFFFFB700000080ULL,
+          "PHMSBH preserves the observed inverted second-product words");
+    check(interpreter.state().gpr[4].low == 0x00000020FFFFFFF8ULL &&
+              interpreter.state().gpr[4].high == 0x00000080FFFFFFB8ULL,
+          "PHMSBH returns the selected pair differences in Rd");
+}
+
 void testMmiHalfwordMultiplyAccumulate() {
     EeMemory memory;
     EeCop0 cop0;
@@ -1728,6 +1777,7 @@ int main() {
     testMmiUnsignedWordMultiplyAccumulate();
     testMmiSignedWordMultiplyAccumulate();
     testMmiHalfwordMultiplyAccumulate();
+    testMmiHalfwordPairMultiplyAccumulate();
     testMmiHalfwordMultiplyAndWordByHalfwordDivide();
     testMmi2Mmi3PackedShufflesAndCopies();
     testMmiSecondaryHiLoBankAndArithmetic();

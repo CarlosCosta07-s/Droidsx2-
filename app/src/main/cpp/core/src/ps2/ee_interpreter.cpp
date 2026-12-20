@@ -840,6 +840,43 @@ void executeMmiSignedWordMultiplyAccumulate(const EeGpr128& lhs,
     }
 }
 
+// PHMADH/PHMSBH perform pairwise signed halfword products. The second
+// product is also exposed in the adjacent HI/LO word; PHMSBH's inverted
+// second word is an observed R5900 behavior, not a generic arithmetic rule.
+void executeMmiHalfwordPairMultiply(const EeGpr128& lhs,
+                                    const EeGpr128& rhs,
+                                    bool subtractFirst,
+                                    bool invertSecond,
+                                    EeGpr128& hi,
+                                    EeGpr128& lo,
+                                    EeGpr128& result) noexcept {
+    for (std::uint32_t group = 0U; group < 4U; ++group) {
+        const std::uint32_t firstLane = group * 2U;
+        const std::int32_t firstProduct =
+            signedValue16(halfLane(lhs, firstLane)) *
+            signedValue16(halfLane(rhs, firstLane));
+        const std::int32_t secondProduct =
+            signedValue16(halfLane(lhs, firstLane + 1U)) *
+            signedValue16(halfLane(rhs, firstLane + 1U));
+        const std::uint32_t combined = static_cast<std::uint32_t>(
+            subtractFirst ? secondProduct - firstProduct
+                          : secondProduct + firstProduct);
+        const std::uint32_t second = invertSecond
+            ? ~static_cast<std::uint32_t>(secondProduct)
+            : static_cast<std::uint32_t>(secondProduct);
+        const bool writesHi = (group & 1U) != 0U;
+        const std::uint32_t destinationWord = (group / 2U) * 2U;
+        EeGpr128& destination = writesHi ? hi : lo;
+        setWordLane(destination, destinationWord, combined);
+        setWordLane(destination, destinationWord + 1U, second);
+    }
+
+    setWordLane(result, 0U, wordLane(lo, 0U));
+    setWordLane(result, 1U, wordLane(hi, 0U));
+    setWordLane(result, 2U, wordLane(lo, 2U));
+    setWordLane(result, 3U, wordLane(hi, 2U));
+}
+
 // PMADDH/PMSUBH multiply all eight signed halfword lanes and accumulate
 // each 32-bit product in its assigned HI or LO word lane.
 void executeMmiHalfwordMultiplyAccumulate(const EeGpr128& lhs,
@@ -1918,7 +1955,13 @@ EeStepResult EeInterpreter::step() noexcept {
                 const EeGpr128 lhs = rs == 0U ? EeGpr128{} : state_.gpr[rs];
                 const EeGpr128 rhs = rt == 0U ? EeGpr128{} : state_.gpr[rt];
                 EeGpr128 result{};
-                if (shift == 16U) { // PMADDH
+                if (shift == 17U) { // PHMADH
+                    executeMmiHalfwordPairMultiply(
+                        lhs, rhs, false, false, state_.hi, state_.lo, result);
+                } else if (shift == 21U) { // PHMSBH
+                    executeMmiHalfwordPairMultiply(
+                        lhs, rhs, true, true, state_.hi, state_.lo, result);
+                } else if (shift == 16U) { // PMADDH
                     executeMmiHalfwordMultiplyAccumulate(
                         lhs, rhs, false, state_.hi, state_.lo, result);
                 } else if (shift == 20U) { // PMSUBH
