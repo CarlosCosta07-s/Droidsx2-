@@ -3728,6 +3728,83 @@ void testSif0DmaInvalidDestinationPreservesIopFifo() {
           "invalid SIF0 destination raises BEIS without consuming source FIFO");
 }
 
+void verifySif1SourceTag(
+    std::uint32_t tagAddress,
+    std::uint32_t tagId,
+    std::uint32_t dataAddress,
+    bool inlinePayload,
+    std::uint32_t nextTagAddress,
+    std::uint64_t payloadLow,
+    std::uint64_t payloadHigh,
+    const std::array<std::uint32_t, 4U>& expected,
+    const char* description) {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    constexpr std::uint32_t dmacBase = 0xA0000000U;
+
+    const std::uint32_t header = 1U | (tagId << 28U);
+    const std::uint64_t tagLow =
+        static_cast<std::uint64_t>(header) |
+        (static_cast<std::uint64_t>(dataAddress) << 32U);
+    writeDmaTestQword(memory, tagAddress, tagLow, 0U,
+                      "seed SIF1 source-chain descriptor");
+    const std::uint32_t payloadAddress =
+        inlinePayload ? tagAddress + 16U : dataAddress;
+    writeDmaTestQword(memory, payloadAddress, payloadLow, payloadHigh,
+                      "seed SIF1 source-chain payload");
+    if (nextTagAddress != 0U) {
+        writeDmaTestQword(memory, nextTagAddress, 7U << 28U, 0U,
+                          "seed SIF1 END continuation descriptor");
+    }
+
+    check(bus.write32(dmacBase | EeDmac::kControl, 1U).succeeded() &&
+              bus.write32(dmacBase | EeDmac::kSif1Tadr, tagAddress).succeeded() &&
+              bus.write32(dmacBase | EeDmac::kSif1Qwc, 0U).succeeded() &&
+              bus.write32(dmacBase | EeDmac::kSif1Chcr,
+                          EeDmac::kChcrStartMask | (1U << 2U)).succeeded(),
+          "start D6 source-chain tag scenario");
+
+    std::array<std::uint32_t, 4U> received{};
+    check(!bus.dmacUnit().sif1TransferActive() &&
+              bus.iopBus().sif().popSif1ForIop(
+                  received.data(), received.size()) == received.size() &&
+              received == expected,
+          description);
+    check(bus.iopBus().sif().sif1WordsAvailable() == 0U,
+          "SIF1 tag scenario consumes exactly one payload QW");
+}
+
+void testSif1SourceTagVariantsAndUnsupportedCallRetFallback() {
+    verifySif1SourceTag(
+        0x00026000U, 0U, 0x00027000U, false, 0U,
+        0x0123456789ABCDEFULL, 0xFEDCBA9876543210ULL,
+        {0x89ABCDEFU, 0x01234567U, 0x76543210U, 0xFEDCBA98U},
+        "REFE transfers its external QW and ends the chain");
+    verifySif1SourceTag(
+        0x00028000U, 2U, 0x00029000U, true, 0x00029000U,
+        0xA1A2A3A4B1B2B3B4ULL, 0xC1C2C3C4D1D2D3D4ULL,
+        {0xB1B2B3B4U, 0xA1A2A3A4U, 0xD1D2D3D4U, 0xC1C2C3C4U},
+        "NEXT transfers inline data then branches to ADDR");
+    verifySif1SourceTag(
+        0x0002A000U, 3U, 0x0002B000U, false, 0x0002A010U,
+        0x1020304050607080ULL, 0x90A0B0C0D0E0F000ULL,
+        {0x50607080U, 0x10203040U, 0xD0E0F000U, 0x90A0B0C0U},
+        "REF transfers external data then follows the sequential tag");
+    verifySif1SourceTag(
+        0x0002C000U, 5U, 0x0002D000U, false, 0U,
+        0x1122334455667788ULL, 0x99AABBCCDDEEFF00ULL,
+        {0x55667788U, 0x11223344U, 0xDDEEFF00U, 0x99AABBCCU},
+        "CALL follows the PCSX2 SIF1 unsupported-ID termination path");
+    verifySif1SourceTag(
+        0x0002E000U, 6U, 0x0002F000U, false, 0U,
+        0x0123456789ABCDEFULL, 0xFEDCBA9876543210ULL,
+        {0x89ABCDEFU, 0x01234567U, 0x76543210U, 0xFEDCBA98U},
+        "RET follows the PCSX2 SIF1 unsupported-ID termination path");
+}
+
 void testSif1EeDmaSourceChainStreamsCntThenEndPayload() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -4388,6 +4465,7 @@ int main() {
     testSif0EeDmaNormalTransferConsumesIopFifo();
     testSif0DmaStallsOnShortFifoAndResumesWithoutLosingData();
     testSif0DmaInvalidDestinationPreservesIopFifo();
+    testSif1SourceTagVariantsAndUnsupportedCallRetFallback();
     testSif1EeDmaSourceChainStreamsCntThenEndPayload();
     testSif1EeDmaSourceChainStallsAndResumesOnFifoBackpressure();
     testSif1EeDmaSourceChainTteForwardsTagBeforePayload();

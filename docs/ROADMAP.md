@@ -198,10 +198,12 @@ Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte 
 - [ ] Completar TTE no caminho VIF1, temporização/arbitragem entre canais, interleave e MFIFO.
 
 - [x] Implementar a primeira fatia EE D5/SIF0 destination-chain: tags CNT/CNTS/END, transferência de QWs, conclusão END/TIE+IRQ e retomada após FIFO underflow.
-- [ ] Completar IDs de tag restantes, efeitos colaterais verificados de SIF_CTRL, DMA SIF2 bidirecional/PGIF, arbitragem e temporização real.
+- [x] Cobrir os seis IDs tratados pelo source-chain D6 (REFE/CNT/NEXT/REF/REFS/END) e fixar CALL/RET no fallback de encerramento observado no PCSX2.
+- [ ] Completar efeitos colaterais verificados de SIF_CTRL, DMA SIF2 bidirecional/PGIF, arbitragem e temporização real.
 
-- [x] Implementar a primeira fatia EE D6/SIF1 source-chain: REFE/CNT/NEXT/REF/END, atualização de TADR/MADR, TTE, TIE+IRQ e backpressure com retomada; testar também a entrega de um pacote à IOP DMA10.
-- [ ] Completar REFS/CALL/RET, gate STADR, integração DMA2/PGIF, arbitragem global EE↔IOP e temporização real do SIF.
+- [x] Implementar e cobrir EE D6/SIF1 source-chain: REFE/CNT/NEXT/REF/REFS/END, atualização de TADR/MADR, TTE, TIE+IRQ, REFS/D_STADR e backpressure com retomada; testar também a entrega de um pacote à IOP DMA10.
+- [x] Validar REFS/D_STADR e a semântica de fim para IDs CALL/RET não tratados pelo helper SIF1 do PCSX2.
+- [ ] Implementar a máquina de estados SIF2/IOP DMA2+PGIF, arbitragem global EE↔IOP e temporização real do SIF.
 
 - [x] Cobrir ponta a ponta IOP DMA9 → FIFO SIF0 → EE D5 → RAM EE com descritor em RAM IOP, tag END, dois QWs de payload e IRQ DMA9.
 - [ ] Expandir o teste integrado para retomada por backpressure entre os processadores e validar arbitragem/ciclos reais.

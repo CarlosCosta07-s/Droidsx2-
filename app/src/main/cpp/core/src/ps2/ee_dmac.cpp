@@ -815,9 +815,14 @@ void EeDmac::serviceSif1(
                 stopAfterPayload = true;
                 break;
             default:
-                // REFS/CALL/RET require additional stall/return-stack state.
-                failSif1Transfer();
-                return;
+                // The PCSX2 SIF1 source-chain helper ends on unsupported IDs
+                // while retaining ADDR as MADR and the current tag as TADR.
+                // This covers CALL/RET on this path without inventing an
+                // address-stack implementation that SIF1 does not use here.
+                selectedDataAddress = tagDataAddress;
+                selectedTagAddress = tagAddress;
+                stopAfterPayload = true;
+                break;
             }
 
             if ((selectedDataAddress &
