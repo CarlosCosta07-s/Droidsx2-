@@ -56,6 +56,12 @@ std::uint32_t encodeCop2Transfer(std::uint32_t operation,
            (rt << 16U) | (fs << 11U);
 }
 
+std::uint32_t encodeCop2Branch(std::uint32_t condition,
+                               std::uint16_t offset) {
+    return (0x12U << 26U) | (0x08U << 21U) |
+           (condition << 16U) | offset;
+}
+
 void writeProgram(EeMemory& memory, std::uint32_t physicalBase,
                   const std::uint32_t* program, std::size_t count) {
     for (std::size_t index = 0; index < count; ++index) {
@@ -2365,6 +2371,120 @@ void testVu0Cop2RegisterAndMemoryTransfers() {
           "CTC2 writes VI registers while VI00 remains hardwired to zero");
 }
 
+void testVu0Cop2ConditionalBranches() {
+    {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        EeMemoryBus bus(memory, cop0);
+        EeInterpreter interpreter(bus, cop0);
+
+        const std::uint32_t program[] = {
+            encodeCop2Transfer(0x02U, 5U, 29U), // CFC2 r5,VPU_STAT
+            encodeCop2Branch(0x01U, 2U),        // BC2T target=PC+12
+            encodeI(0x09U, 0U, 1U, 11),          // delay slot
+            encodeI(0x09U, 0U, 2U, 22),          // skipped
+            encodeI(0x09U, 0U, 3U, 33)           // branch target
+        };
+        writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+        interpreter.stateForTesting().pc = 0x80000000U;
+        interpreter.stateForTesting().vu0.vpuStatus = 1U << 8U;
+
+        check(interpreter.step().status == EeStepStatus::Executed &&
+                  interpreter.state().gpr[5].low == 0x100U,
+              "CFC2 reads the modeled VPU_STAT control register");
+        check(interpreter.step().status == EeStepStatus::Executed &&
+                  interpreter.state().branchPending,
+              "BC2T schedules a taken branch when VPU_STAT bit 8 is set");
+        check(interpreter.step().status == EeStepStatus::Executed &&
+                  interpreter.state().gpr[1].low == 11U &&
+                  interpreter.state().pc == 0x80000010U,
+              "BC2T executes its delay slot before redirecting to the target");
+        check(interpreter.step().status == EeStepStatus::Executed &&
+                  interpreter.state().gpr[3].low == 33U &&
+                  interpreter.state().gpr[2].low == 0U,
+              "BC2T continues at the target without executing fall-through code");
+    }
+
+    {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        EeMemoryBus bus(memory, cop0);
+        EeInterpreter interpreter(bus, cop0);
+
+        const std::uint32_t program[] = {
+            encodeCop2Branch(0x03U, 2U),        // BC2TL; false, so annul delay slot
+            encodeI(0x09U, 0U, 1U, 11),
+            encodeI(0x09U, 0U, 2U, 22)
+        };
+        writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+        interpreter.stateForTesting().pc = 0x80000000U;
+
+        check(interpreter.step().status == EeStepStatus::Executed &&
+                  !interpreter.state().branchPending &&
+                  interpreter.state().pc == 0x80000008U,
+              "BC2TL annuls the delay slot when its condition is false");
+        check(interpreter.step().status == EeStepStatus::Executed &&
+                  interpreter.state().gpr[1].low == 0U &&
+                  interpreter.state().gpr[2].low == 22U,
+              "BC2TL resumes at fall-through after annulling the delay slot");
+    }
+
+    {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        EeMemoryBus bus(memory, cop0);
+        EeInterpreter interpreter(bus, cop0);
+
+        const std::uint32_t program[] = {
+            encodeCop2Branch(0x00U, 1U),        // BC2F; false condition, taken
+            encodeI(0x09U, 0U, 1U, 11),          // delay slot
+            encodeI(0x09U, 0U, 2U, 22)           // target
+        };
+        writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+        interpreter.stateForTesting().pc = 0x80000000U;
+
+        check(interpreter.step().status == EeStepStatus::Executed &&
+                  interpreter.state().branchPending,
+              "BC2F branches when VPU_STAT bit 8 is clear");
+        check(interpreter.step().status == EeStepStatus::Executed &&
+                  interpreter.state().gpr[1].low == 11U &&
+                  interpreter.state().pc == 0x80000008U,
+              "BC2F preserves its ordinary branch delay slot");
+        check(interpreter.step().status == EeStepStatus::Executed &&
+                  interpreter.state().gpr[2].low == 22U,
+              "BC2F reaches its branch target");
+    }
+
+    {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        EeMemoryBus bus(memory, cop0);
+        EeInterpreter interpreter(bus, cop0);
+
+        const std::uint32_t program[] = {
+            encodeCop2Branch(0x02U, 1U),        // BC2FL; true, so annul delay slot
+            encodeI(0x09U, 0U, 1U, 11),
+            encodeI(0x09U, 0U, 2U, 22)
+        };
+        writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+        interpreter.stateForTesting().pc = 0x80000000U;
+        interpreter.stateForTesting().vu0.vpuStatus = 1U << 8U;
+
+        check(interpreter.step().status == EeStepStatus::Executed &&
+                  !interpreter.state().branchPending &&
+                  interpreter.state().pc == 0x80000008U,
+              "BC2FL annuls the delay slot when its condition is true");
+        check(interpreter.step().status == EeStepStatus::Executed &&
+                  interpreter.state().gpr[1].low == 0U &&
+                  interpreter.state().gpr[2].low == 22U,
+              "BC2FL resumes at fall-through after annulling the delay slot");
+    }
+}
+
 void testVu0CoprocessorUnusableReportsCop2() {
     EeMemory memory;
     EeCop0 cop0;
@@ -2421,6 +2541,7 @@ int main() {
     testCop1ConversionsAccumulatorAndExceptionFlags();
     testCop1BranchDelayAndCoprocessorUnusable();
     testVu0Cop2RegisterAndMemoryTransfers();
+    testVu0Cop2ConditionalBranches();
     testVu0CoprocessorUnusableReportsCop2();
     testBiosMmi3PorInstruction();
     testBranchDelaySlot();
