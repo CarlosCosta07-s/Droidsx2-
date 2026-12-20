@@ -5003,6 +5003,37 @@ void testScratchpadDmaHonorsGlobalEnableAndRejectsInvalidMainRam() {
     check(memory.read64(0x00100020U, value) && value == kScratchSeed,
           "D8 resumes and transfers after global DMAE is enabled");
 
+    // The master-disable gate must hold a D9 request without partially writing SPR.
+    constexpr std::uint32_t kDmacEnableWrite =
+        kUncached | EeDmac::kEnableWrite;
+    check(bus.write32(kDmacEnableWrite, EeDmac::kMasterDisableMask).succeeded(),
+          "set the DMAC master-disable gate");
+    check(bus.write32(kD9Madr, 0x00100000U).succeeded() &&
+              bus.write32(kD9Qwc, 1U).succeeded() &&
+              bus.write32(kD9Sadr, 0U).succeeded() &&
+              bus.write32(kD9Chcr, EeDmac::kChcrStartMask).succeeded(),
+          "start D9 while the DMAC master-disable gate is set");
+    bus.advanceCycles(1U);
+    check(bus.read32(kD9Qwc, reg).succeeded() && reg == 1U &&
+              bus.read32(kD9Chcr, reg).succeeded() &&
+              (reg & EeDmac::kChcrStartMask) != 0U &&
+              memory.read64(EeMemory::kScratchpadBase, value) &&
+              value == kScratchSeed,
+          "master-disable holds D9 without consuming QWC or modifying scratchpad");
+    check(bus.write32(kDmacEnableWrite, 0U).succeeded(),
+          "release the DMAC master-disable gate");
+    bus.advanceCycles(1U);
+    check(memory.read64(EeMemory::kScratchpadBase, value) && value == kMainSeed &&
+              bus.read32(kD9Qwc, reg).succeeded() && reg == 0U &&
+              bus.read32(kD9Chcr, reg).succeeded() &&
+              (reg & EeDmac::kChcrStartMask) == 0U,
+          "D9 resumes from the saved quadword and completes after master-enable");
+
+    // Restore the scratchpad seed so the invalid-source check below can prove
+    // that a rejected transfer does not overwrite its destination.
+    check(memory.write64(EeMemory::kScratchpadBase, kScratchSeed),
+          "restore scratchpad sentinel before the invalid D9 source test");
+
     // Both channels must fail before touching data outside the EE's physical RAM.
     check(bus.write32(kDmacStatus, 1U << 15U).succeeded(),
           "clear the previous DMAC bus-error flag");

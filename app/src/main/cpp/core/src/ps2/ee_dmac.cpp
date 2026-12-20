@@ -1206,7 +1206,6 @@ void EeDmac::serviceScratchpad(
     // These channels have independent request state. The fixed service order
     // is deterministic until the global DMAC arbitration model is implemented.
     const auto transfer = [&](bool scratchpadToMain,
-                              std::uint32_t& chcr,
                               std::uint32_t& madr,
                               std::uint32_t& qwc,
                               std::uint32_t& sadr,
@@ -1247,15 +1246,14 @@ void EeDmac::serviceScratchpad(
             if (scratchpadToMain) completeSprFromTransfer();
             else completeSprToTransfer();
         }
-        (void)chcr;
     };
 
     if (sprFromTransferActive_) {
-        transfer(true, sprFromChcr_, sprFromMadr_, sprFromQwc_,
+        transfer(true, sprFromMadr_, sprFromQwc_,
                  sprFromSadr_, sprFromTransferRemaining_, sprFromTransferActive_);
     }
     if (sprToTransferActive_) {
-        transfer(false, sprToChcr_, sprToMadr_, sprToQwc_,
+        transfer(false, sprToMadr_, sprToQwc_,
                  sprToSadr_, sprToTransferRemaining_, sprToTransferActive_);
     }
 }

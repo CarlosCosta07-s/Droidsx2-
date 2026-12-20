@@ -35,7 +35,7 @@ EeArm64CodeImage makeImage(EeMemoryBus& bus, std::uint32_t address) {
 void testScopeGuardLifecycle() {
     int cleanupCalls = 0;
     {
-        auto guard = common::ScopeGuard(
+        auto guard = droidsx2::core::common::ScopeGuard(
             [&cleanupCalls]() noexcept { ++cleanupCalls; });
         check(guard.active(), "scope guard starts active");
     }
@@ -43,7 +43,7 @@ void testScopeGuardLifecycle() {
           "scope guard executes cleanup when leaving scope");
 
     {
-        auto guard = common::ScopeGuard(
+        auto guard = droidsx2::core::common::ScopeGuard(
             [&cleanupCalls]() noexcept { ++cleanupCalls; });
         guard.dismiss();
     }
@@ -51,7 +51,7 @@ void testScopeGuardLifecycle() {
           "dismiss prevents cleanup after ownership is transferred");
 
     {
-        auto guard = common::ScopeGuard(
+        auto guard = droidsx2::core::common::ScopeGuard(
             [&cleanupCalls]() noexcept { ++cleanupCalls; });
         guard.run();
         guard.run();
@@ -60,7 +60,7 @@ void testScopeGuardLifecycle() {
           "explicit run executes cleanup exactly once");
 
     {
-        auto original = common::ScopeGuard(
+        auto original = droidsx2::core::common::ScopeGuard(
             [&cleanupCalls]() noexcept { ++cleanupCalls; });
         auto moved = std::move(original);
         check(!original.active() && moved.active(),
