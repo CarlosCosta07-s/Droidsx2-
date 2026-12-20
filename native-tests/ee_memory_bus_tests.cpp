@@ -4858,6 +4858,183 @@ void testSif1DmaInvalidSourceRaisesBusError() {
           "invalid SIF1 source terminates with BEIS without writing the IOP FIFO");
 }
 
+void testScratchpadDmaNormalTransfersBothDirectionsAndWrap() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t kUncached = 0xA0000000U;
+    constexpr std::uint32_t kDmacControl = kUncached | EeDmac::kControl;
+    constexpr std::uint32_t kDmacStatus = kUncached | EeDmac::kStatus;
+    constexpr std::uint32_t kD8Chcr = kUncached | EeDmac::kSprFromChcr;
+    constexpr std::uint32_t kD8Madr = kUncached | EeDmac::kSprFromMadr;
+    constexpr std::uint32_t kD8Qwc = kUncached | EeDmac::kSprFromQwc;
+    constexpr std::uint32_t kD8Sadr = kUncached | EeDmac::kSprFromSadr;
+    constexpr std::uint32_t kD9Chcr = kUncached | EeDmac::kSprToChcr;
+    constexpr std::uint32_t kD9Madr = kUncached | EeDmac::kSprToMadr;
+    constexpr std::uint32_t kD9Qwc = kUncached | EeDmac::kSprToQwc;
+    constexpr std::uint32_t kD9Sadr = kUncached | EeDmac::kSprToSadr;
+
+    check(bus.write32(kDmacControl, 1U).succeeded(),
+          "enable the EE DMAC before scratchpad transfers");
+
+    // D8 copies the scratchpad into main RAM and wraps SADR at 16 KiB.
+    constexpr std::uint32_t kD8Destination = 0x00100000U;
+    const std::uint64_t d8FirstLow = 0x8877665544332211ULL;
+    const std::uint64_t d8FirstHigh = 0x0F1E2D3C4B5A6978ULL;
+    const std::uint64_t d8SecondLow = 0xFFEEDDCCBBAA0099ULL;
+    const std::uint64_t d8SecondHigh = 0x1020304050607080ULL;
+    check(memory.write64(EeMemory::kScratchpadBase + 0x3FF0U, d8FirstLow) &&
+              memory.write64(EeMemory::kScratchpadBase + 0x3FF8U, d8FirstHigh) &&
+              memory.write64(EeMemory::kScratchpadBase, d8SecondLow) &&
+              memory.write64(EeMemory::kScratchpadBase + 8U, d8SecondHigh),
+          "seed D8 source quadwords at the scratchpad end and beginning");
+
+    check(bus.write32(kD8Madr, kD8Destination).succeeded() &&
+              bus.write32(kD8Qwc, 2U).succeeded() &&
+              bus.write32(kD8Sadr, 0x3FF0U).succeeded() &&
+              bus.write32(kD8Chcr, EeDmac::kChcrStartMask).succeeded(),
+          "start D8 normal-mode scratchpad-to-main-RAM transfer");
+    bus.advanceCycles(1U);
+
+    std::uint64_t value = 0U;
+    check(memory.read64(kD8Destination, value) && value == d8FirstLow &&
+              memory.read64(kD8Destination + 8U, value) && value == d8FirstHigh &&
+              memory.read64(kD8Destination + 16U, value) && value == d8SecondLow &&
+              memory.read64(kD8Destination + 24U, value) && value == d8SecondHigh,
+          "D8 copies two complete quadwords across the scratchpad wrap");
+    std::uint32_t reg = 0U;
+    check(bus.read32(kD8Madr, reg).succeeded() && reg == kD8Destination + 32U &&
+              bus.read32(kD8Sadr, reg).succeeded() && reg == 0x10U &&
+              bus.read32(kD8Qwc, reg).succeeded() && reg == 0U,
+          "D8 advances MADR, wraps SADR and retires QWC");
+    check(bus.read32(kD8Chcr, reg).succeeded() &&
+              (reg & EeDmac::kChcrStartMask) == 0U &&
+              bus.read32(kDmacStatus, reg).succeeded() && (reg & (1U << 8U)) != 0U,
+          "D8 clears STR and latches the channel-8 completion flag");
+
+    check(bus.write32(kDmacStatus, 1U << 8U).succeeded(),
+          "acknowledge the D8 completion flag");
+    check(bus.read32(kDmacStatus, reg).succeeded() && (reg & (1U << 8U)) == 0U,
+          "D8 completion flag obeys DMAC_STAT write-one-to-clear");
+
+    // D9 copies main RAM into the scratchpad, using the same circular SADR window.
+    constexpr std::uint32_t kD9Source = 0x00200000U;
+    const std::uint64_t d9FirstLow = 0xAABBCCDDEEFF0011ULL;
+    const std::uint64_t d9FirstHigh = 0x2233445566778899ULL;
+    const std::uint64_t d9SecondLow = 0xDEADBEEFCAFEBABEULL;
+    const std::uint64_t d9SecondHigh = 0x0123456789ABCDEFULL;
+    check(memory.write64(kD9Source, d9FirstLow) &&
+              memory.write64(kD9Source + 8U, d9FirstHigh) &&
+              memory.write64(kD9Source + 16U, d9SecondLow) &&
+              memory.write64(kD9Source + 24U, d9SecondHigh),
+          "seed D9 main-RAM source quadwords");
+
+    check(bus.write32(kD9Madr, kD9Source).succeeded() &&
+              bus.write32(kD9Qwc, 2U).succeeded() &&
+              bus.write32(kD9Sadr, 0x3FF0U).succeeded() &&
+              bus.write32(kD9Chcr, EeDmac::kChcrStartMask).succeeded(),
+          "start D9 normal-mode main-RAM-to-scratchpad transfer");
+    bus.advanceCycles(1U);
+
+    check(memory.read64(EeMemory::kScratchpadBase + 0x3FF0U, value) &&
+              value == d9FirstLow &&
+              memory.read64(EeMemory::kScratchpadBase + 0x3FF8U, value) &&
+              value == d9FirstHigh &&
+              memory.read64(EeMemory::kScratchpadBase, value) &&
+              value == d9SecondLow &&
+              memory.read64(EeMemory::kScratchpadBase + 8U, value) &&
+              value == d9SecondHigh,
+          "D9 writes two main-RAM quadwords across the scratchpad wrap");
+    check(bus.read32(kD9Madr, reg).succeeded() && reg == kD9Source + 32U &&
+              bus.read32(kD9Sadr, reg).succeeded() && reg == 0x10U &&
+              bus.read32(kD9Qwc, reg).succeeded() && reg == 0U,
+          "D9 advances MADR, wraps SADR and retires QWC");
+    check(bus.read32(kD9Chcr, reg).succeeded() &&
+              (reg & EeDmac::kChcrStartMask) == 0U &&
+              bus.read32(kDmacStatus, reg).succeeded() && (reg & (1U << 9U)) != 0U,
+          "D9 clears STR and latches the channel-9 completion flag");
+}
+
+void testScratchpadDmaHonorsGlobalEnableAndRejectsInvalidMainRam() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t kUncached = 0xA0000000U;
+    constexpr std::uint32_t kDmacControl = kUncached | EeDmac::kControl;
+    constexpr std::uint32_t kDmacStatus = kUncached | EeDmac::kStatus;
+    constexpr std::uint32_t kD8Chcr = kUncached | EeDmac::kSprFromChcr;
+    constexpr std::uint32_t kD8Madr = kUncached | EeDmac::kSprFromMadr;
+    constexpr std::uint32_t kD8Qwc = kUncached | EeDmac::kSprFromQwc;
+    constexpr std::uint32_t kD8Sadr = kUncached | EeDmac::kSprFromSadr;
+    constexpr std::uint32_t kD9Chcr = kUncached | EeDmac::kSprToChcr;
+    constexpr std::uint32_t kD9Madr = kUncached | EeDmac::kSprToMadr;
+    constexpr std::uint32_t kD9Qwc = kUncached | EeDmac::kSprToQwc;
+    constexpr std::uint32_t kD9Sadr = kUncached | EeDmac::kSprToSadr;
+
+    constexpr std::uint32_t kInvalidMainRam = 0x02000000U;
+    constexpr std::uint64_t kScratchSeed = 0xCAFEBABE12345678ULL;
+    constexpr std::uint64_t kMainSeed = 0x0123456789ABCDEFULL;
+    check(memory.write64(EeMemory::kScratchpadBase, kScratchSeed) &&
+              memory.write64(0x00100000U, kMainSeed),
+          "seed source data for DMA enable and address validation tests");
+
+    // A request remains pending while global DMAE is clear and runs after it is enabled.
+    check(bus.write32(kD8Madr, 0x00100020U).succeeded() &&
+              bus.write32(kD8Qwc, 1U).succeeded() &&
+              bus.write32(kD8Sadr, 0U).succeeded() &&
+              bus.write32(kD8Chcr, EeDmac::kChcrStartMask).succeeded(),
+          "start D8 while the global DMAC gate is disabled");
+    bus.advanceCycles(1U);
+    std::uint32_t reg = 0U;
+    check(bus.read32(kD8Qwc, reg).succeeded() && reg == 1U &&
+              (bus.read32(kD8Chcr, reg).succeeded() &&
+               (reg & EeDmac::kChcrStartMask) != 0U),
+          "D8 remains active without consuming QWC while DMAC is disabled");
+    check(bus.write32(kDmacControl, 1U).succeeded(),
+          "enable DMACE after the D8 request is pending");
+    bus.advanceCycles(1U);
+    std::uint64_t value = 0U;
+    check(memory.read64(0x00100020U, value) && value == kScratchSeed,
+          "D8 resumes and transfers after global DMAE is enabled");
+
+    // Both channels must fail before touching data outside the EE's physical RAM.
+    check(bus.write32(kDmacStatus, 1U << 15U).succeeded(),
+          "clear the previous DMAC bus-error flag");
+    check(bus.write32(kD8Madr, kInvalidMainRam).succeeded() &&
+              bus.write32(kD8Qwc, 1U).succeeded() &&
+              bus.write32(kD8Sadr, 0U).succeeded() &&
+              bus.write32(kD8Chcr, EeDmac::kChcrStartMask).succeeded(),
+          "start D8 with an invalid main-RAM destination");
+    bus.advanceCycles(1U);
+    check(bus.read32(kD8Chcr, reg).succeeded() &&
+              (reg & EeDmac::kChcrStartMask) == 0U &&
+              bus.read32(kDmacStatus, reg).succeeded() &&
+              (reg & EeDmac::kBusErrorInterruptMask) != 0U,
+          "D8 rejects an invalid destination and raises DMAC BEIS");
+
+    check(bus.write32(kDmacStatus, 1U << 15U).succeeded(),
+          "clear D8 bus error before testing D9");
+    check(bus.write32(kD9Madr, kInvalidMainRam).succeeded() &&
+              bus.write32(kD9Qwc, 1U).succeeded() &&
+              bus.write32(kD9Sadr, 0U).succeeded() &&
+              bus.write32(kD9Chcr, EeDmac::kChcrStartMask).succeeded(),
+          "start D9 with an invalid main-RAM source");
+    bus.advanceCycles(1U);
+    check(bus.read32(kD9Chcr, reg).succeeded() &&
+              (reg & EeDmac::kChcrStartMask) == 0U &&
+              bus.read32(kDmacStatus, reg).succeeded() &&
+              (reg & EeDmac::kBusErrorInterruptMask) != 0U,
+          "D9 rejects an invalid source and raises DMAC BEIS");
+    check(memory.read64(EeMemory::kScratchpadBase, value) && value == kScratchSeed,
+          "invalid D9 source leaves its scratchpad destination untouched");
+}
+
 void testBootstrapMmioAndEeRootCounters() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -4927,6 +5104,8 @@ int main() {
     testSif2D7CompletionRaisesMaskedEeDmacInterrupt();
     testSif2D7StallsOnEmptyAndFullFifo();
     testSif2NormalDmaBothDirectionsAndFifoBackpressure();
+    testScratchpadDmaNormalTransfersBothDirectionsAndWrap();
+    testScratchpadDmaHonorsGlobalEnableAndRejectsInvalidMainRam();
     testSif1SourceTagVariantsAndUnsupportedCallRetFallback();
     testSif1EeDmaSourceChainStreamsCntThenEndPayload();
     testSif1EeDmaSourceChainStallsAndResumesOnFifoBackpressure();

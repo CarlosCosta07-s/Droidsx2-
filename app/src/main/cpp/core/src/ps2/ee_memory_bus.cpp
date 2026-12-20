@@ -758,6 +758,10 @@ void EeMemoryBus::serviceDmac() noexcept {
         &EeMemoryBus::readDmaQword,
         &EeMemoryBus::writeSif1FifoQword,
         &EeMemoryBus::getSif1FifoFreeQwords);
+    dmac_.serviceScratchpad(
+        this,
+        &EeMemoryBus::readDmaQword,
+        &EeMemoryBus::writeDmaQword);
 }
 
 void EeMemoryBus::applyGifAdWrite(

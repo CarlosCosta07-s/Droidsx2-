@@ -75,3 +75,7 @@ O repositório está licenciado sob AGPL-3.0. Qualquer futura adaptação de có
 
 
 Hardware data catalog: [docs/ARMSX2_DATA_CATALOG.md](docs/ARMSX2_DATA_CATALOG.md).
+
+
+### EE DMAC — canais de scratchpad
+A implementação original do Droidsx2 agora inclui os canais D8 (scratchpad → RAM principal) e D9 (RAM principal → scratchpad) em modo normal. As transferências atualizam MADR/SADR/QWC, respeitam o wrap dos 16 KiB da scratchpad, o gate global DMAE e o master-disable, e sinalizam conclusão ou erro pelo DMAC. Os modos chain, interleave, MFIFO e arbitragem temporal continuam pendentes.

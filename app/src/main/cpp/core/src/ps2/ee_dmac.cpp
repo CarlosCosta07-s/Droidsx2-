@@ -79,6 +79,18 @@ void EeDmac::reset() noexcept {
     sif2Qwc_ = 0U;
     sif2TransferRemaining_ = 0U;
     sif2TransferActive_ = false;
+    sprFromChcr_ = 0U;
+    sprFromMadr_ = 0U;
+    sprFromQwc_ = 0U;
+    sprFromSadr_ = 0U;
+    sprFromTransferRemaining_ = 0U;
+    sprFromTransferActive_ = false;
+    sprToChcr_ = 0U;
+    sprToMadr_ = 0U;
+    sprToQwc_ = 0U;
+    sprToSadr_ = 0U;
+    sprToTransferRemaining_ = 0U;
+    sprToTransferActive_ = false;
     sif1TransferActive_ = false;
     sif1ChainModeActive_ = false;
     sif1TagLoaded_ = false;
@@ -141,6 +153,14 @@ bool EeDmac::registerValue(
     case kSif2Chcr: value = sif2Chcr_; return true;
     case kSif2Madr: value = sif2Madr_; return true;
     case kSif2Qwc: value = sif2Qwc_; return true;
+    case kSprFromChcr: value = sprFromChcr_; return true;
+    case kSprFromMadr: value = sprFromMadr_; return true;
+    case kSprFromQwc: value = sprFromQwc_; return true;
+    case kSprFromSadr: value = sprFromSadr_; return true;
+    case kSprToChcr: value = sprToChcr_; return true;
+    case kSprToMadr: value = sprToMadr_; return true;
+    case kSprToQwc: value = sprToQwc_; return true;
+    case kSprToSadr: value = sprToSadr_; return true;
     case kGifChcr: value = gifChcr_; return true;
     case kGifMadr: value = gifMadr_; return true;
     case kGifQwc: value = gifQwc_; return true;
@@ -364,6 +384,74 @@ bool EeDmac::writeFullRegister(
         case kGifAsr0: gifAsr0_ = value & kDmaAddressMask; return true;
         case kGifAsr1: gifAsr1_ = value & kDmaAddressMask; return true;
         default: return false;
+        }
+    }
+
+    if (address >= kSprFromChcr && address <= kSprFromSadr) {
+        if (sprFromTransferActive_ && address != kSprFromChcr) {
+            return true;
+        }
+        switch (address) {
+        case kSprFromChcr:
+            if (sprFromTransferActive_) {
+                if ((value & kChcrStartMask) == 0U) {
+                    sprFromChcr_ = value;
+                    sprFromTransferActive_ = false;
+                    sprFromTransferRemaining_ = 0U;
+                }
+                return true;
+            }
+            sprFromChcr_ = value;
+            if ((sprFromChcr_ & kChcrStartMask) != 0U) {
+                startSprFromTransfer();
+            }
+            return true;
+        case kSprFromMadr:
+            sprFromMadr_ = value & kDmaAddressMask;
+            return true;
+        case kSprFromQwc:
+            sprFromQwc_ = value & 0x0000FFFFU;
+            return true;
+        case kSprFromSadr:
+            sprFromSadr_ = value &
+                (static_cast<std::uint32_t>(hardware_data::memory::kScratchpadBytes) - 16U);
+            return true;
+        default:
+            return false;
+        }
+    }
+
+    if (address >= kSprToChcr && address <= kSprToSadr) {
+        if (sprToTransferActive_ && address != kSprToChcr) {
+            return true;
+        }
+        switch (address) {
+        case kSprToChcr:
+            if (sprToTransferActive_) {
+                if ((value & kChcrStartMask) == 0U) {
+                    sprToChcr_ = value;
+                    sprToTransferActive_ = false;
+                    sprToTransferRemaining_ = 0U;
+                }
+                return true;
+            }
+            sprToChcr_ = value;
+            if ((sprToChcr_ & kChcrStartMask) != 0U) {
+                startSprToTransfer();
+            }
+            return true;
+        case kSprToMadr:
+            sprToMadr_ = value & kDmaAddressMask;
+            return true;
+        case kSprToQwc:
+            sprToQwc_ = value & 0x0000FFFFU;
+            return true;
+        case kSprToSadr:
+            sprToSadr_ = value &
+                (static_cast<std::uint32_t>(hardware_data::memory::kScratchpadBytes) - 16U);
+            return true;
+        default:
+            return false;
         }
     }
 
@@ -1031,6 +1119,145 @@ void EeDmac::serviceSif2(
         sif2Qwc_ = sif2TransferRemaining_ & 0x0000FFFFU;
     }
     if (sif2TransferRemaining_ == 0U) completeSif2Transfer();
+}
+
+void EeDmac::startSprFromTransfer() noexcept {
+    const std::uint32_t mode =
+        (sprFromChcr_ & kChcrModeMask) >> kChcrModeShift;
+    // D8 is a fixed-direction normal channel: scratchpad -> main RAM.
+    sprFromTransferActive_ = mode == 0U;
+    sprFromTransferRemaining_ = !sprFromTransferActive_ ? 0U :
+        (sprFromQwc_ == 0U ? kNormalTransferQwcZero : sprFromQwc_);
+}
+
+void EeDmac::failSprFromTransfer() noexcept {
+    status_ |= kDmacFlagBusError;
+    sprFromChcr_ &= ~kChcrStartMask;
+    sprFromTransferActive_ = false;
+    sprFromTransferRemaining_ = 0U;
+}
+
+void EeDmac::completeSprFromTransfer() noexcept {
+    sprFromChcr_ &= ~kChcrStartMask;
+    status_ |= (1U << hardware_data::ee::kEeDmaChannels[8].number);
+    sprFromTransferActive_ = false;
+    sprFromTransferRemaining_ = 0U;
+}
+
+void EeDmac::startSprToTransfer() noexcept {
+    const std::uint32_t mode =
+        (sprToChcr_ & kChcrModeMask) >> kChcrModeShift;
+    // D9 is a fixed-direction normal channel: main RAM -> scratchpad.
+    sprToTransferActive_ = mode == 0U;
+    sprToTransferRemaining_ = !sprToTransferActive_ ? 0U :
+        (sprToQwc_ == 0U ? kNormalTransferQwcZero : sprToQwc_);
+}
+
+void EeDmac::failSprToTransfer() noexcept {
+    status_ |= kDmacFlagBusError;
+    sprToChcr_ &= ~kChcrStartMask;
+    sprToTransferActive_ = false;
+    sprToTransferRemaining_ = 0U;
+}
+
+void EeDmac::completeSprToTransfer() noexcept {
+    sprToChcr_ &= ~kChcrStartMask;
+    status_ |= (1U << hardware_data::ee::kEeDmaChannels[9].number);
+    sprToTransferActive_ = false;
+    sprToTransferRemaining_ = 0U;
+}
+
+void EeDmac::serviceScratchpad(
+    void* context,
+    ReadQwordCallback readQword,
+    WriteDmaQwordCallback writeDmaQword,
+    std::size_t qwordBudget) noexcept {
+    if ((!sprFromTransferActive_ && !sprToTransferActive_) ||
+        context == nullptr || readQword == nullptr ||
+        writeDmaQword == nullptr || qwordBudget == 0U) {
+        return;
+    }
+    if ((control_ & kDmaEnableMask) == 0U ||
+        (enableRead_ & kMasterDisableMask) != 0U) {
+        return;
+    }
+
+    constexpr std::uint32_t kScratchpadFlag =
+        hardware_data::ee::kDmaTagFields[5].mask;
+    constexpr std::uint32_t kScratchpadOffsetMask =
+        static_cast<std::uint32_t>(hardware_data::memory::kScratchpadBytes) - 16U;
+    constexpr std::uint32_t kPhysicalAddressMask =
+        hardware_data::ee::kDmaPhysicalAddressMask;
+    constexpr std::uint32_t kMainRamLastQword =
+        static_cast<std::uint32_t>(hardware_data::memory::kEeRamBytes) - 16U;
+
+    const auto mainRamAddressValid = [](std::uint32_t address) noexcept {
+        const std::uint32_t physical = address & kPhysicalAddressMask;
+        return (address & hardware_data::ee::kDmaQwordAlignmentMask) == 0U &&
+               physical <= kMainRamLastQword;
+    };
+    const auto advanceScratchpad = [](std::uint32_t address) noexcept {
+        return (address + 16U) & kScratchpadOffsetMask;
+    };
+    const auto advanceMainRam = [](std::uint32_t address) noexcept {
+        return (address + 16U) & kDmaAddressMask;
+    };
+
+    // These channels have independent request state. The fixed service order
+    // is deterministic until the global DMAC arbitration model is implemented.
+    const auto transfer = [&](bool scratchpadToMain,
+                              std::uint32_t& chcr,
+                              std::uint32_t& madr,
+                              std::uint32_t& qwc,
+                              std::uint32_t& sadr,
+                              std::uint32_t& remaining,
+                              bool& active) noexcept {
+        for (std::size_t transferred = 0U;
+             transferred < qwordBudget && active && remaining != 0U;
+             ++transferred) {
+            if (!mainRamAddressValid(madr)) {
+                if (scratchpadToMain) failSprFromTransfer();
+                else failSprToTransfer();
+                return;
+            }
+
+            const std::uint32_t scratchpadAddress =
+                kScratchpadFlag | (sadr & kScratchpadOffsetMask);
+            const std::uint32_t sourceAddress =
+                scratchpadToMain ? scratchpadAddress : madr;
+            const std::uint32_t destinationAddress =
+                scratchpadToMain ? madr : scratchpadAddress;
+
+            std::uint64_t low = 0U;
+            std::uint64_t high = 0U;
+            if (!readQword(context, sourceAddress, low, high) ||
+                !writeDmaQword(context, destinationAddress, low, high)) {
+                if (scratchpadToMain) failSprFromTransfer();
+                else failSprToTransfer();
+                return;
+            }
+
+            madr = advanceMainRam(madr);
+            sadr = advanceScratchpad(sadr);
+            --remaining;
+            qwc = remaining & 0x0000FFFFU;
+        }
+
+        if (active && remaining == 0U) {
+            if (scratchpadToMain) completeSprFromTransfer();
+            else completeSprToTransfer();
+        }
+        (void)chcr;
+    };
+
+    if (sprFromTransferActive_) {
+        transfer(true, sprFromChcr_, sprFromMadr_, sprFromQwc_,
+                 sprFromSadr_, sprFromTransferRemaining_, sprFromTransferActive_);
+    }
+    if (sprToTransferActive_) {
+        transfer(false, sprToChcr_, sprToMadr_, sprToQwc_,
+                 sprToSadr_, sprToTransferRemaining_, sprToTransferActive_);
+    }
 }
 
 void EeDmac::startGifTransfer() noexcept {

@@ -14,8 +14,10 @@ namespace droidsx2::core::ps2 {
  * (VIF1) supports GS-to-EE readback, channel 5 (SIF0) supports normal and
  * initial destination-chain IOP-to-EE transfers, and channel 6 (SIF1) supports
  * normal and source-chain EE-to-IOP FIFO transfers. Channel 7/SIF2 supports
- * the first normal-mode bidirectional DMA path; PS1/PGIF, chain mode and
- * special-mode handshakes remain outside.
+ * the first normal-mode bidirectional DMA path. Channels 8/9 support normal
+ * transfers between main RAM and the 16 KiB scratchpad; their chain and
+ * interleave modes remain outside this first slice. PS1/PGIF and special-mode
+ * handshakes also remain outside.
  */
 class EeDmac final {
 public:
@@ -92,6 +94,24 @@ public:
     static constexpr std::uint32_t kSif2Qwc =
         hardware_data::ee::kEeDmaChannels[7].qwc;
 
+    static constexpr std::uint32_t kSprFromChcr =
+        hardware_data::ee::kEeDmaChannels[8].chcr;
+    static constexpr std::uint32_t kSprFromMadr =
+        hardware_data::ee::kEeDmaChannels[8].madr;
+    static constexpr std::uint32_t kSprFromQwc =
+        hardware_data::ee::kEeDmaChannels[8].qwc;
+    static constexpr std::uint32_t kSprFromSadr =
+        hardware_data::ee::kEeDmaChannels[8].sadr;
+
+    static constexpr std::uint32_t kSprToChcr =
+        hardware_data::ee::kEeDmaChannels[9].chcr;
+    static constexpr std::uint32_t kSprToMadr =
+        hardware_data::ee::kEeDmaChannels[9].madr;
+    static constexpr std::uint32_t kSprToQwc =
+        hardware_data::ee::kEeDmaChannels[9].qwc;
+    static constexpr std::uint32_t kSprToSadr =
+        hardware_data::ee::kEeDmaChannels[9].sadr;
+
     static constexpr std::uint32_t kControl =
         hardware_data::ee::kDmacGlobalRegisters[0].address;
     static constexpr std::uint32_t kStatus =
@@ -164,6 +184,10 @@ public:
                              ReadVif1QwordCallback readVif1Qword,
                              WriteDmaQwordCallback writeDmaQword,
                              std::size_t qwordBudget = 64U) noexcept;
+    void serviceScratchpad(void* context,
+                           ReadQwordCallback readQword,
+                           WriteDmaQwordCallback writeDmaQword,
+                           std::size_t qwordBudget = 64U) noexcept;
 
     bool sif0TransferActive() const noexcept { return sif0TransferActive_; }
     std::uint32_t sif0Chcr() const noexcept { return sif0Chcr_; }
@@ -177,6 +201,8 @@ public:
     std::uint32_t sif1Madr() const noexcept { return sif1Madr_; }
     std::uint32_t sif1Qwc() const noexcept { return sif1Qwc_; }
     bool gifTransferActive() const noexcept { return gifTransferActive_; }
+    bool sprFromTransferActive() const noexcept { return sprFromTransferActive_; }
+    bool sprToTransferActive() const noexcept { return sprToTransferActive_; }
     bool vif1TransferActive() const noexcept { return vif1TransferActive_; }
     std::uint32_t vif1TransferRemaining() const noexcept { return vif1TransferRemaining_; }
     std::uint32_t vif1Chcr() const noexcept { return vif1Chcr_; }
@@ -232,6 +258,12 @@ private:
     void startVif1Transfer() noexcept;
     void failVif1Transfer() noexcept;
     void completeVif1Transfer() noexcept;
+    void startSprFromTransfer() noexcept;
+    void failSprFromTransfer() noexcept;
+    void completeSprFromTransfer() noexcept;
+    void startSprToTransfer() noexcept;
+    void failSprToTransfer() noexcept;
+    void completeSprToTransfer() noexcept;
 
     std::uint32_t vif1Chcr_ = 0U;
     std::uint32_t vif1Madr_ = 0U;
@@ -267,6 +299,20 @@ private:
     bool sif1TagLoaded_ = false;
     bool sif1StopAfterPayload_ = false;
     bool sif1ChainAdvanceTadrToMadr_ = false;
+
+    std::uint32_t sprFromChcr_ = 0U;
+    std::uint32_t sprFromMadr_ = 0U;
+    std::uint32_t sprFromQwc_ = 0U;
+    std::uint32_t sprFromSadr_ = 0U;
+    std::uint32_t sprFromTransferRemaining_ = 0U;
+    bool sprFromTransferActive_ = false;
+
+    std::uint32_t sprToChcr_ = 0U;
+    std::uint32_t sprToMadr_ = 0U;
+    std::uint32_t sprToQwc_ = 0U;
+    std::uint32_t sprToSadr_ = 0U;
+    std::uint32_t sprToTransferRemaining_ = 0U;
+    bool sprToTransferActive_ = false;
 
     std::uint32_t gifChcr_ = 0U;
     std::uint32_t gifMadr_ = 0U;
