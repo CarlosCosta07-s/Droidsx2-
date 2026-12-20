@@ -3777,6 +3777,45 @@ void verifySif1SourceTag(
           "SIF1 tag scenario consumes exactly one payload QW");
 }
 
+void testSif2D7InvalidDestinationPreservesFifoAndRaisesBusError() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    constexpr std::uint32_t dmacBase = 0xA0000000U;
+    constexpr std::uint32_t invalidDestination =
+        static_cast<std::uint32_t>(hardware_data::memory::kEeRamBytes);
+    const std::array<std::uint32_t, 4U> payload{
+        0x12345678U, 0x23456789U, 0x3456789AU, 0x456789ABU
+    };
+    check(bus.iopBus().sif().pushSif2FromIop(
+              payload.data(), payload.size()) == payload.size(),
+          "seed SIF2 FIFO before invalid EE destination test");
+    check(bus.write32(dmacBase | EeDmac::kControl, 1U).succeeded() &&
+              bus.write32(dmacBase | EeDmac::kSif2Madr,
+                          invalidDestination).succeeded() &&
+              bus.write32(dmacBase | EeDmac::kSif2Qwc, 1U).succeeded() &&
+              bus.write32(dmacBase | EeDmac::kSif2Chcr,
+                          EeDmac::kChcrStartMask).succeeded(),
+          "start D7 with an out-of-range EE destination");
+    bus.advanceIopCycles(1U);
+
+    std::uint32_t dStat = 0U;
+    check(!bus.dmacUnit().sif2TransferActive() &&
+              bus.read32(dmacBase | EeDmac::kStatus, dStat).succeeded() &&
+              (dStat & EeDmac::kBusErrorInterruptMask) != 0U &&
+              bus.iopBus().sif().sif2WordsAvailable() == payload.size() &&
+              (bus.iopBus().sif().controlState() &
+               IopSif::kControlSif2EeBusyMask) == 0U,
+          "D7 raises BEIS and preserves the complete FIFO QW on invalid destination");
+    std::array<std::uint32_t, 4U> received{};
+    check(bus.iopBus().sif().popSif2ForEe(
+              received.data(), received.size()) == received.size() &&
+              received == payload,
+          "D7 destination error does not discard source FIFO data");
+}
+
 void testSif2D7WaitsForGlobalDmacAndMasterEnable() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -4883,6 +4922,7 @@ int main() {
     testSif0EeDmaNormalTransferConsumesIopFifo();
     testSif0DmaStallsOnShortFifoAndResumesWithoutLosingData();
     testSif0DmaInvalidDestinationPreservesIopFifo();
+    testSif2D7InvalidDestinationPreservesFifoAndRaisesBusError();
     testSif2D7WaitsForGlobalDmacAndMasterEnable();
     testSif2D7CompletionRaisesMaskedEeDmacInterrupt();
     testSif2D7StallsOnEmptyAndFullFifo();
