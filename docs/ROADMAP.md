@@ -90,6 +90,7 @@ Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o sub
 - [x] Ampliar as permutações MMI2/MMI3 com PINTH, PCPYLD, PEXEH, PREVH, PEXEW, PROT3W, PINTEH, PCPYUD, PEXCH, PCPYH e PEXCW; cobrir lanes e alias de registradores com testes.
 - [x] Implementar PSLLVW/PSRLVW (MMI2) e PSRAVW (MMI3), usando as lanes pares de 32 bits e a extensão de sinal para os dois destinos de 64 bits, com casos de overflow e shift aritmético nos testes.
 - [x] Implementar PMULTW/PDIVW (MMI2) e PMULTUW/PDIVUW (MMI3), incluindo HI/LO de 128 bits, overflow INT_MIN/-1 e divisão por zero; validar produtos, quocientes e restos nas duas lanes.
+- [x] Implementar PMULTH e PDIVBW (MMI2), com distribuição dos oito produtos signed halfword, divisão das quatro words por Rt.halfword[0], HI/LO e regras de divisor zero; cobrir todas as lanes em testes.
 - [ ] Completar a cobertura de instruções do interpretador EE (MMI, COP1 e COP2 ainda parciais), priorizando a execução real da BIOS antes de JIT.
 - [x] Medir blocos básicos concluídos no runner e expor os candidatos quentes no diagnóstico Android, preservando blocos que atravessam lotes de execução.
 - [x] Implementar branch delay, exceções iniciais e loads/stores escalares no subconjunto atual.

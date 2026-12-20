@@ -783,6 +783,55 @@ void executeMmiWordDivide(const EeGpr128& lhs,
     }
 }
 
+// PMULTH multiplies all eight signed halfword lanes. Product lanes are
+// distributed between HI/LO exactly as the R5900 packed arithmetic unit
+// exposes them; Rd receives the even products from LO/HI.
+void executeMmiHalfwordMultiply(const EeGpr128& lhs,
+                                const EeGpr128& rhs,
+                                EeGpr128& hi,
+                                EeGpr128& lo,
+                                EeGpr128& result) noexcept {
+    for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
+        const std::int32_t left = signedValue16(halfLane(lhs, lane));
+        const std::int32_t right = signedValue16(halfLane(rhs, lane));
+        const std::uint32_t product = static_cast<std::uint32_t>(left * right);
+        const bool writesHi = (lane >= 2U && lane < 4U) || lane >= 6U;
+        const std::uint32_t destinationWord = (lane / 4U) * 2U + (lane & 1U);
+        setWordLane(writesHi ? hi : lo, destinationWord, product);
+    }
+
+    setWordLane(result, 0U, wordLane(lo, 0U));
+    setWordLane(result, 1U, wordLane(hi, 0U));
+    setWordLane(result, 2U, wordLane(lo, 2U));
+    setWordLane(result, 3U, wordLane(hi, 2U));
+}
+
+// PDIVBW divides each of four signed words by Rt.halfword[0].
+void executeMmiWordByHalfwordDivide(const EeGpr128& lhs,
+                                    const EeGpr128& rhs,
+                                    EeGpr128& hi,
+                                    EeGpr128& lo) noexcept {
+    const std::int32_t divisor = signedValue16(halfLane(rhs, 0U));
+    for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+        const std::uint32_t dividendBits = wordLane(lhs, lane);
+        const std::int32_t dividend = signedValue32(dividendBits);
+        std::uint32_t quotient = 0U;
+        std::uint32_t remainder = 0U;
+
+        if (dividendBits == 0x80000000U && divisor == -1) {
+            quotient = 0x80000000U;
+        } else if (divisor != 0) {
+            quotient = static_cast<std::uint32_t>(dividend / divisor);
+            remainder = static_cast<std::uint32_t>(dividend % divisor);
+        } else {
+            quotient = dividend < 0 ? 1U : 0xFFFFFFFFU;
+            remainder = dividendBits;
+        }
+        setWordLane(lo, lane, quotient);
+        setWordLane(hi, lane, remainder);
+    }
+}
+
 // PSLLVW/PSRLVW/PSRAVW act on the even 32-bit lanes and sign-extend
 // each result into one 64-bit half of the EE's 128-bit destination.
 bool executeMmiVariableWordShift(const EeGpr128& shiftCounts,
@@ -1757,6 +1806,12 @@ EeStepResult EeInterpreter::step() noexcept {
                                            state_.lo, result);
                 } else if (shift == 13U) { // PDIVW
                     executeMmiWordDivide(lhs, rhs, true, state_.hi, state_.lo);
+                } else if (shift == 28U) { // PMULTH
+                    executeMmiHalfwordMultiply(lhs, rhs, state_.hi,
+                                               state_.lo, result);
+                } else if (shift == 29U) { // PDIVBW
+                    executeMmiWordByHalfwordDivide(lhs, rhs,
+                                                   state_.hi, state_.lo);
                 } else {
                     const bool handled = (shift == 2U || shift == 3U)
                         ? executeMmiVariableWordShift(lhs, rhs, shift, result)
@@ -1768,7 +1823,7 @@ EeStepResult EeInterpreter::step() noexcept {
                                               instructionPc, inDelaySlot, instruction);
                     }
                 }
-                if (shift != 13U && rd != 0U) {
+                if (shift != 13U && shift != 29U && rd != 0U) {
                     state_.gpr[rd] = result;
                 }
             }
