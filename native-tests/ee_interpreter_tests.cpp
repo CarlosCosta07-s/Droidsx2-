@@ -744,6 +744,62 @@ void testMmi1PackedAbsoluteCompareAndSaturatingOps() {
           "MMI1 packed operations preserve immutable GPR zero");
 }
 
+void testMmiHalfwordMultiplyAccumulate() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const auto encodeMmi = [](std::uint32_t rs, std::uint32_t rt,
+                              std::uint32_t rd, std::uint32_t sa,
+                              std::uint32_t function) noexcept {
+        return (0x1CU << 26U) | (rs << 21U) | (rt << 16U) |
+               (rd << 11U) | (sa << 6U) | function;
+    };
+    const std::uint32_t program[] = {
+        encodeMmi(1U, 2U, 3U, 16U, 0x09U), // PMADDH
+        encodeMmi(1U, 2U, 4U, 20U, 0x09U)  // PMSUBH
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[1] = {
+        0xFFFC0003FFFE0001ULL, 0xFFF80007FFFA0005ULL
+    };
+    interpreter.stateForTesting().gpr[2] = {
+        0xFFFBFFFC00030002ULL, 0xFFF7FFF800070006ULL
+    };
+
+    const EeGpr128 initialLo{0x000000C800000064ULL, 0x000001900000012CULL};
+    const EeGpr128 initialHi{0x00000258000001F4ULL, 0x00000320000002BCULL};
+    interpreter.stateForTesting().lo = initialLo;
+    interpreter.stateForTesting().hi = initialHi;
+
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "PMADDH executes");
+    check(interpreter.state().lo.low == 0x000000C200000066ULL &&
+              interpreter.state().lo.high == 0x000001660000014AULL &&
+              interpreter.state().hi.low == 0x0000026C000001E8ULL &&
+              interpreter.state().hi.high == 0x0000036800000284ULL,
+          "PMADDH accumulates all eight signed halfword products in HI/LO");
+    check(interpreter.state().gpr[3].low == 0x000001E800000066ULL &&
+              interpreter.state().gpr[3].high == 0x000002840000014AULL,
+          "PMADDH interleaves selected LO and HI accumulator words in Rd");
+
+    interpreter.stateForTesting().lo = initialLo;
+    interpreter.stateForTesting().hi = initialHi;
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "PMSUBH executes");
+    check(interpreter.state().lo.low == 0x000000CE00000062ULL &&
+              interpreter.state().lo.high == 0x000001BA0000010EULL &&
+              interpreter.state().hi.low == 0x0000024400000200ULL &&
+              interpreter.state().hi.high == 0x000002D8000002F4ULL,
+          "PMSUBH subtracts all eight signed halfword products from HI/LO");
+    check(interpreter.state().gpr[4].low == 0x0000020000000062ULL &&
+              interpreter.state().gpr[4].high == 0x000002F40000010EULL,
+          "PMSUBH interleaves selected LO and HI accumulator words in Rd");
+}
+
 void testMmiSignedWordMultiplyAccumulate() {
     EeMemory memory;
     EeCop0 cop0;
@@ -1671,6 +1727,7 @@ int main() {
     testMmiWordMultiplyAndDivide();
     testMmiUnsignedWordMultiplyAccumulate();
     testMmiSignedWordMultiplyAccumulate();
+    testMmiHalfwordMultiplyAccumulate();
     testMmiHalfwordMultiplyAndWordByHalfwordDivide();
     testMmi2Mmi3PackedShufflesAndCopies();
     testMmiSecondaryHiLoBankAndArithmetic();

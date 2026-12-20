@@ -840,6 +840,35 @@ void executeMmiSignedWordMultiplyAccumulate(const EeGpr128& lhs,
     }
 }
 
+// PMADDH/PMSUBH multiply all eight signed halfword lanes and accumulate
+// each 32-bit product in its assigned HI or LO word lane.
+void executeMmiHalfwordMultiplyAccumulate(const EeGpr128& lhs,
+                                          const EeGpr128& rhs,
+                                          bool subtract,
+                                          EeGpr128& hi,
+                                          EeGpr128& lo,
+                                          EeGpr128& result) noexcept {
+    for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
+        const std::int32_t left = signedValue16(halfLane(lhs, lane));
+        const std::int32_t right = signedValue16(halfLane(rhs, lane));
+        const std::uint32_t product = static_cast<std::uint32_t>(left * right);
+        const bool writesHi = (lane >= 2U && lane < 4U) || lane >= 6U;
+        const std::uint32_t destinationWord =
+            (lane / 4U) * 2U + (lane & 1U);
+        EeGpr128& destination = writesHi ? hi : lo;
+        const std::uint32_t accumulator = wordLane(destination, destinationWord);
+        const std::uint32_t accumulated = subtract
+            ? accumulator - product
+            : accumulator + product;
+        setWordLane(destination, destinationWord, accumulated);
+    }
+
+    setWordLane(result, 0U, wordLane(lo, 0U));
+    setWordLane(result, 1U, wordLane(hi, 0U));
+    setWordLane(result, 2U, wordLane(lo, 2U));
+    setWordLane(result, 3U, wordLane(hi, 2U));
+}
+
 // PMADDUW accumulates two unsigned 32x32 products in the paired
 // 64-bit HI/LO lanes. The architectural 32-bit HI/LO halves are sign-extended
 // into their 64-bit slots, while Rd receives the complete 64-bit sums.
@@ -1889,7 +1918,13 @@ EeStepResult EeInterpreter::step() noexcept {
                 const EeGpr128 lhs = rs == 0U ? EeGpr128{} : state_.gpr[rs];
                 const EeGpr128 rhs = rt == 0U ? EeGpr128{} : state_.gpr[rt];
                 EeGpr128 result{};
-                if (shift == 0U) { // PMADDW
+                if (shift == 16U) { // PMADDH
+                    executeMmiHalfwordMultiplyAccumulate(
+                        lhs, rhs, false, state_.hi, state_.lo, result);
+                } else if (shift == 20U) { // PMSUBH
+                    executeMmiHalfwordMultiplyAccumulate(
+                        lhs, rhs, true, state_.hi, state_.lo, result);
+                } else if (shift == 0U) { // PMADDW
                     executeMmiSignedWordMultiplyAccumulate(
                         lhs, rhs, false, state_.hi, state_.lo, result);
                 } else if (shift == 4U) { // PMSUBW
