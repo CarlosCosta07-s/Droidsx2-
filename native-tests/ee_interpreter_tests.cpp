@@ -2502,6 +2502,38 @@ void testVu0VectorMacroMoveOperations() {
           "VMR32 rotates X/Y/Z/W source components in architectural order");
 }
 
+void testVu0VectorNoOperation() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    // SPECIAL2 index 47 is encoded by SA=11 and function=0x3F.
+    const std::uint32_t vnop =
+        encodeVu0Macro(0x0FU, 5U, 4U, 11U, 0x3FU);
+    check(memory.write32(0U, vnop), "write VU0 VNOP instruction");
+    interpreter.stateForTesting().pc = 0x80000000U;
+    auto& vu0 = interpreter.stateForTesting().vu0;
+    vu0.integerRegisters[3] = 0xA55AU;
+    vu0.vectorRegisters[5] = {
+        0x0123456789ABCDEFULL,
+        0xFEDCBA9876543210ULL
+    };
+    const EeGpr128 vectorBefore = vu0.vectorRegisters[5];
+    const auto integerBefore = vu0.integerRegisters;
+
+    const auto result = interpreter.step();
+    const auto& after = interpreter.state().vu0;
+    check(result.status == EeStepStatus::Executed &&
+              interpreter.state().pc == 0x80000004U,
+          "VNOP is accepted and retires as a VU0 macro instruction");
+    check(after.vectorRegisters[5].low == vectorBefore.low &&
+              after.vectorRegisters[5].high == vectorBefore.high &&
+              after.integerRegisters == integerBefore,
+          "VNOP leaves vector and integer register files unchanged");
+}
+
 void testVu0VectorIntegerTransferOperations() {
     EeMemory memory;
     EeCop0 cop0;
@@ -2838,6 +2870,7 @@ int main() {
     testVu0Cop2RegisterAndMemoryTransfers();
     testVu0IntegerMacroOperations();
     testVu0VectorMacroMoveOperations();
+    testVu0VectorNoOperation();
     testVu0VectorIntegerTransferOperations();
     testVu0Cop2ConditionalBranches();
     testVu0Cop2ControlRegisters();

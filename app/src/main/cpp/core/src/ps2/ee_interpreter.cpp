@@ -2344,6 +2344,8 @@ EeStepResult EeInterpreter::step() noexcept {
                         }
                         break;
                     }
+                    case 47U: // VNOP: valid vector no-op; no architectural state changes.
+                        break;
                     case 60U: { // VMTIR: copy the low halfword of one VF component to VI.
                         const std::uint32_t viDestination = rt & 0x0FU;
                         const std::uint32_t sourceComponent = rs & 0x03U;
