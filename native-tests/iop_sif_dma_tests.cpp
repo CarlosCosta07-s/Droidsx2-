@@ -324,7 +324,7 @@ void testDma2RejectsUnsupportedChainMode() {
                           (1U << 28U)),
           "start D2 with an unsupported non-normal mode");
     bus.advanceIopCycles(1U);
-    std::uint64_t dicr = 0U;
+    std::uint32_t dicr = 0U;
     check(!bus.sifDmaUnit().channel2Active() &&
               bus.sifDmaUnit().channel2BusError() &&
               bus.sif().sif2WordsAvailable() == 0U &&
