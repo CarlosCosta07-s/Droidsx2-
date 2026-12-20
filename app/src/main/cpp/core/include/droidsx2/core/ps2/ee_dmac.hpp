@@ -239,6 +239,7 @@ private:
                        std::uint32_t& value) const noexcept;
     bool writeFullRegister(std::uint32_t alignedAddress,
                             std::uint32_t value) noexcept;
+    bool isChannelTransferEnabled(std::uint8_t channel) const noexcept;
     static bool decodeAccess(std::uint32_t physicalAddress,
                              std::uint8_t width,
                              std::uint32_t& alignedAddress,

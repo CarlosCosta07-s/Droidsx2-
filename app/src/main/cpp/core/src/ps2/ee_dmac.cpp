@@ -27,6 +27,12 @@ constexpr std::uint32_t kDmacInterruptFlagMask =
     hardware_data::ee::kDmacStatusFields[0].mask;
 constexpr std::uint32_t kDmacInterruptMaskShift =
     hardware_data::ee::kDmacStatusFields[4].shift;
+constexpr std::uint32_t kDmacPcrChannelEnableMask =
+    hardware_data::ee::kDmacPcrFields[1].mask;
+constexpr std::uint32_t kDmacPcrChannelEnableShift =
+    hardware_data::ee::kDmacPcrFields[1].shift;
+constexpr std::uint32_t kDmacPcrPriorityEnableMask =
+    hardware_data::ee::kDmacPcrFields[2].mask;
 constexpr std::uint32_t kDmaAddressMask =
     hardware_data::ee::kDmaTagFields[4].mask &
     ~hardware_data::ee::kDmaQwordAlignmentMask;
@@ -497,6 +503,28 @@ bool EeDmac::writeFullRegister(
     }
 }
 
+bool EeDmac::isChannelTransferEnabled(std::uint8_t channel) const noexcept {
+    if ((control_ & kDmaEnableMask) == 0U ||
+        (enableRead_ & kMasterDisableMask) != 0U) {
+        return false;
+    }
+
+    // D_PCR.CDE only gates channels while D_PCR.PCE is asserted. Keeping
+    // this policy here makes every channel service obey the same hardware
+    // gate without introducing a second DMA controller or transfer path.
+    if ((priorityControl_ & kDmacPcrPriorityEnableMask) == 0U) {
+        return true;
+    }
+    if (channel >= 10U) {
+        return false;
+    }
+
+    const std::uint32_t enabledChannels =
+        (priorityControl_ & kDmacPcrChannelEnableMask) >>
+        kDmacPcrChannelEnableShift;
+    return (enabledChannels & (1U << channel)) != 0U;
+}
+
 void EeDmac::startVif1Transfer() noexcept {
     const std::uint32_t mode =
         (vif1Chcr_ & kChcrModeMask) >> kChcrModeShift;
@@ -577,8 +605,7 @@ void EeDmac::serviceSif0(
     if (!sif0TransferActive_ || isSif0QwordAvailable == nullptr ||
         readSif0Qword == nullptr || writeDmaQword == nullptr ||
         qwordBudget == 0U) return;
-    if ((control_ & kDmaEnableMask) == 0U ||
-        (enableRead_ & kMasterDisableMask) != 0U) return;
+    if (!isChannelTransferEnabled(5U)) return;
 
     const std::uint32_t mode =
         (sif0Chcr_ & kChcrModeMask) >> kChcrModeShift;
@@ -752,8 +779,7 @@ void EeDmac::serviceSif1(
         qwordBudget == 0U) {
         return;
     }
-    if ((control_ & kDmaEnableMask) == 0U ||
-        (enableRead_ & kMasterDisableMask) != 0U) {
+    if (!isChannelTransferEnabled(6U)) {
         return;
     }
 
@@ -1053,8 +1079,7 @@ void EeDmac::serviceSif2(
     if (!sif2TransferActive_ || qwordBudget == 0U ||
         readQword == nullptr || writeDmaQword == nullptr ||
         readSif2Qword == nullptr || writeSif2Qword == nullptr) return;
-    if ((control_ & kDmaEnableMask) == 0U ||
-        (enableRead_ & kMasterDisableMask) != 0U) return;
+    if (!isChannelTransferEnabled(7U)) return;
 
     const bool eeRamToSif = (sif2Chcr_ & kChcrDirectionMask) != 0U;
     const auto validAddress = [](std::uint32_t address) noexcept {
@@ -1177,8 +1202,11 @@ void EeDmac::serviceScratchpad(
         writeDmaQword == nullptr || qwordBudget == 0U) {
         return;
     }
-    if ((control_ & kDmaEnableMask) == 0U ||
-        (enableRead_ & kMasterDisableMask) != 0U) {
+    const bool sprFromEnabled =
+        sprFromTransferActive_ && isChannelTransferEnabled(8U);
+    const bool sprToEnabled =
+        sprToTransferActive_ && isChannelTransferEnabled(9U);
+    if (!sprFromEnabled && !sprToEnabled) {
         return;
     }
 
@@ -1248,11 +1276,11 @@ void EeDmac::serviceScratchpad(
         }
     };
 
-    if (sprFromTransferActive_) {
+    if (sprFromEnabled) {
         transfer(true, sprFromMadr_, sprFromQwc_,
                  sprFromSadr_, sprFromTransferRemaining_, sprFromTransferActive_);
     }
-    if (sprToTransferActive_) {
+    if (sprToEnabled) {
         transfer(false, sprToMadr_, sprToQwc_,
                  sprToSadr_, sprToTransferRemaining_, sprToTransferActive_);
     }
@@ -1308,8 +1336,7 @@ void EeDmac::service(
         writeGifQword == nullptr || qwordBudget == 0U) {
         return;
     }
-    if ((control_ & kDmaEnableMask) == 0U ||
-        (enableRead_ & kMasterDisableMask) != 0U) {
+    if (!isChannelTransferEnabled(2U)) {
         return;
     }
 
@@ -1649,8 +1676,7 @@ void EeDmac::serviceVif1Readback(
         qwordBudget == 0U) {
         return;
     }
-    if ((control_ & kDmaEnableMask) == 0U ||
-        (enableRead_ & kMasterDisableMask) != 0U) {
+    if (!isChannelTransferEnabled(1U)) {
         return;
     }
 

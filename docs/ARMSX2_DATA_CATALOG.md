@@ -27,6 +27,7 @@ Arquivos de referência:
 - [MemoryTypes.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/MemoryTypes.h) e [Memory.cpp](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/Memory.cpp) — tamanhos de memória, aliases e páginas de hardware.
 - [IopHw.h](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/IopHw.h) — registradores e DMA do IOP.
 - [IopHwRead.cpp](https://github.com/ARMSX2/ARMSX2/blob/a95a915de15502536373e90881d63b41cc77f677/pcsx2/ps2/Iop/IopHwRead.cpp) — bytes de leitura conhecidos das janelas TOOL da BIOS.
+- [ps2tek — EE DMAC](https://israpps.github.io/ps2tek/) — semântica documentada dos campos D_PCR.PCE/CDE e dos gates do controlador.
 
 ## Dados agora catalogados
 
@@ -57,4 +58,4 @@ O controlador `EeDmac` do Droidsx2 implementa o canal GIF (D2) nos modos normal 
 
 
 ### EE DMA8/DMA9 — scratchpad
-Os canais originais D8 (SPR_FROM) e D9 (SPR_TO) agora executam transferências em modo normal: D8 copia da scratchpad para a RAM principal e D9 faz o caminho inverso. MADR, SADR e QWC avançam por quadword, SADR faz wrap circular no limite de 16 KiB, DMAE/master-enable bloqueiam a execução e conclusão/erro atualizam CHCR e DMAC_STAT. Os testes de barramento cobrem as duas direções, wrap, gates e endereços de RAM inválidos. Os modos chain/interleave, MFIFO e arbitragem temporal não fazem parte desta etapa.
+Os canais originais D8 (SPR_FROM) e D9 (SPR_TO) agora executam transferências em modo normal: D8 copia da scratchpad para a RAM principal e D9 faz o caminho inverso. MADR, SADR e QWC avançam por quadword, SADR faz wrap circular no limite de 16 KiB, DMAE/master-enable bloqueiam a execução e conclusão/erro atualizam CHCR e DMAC_STAT. Os testes de barramento cobrem as duas direções, wrap, DMAE/master-disable, endereços inválidos e o gate individual D_PCR.PCE/CDE. A política comum do Droidsx2 é aplicada aos serviços originais dos canais implementados; quando PCE está ativo, CDE controla quais canais podem avançar. Os modos chain/interleave, MFIFO e arbitragem temporal não fazem parte desta etapa.

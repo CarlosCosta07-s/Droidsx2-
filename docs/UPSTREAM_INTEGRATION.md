@@ -4,6 +4,12 @@
 
 Droidsx2 é um emulador independente para Android. A arquitetura Android, os adaptadores nativos e a integração de sessão continuam próprios deste repositório. Projetos externos podem ser referências técnicas e, quando aprovado, fontes de trechos portáveis de código; nenhum núcleo desktop completo é carregado pelo aplicativo.
 
+## Fusão de implementações no núcleo original
+
+O Droidsx2 pode combinar informações de hardware, abordagens algorítmicas e utilitários selecionados das referências para produzir uma implementação integrada própria. O objetivo não é manter dois motores em paralelo: cada comportamento novo deve atuar diretamente sobre os estados, registradores, callbacks e testes do subsistema original.
+
+Primeiro exemplo integrado: a política comum de habilitação do EE DMAC combina os gates DMAE/master-disable já implementados com os campos PCE/CDE do D_PCR catalogados a partir da documentação do hardware. Os serviços originais dos canais consultam o mesmo gate; D8 e D9 continuam com estados e direções separados, mas um canal desabilitado pode aguardar enquanto o outro avança. Essa lógica é código novo do Droidsx2, não uma cópia de um controlador upstream.
+
 ## PCSX2 — referência e reutilização seletiva
 
 - Repositório: https://github.com/PCSX2/pcsx2

@@ -5066,6 +5066,92 @@ void testScratchpadDmaHonorsGlobalEnableAndRejectsInvalidMainRam() {
           "invalid D9 source leaves its scratchpad destination untouched");
 }
 
+void testDmacPcrChannelEnableGatesAndResumesIndividualChannels() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+
+    constexpr std::uint32_t kUncached = 0xA0000000U;
+    constexpr std::uint32_t kDmacControl = kUncached | EeDmac::kControl;
+    constexpr std::uint32_t kDmacPcr = kUncached | EeDmac::kPriorityControl;
+    constexpr std::uint32_t kD8Chcr = kUncached | EeDmac::kSprFromChcr;
+    constexpr std::uint32_t kD8Madr = kUncached | EeDmac::kSprFromMadr;
+    constexpr std::uint32_t kD8Qwc = kUncached | EeDmac::kSprFromQwc;
+    constexpr std::uint32_t kD8Sadr = kUncached | EeDmac::kSprFromSadr;
+    constexpr std::uint32_t kD9Chcr = kUncached | EeDmac::kSprToChcr;
+    constexpr std::uint32_t kD9Madr = kUncached | EeDmac::kSprToMadr;
+    constexpr std::uint32_t kD9Qwc = kUncached | EeDmac::kSprToQwc;
+    constexpr std::uint32_t kD9Sadr = kUncached | EeDmac::kSprToSadr;
+
+    constexpr std::uint32_t kPcrPriorityEnable = 1U << 31U;
+    constexpr std::uint32_t kPcrD8Enable = 1U << 24U;
+    constexpr std::uint32_t kPcrD9Enable = 1U << 25U;
+    constexpr std::uint64_t kD8ScratchSeed = 0x8877665544332211ULL;
+    constexpr std::uint64_t kD9MainSeed = 0x1020304050607080ULL;
+    constexpr std::uint64_t kUnrestrictedSeed = 0xAABBCCDDEEFF0011ULL;
+
+    check(bus.write32(kDmacControl, 1U).succeeded(),
+          "enable the EE DMAC for D_PCR channel-enable tests");
+    check(memory.write64(EeMemory::kScratchpadBase, kD8ScratchSeed) &&
+              memory.write64(0x00100010U, kD9MainSeed) &&
+              memory.write64(0x00100020U, kUnrestrictedSeed),
+          "seed independent D8 and D9 transfer sources");
+
+    // With PCE set, only channel 8 is enabled. D9 must remain queued while
+    // D8 is allowed to complete through the same scratchpad service routine.
+    check(bus.write32(kDmacPcr, kPcrPriorityEnable | kPcrD8Enable).succeeded(),
+          "enable D_PCR priority gating for D8 only");
+    check(bus.write32(kD9Madr, 0x00100010U).succeeded() &&
+              bus.write32(kD9Qwc, 1U).succeeded() &&
+              bus.write32(kD9Sadr, 0x10U).succeeded() &&
+              bus.write32(kD9Chcr, EeDmac::kChcrStartMask).succeeded(),
+          "start D9 while its D_PCR channel-enable bit is clear");
+    check(bus.write32(kD8Madr, 0x00100000U).succeeded() &&
+              bus.write32(kD8Qwc, 1U).succeeded() &&
+              bus.write32(kD8Sadr, 0U).succeeded() &&
+              bus.write32(kD8Chcr, EeDmac::kChcrStartMask).succeeded(),
+          "start the enabled D8 channel while D9 is waiting");
+
+    std::uint32_t reg = 0U;
+    std::uint64_t value = 0U;
+    check(memory.read64(0x00100000U, value) && value == kD8ScratchSeed &&
+              bus.read32(kD8Chcr, reg).succeeded() &&
+              (reg & EeDmac::kChcrStartMask) == 0U,
+          "D8 completes while the disabled D9 channel is pending");
+    check(bus.read32(kD9Qwc, reg).succeeded() && reg == 1U &&
+              bus.read32(kD9Chcr, reg).succeeded() &&
+              (reg & EeDmac::kChcrStartMask) != 0U &&
+              memory.read64(EeMemory::kScratchpadBase + 0x10U, value) &&
+              value == 0U,
+          "D_PCR blocks D9 without blocking D8 or modifying D9's destination");
+
+    check(bus.write32(kDmacPcr,
+                      kPcrPriorityEnable | kPcrD8Enable | kPcrD9Enable).succeeded(),
+          "enable D9 through D_PCR while its transfer is pending");
+    check(memory.read64(EeMemory::kScratchpadBase + 0x10U, value) &&
+              value == kD9MainSeed &&
+              bus.read32(kD9Qwc, reg).succeeded() && reg == 0U &&
+              bus.read32(kD9Chcr, reg).succeeded() &&
+              (reg & EeDmac::kChcrStartMask) == 0U,
+          "D9 resumes from its saved registers and completes when enabled");
+
+    // When PCE is clear, CDE is ignored and legacy channel behavior remains.
+    check(bus.write32(kDmacPcr, 0U).succeeded(),
+          "disable D_PCR channel gating while clearing CDE");
+    check(bus.write32(kD9Madr, 0x00100020U).succeeded() &&
+              bus.write32(kD9Qwc, 1U).succeeded() &&
+              bus.write32(kD9Sadr, 0x20U).succeeded() &&
+              bus.write32(kD9Chcr, EeDmac::kChcrStartMask).succeeded(),
+          "start D9 with PCE clear and CDE zero");
+    check(memory.read64(EeMemory::kScratchpadBase + 0x20U, value) &&
+              value == kUnrestrictedSeed &&
+              bus.read32(kD9Chcr, reg).succeeded() &&
+              (reg & EeDmac::kChcrStartMask) == 0U,
+          "D_PCR CDE is ignored when PCE is clear");
+}
+
 void testBootstrapMmioAndEeRootCounters() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -5137,6 +5223,7 @@ int main() {
     testSif2NormalDmaBothDirectionsAndFifoBackpressure();
     testScratchpadDmaNormalTransfersBothDirectionsAndWrap();
     testScratchpadDmaHonorsGlobalEnableAndRejectsInvalidMainRam();
+    testDmacPcrChannelEnableGatesAndResumesIndividualChannels();
     testSif1SourceTagVariantsAndUnsupportedCallRetFallback();
     testSif1EeDmaSourceChainStreamsCntThenEndPayload();
     testSif1EeDmaSourceChainStallsAndResumesOnFifoBackpressure();
