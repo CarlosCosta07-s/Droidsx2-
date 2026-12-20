@@ -695,6 +695,40 @@ bool executeMmiLogicalOperation(const EeGpr128& lhs,
 
 // MMI2/MMI3 packed data rearrangement. Inputs are snapshotted by the caller,
 // so these lane selections are safe when Rd aliases Rs or Rt.
+// PSLLVW/PSRLVW/PSRAVW act on the even 32-bit lanes and sign-extend
+// each result into one 64-bit half of the EE's 128-bit destination.
+bool executeMmiVariableWordShift(const EeGpr128& shiftCounts,
+                                 const EeGpr128& values,
+                                 std::uint32_t operation,
+                                 EeGpr128& result) noexcept {
+    for (std::uint32_t outputLane = 0U; outputLane < 2U; ++outputLane) {
+        const std::uint32_t sourceLane = outputLane * 2U;
+        const std::uint32_t amount = wordLane(shiftCounts, sourceLane) & 0x1FU;
+        const std::uint32_t value = wordLane(values, sourceLane);
+        std::uint32_t shifted = 0U;
+        switch (operation) {
+        case 2U: // PSLLVW
+            shifted = value << amount;
+            break;
+        case 3U: // PSRLVW
+            shifted = value >> amount;
+            break;
+        case 4U: // PSRAVW
+            shifted = arithmeticShiftRight32(value, amount);
+            break;
+        default:
+            return false;
+        }
+        const std::uint64_t extended = signExtend32(shifted);
+        if (outputLane == 0U) {
+            result.low = extended;
+        } else {
+            result.high = extended;
+        }
+    }
+    return true;
+}
+
 bool executeMmi2ShuffleOperation(const EeGpr128& lhs,
                                  const EeGpr128& rhs,
                                  std::uint32_t subOpcode,
@@ -1630,9 +1664,11 @@ EeStepResult EeInterpreter::step() noexcept {
                 const EeGpr128 lhs = rs == 0U ? EeGpr128{} : state_.gpr[rs];
                 const EeGpr128 rhs = rt == 0U ? EeGpr128{} : state_.gpr[rt];
                 EeGpr128 result{};
-                const bool handled = (shift == 18U || shift == 19U)
-                    ? executeMmiLogicalOperation(lhs, rhs, shift, result)
-                    : executeMmi2ShuffleOperation(lhs, rhs, shift, result);
+                const bool handled = (shift == 2U || shift == 3U)
+                    ? executeMmiVariableWordShift(lhs, rhs, shift, result)
+                    : ((shift == 18U || shift == 19U)
+                        ? executeMmiLogicalOperation(lhs, rhs, shift, result)
+                        : executeMmi2ShuffleOperation(lhs, rhs, shift, result));
                 if (!handled) {
                     return raiseException(EeExceptionCode::ReservedInstruction,
                                           instructionPc, inDelaySlot, instruction);
@@ -1722,11 +1758,13 @@ EeStepResult EeInterpreter::step() noexcept {
                 const EeGpr128 rhs = rt == 0U ? EeGpr128{} : state_.gpr[rt];
                 EeGpr128 result{};
                 bool handled = false;
-                if (shift == 18U || shift == 19U) {
+                if (shift == 3U) { // PSRAVW
+                    handled = executeMmiVariableWordShift(lhs, rhs, 4U, result);
+                } else if (shift == 18U || shift == 19U) {
                     const std::uint32_t operation = shift == 18U ? 21U : 20U;
-                    handled = executeMmiLogicalOperation(lhs,rhs,operation,result);
+                    handled = executeMmiLogicalOperation(lhs, rhs, operation, result);
                 } else {
-                    handled = executeMmi3ShuffleOperation(lhs,rhs,shift,result);
+                    handled = executeMmi3ShuffleOperation(lhs, rhs, shift, result);
                 }
                 if (!handled) {
                     return raiseException(EeExceptionCode::ReservedInstruction,

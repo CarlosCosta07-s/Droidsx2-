@@ -744,6 +744,52 @@ void testMmi1PackedAbsoluteCompareAndSaturatingOps() {
           "MMI1 packed operations preserve immutable GPR zero");
 }
 
+void testMmiVariableWordShifts() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const auto encodeMmi = [](std::uint32_t rs, std::uint32_t rt,
+                              std::uint32_t rd, std::uint32_t sa,
+                              std::uint32_t function) noexcept {
+        return (0x1CU << 26U) | (rs << 21U) | (rt << 16U) |
+               (rd << 11U) | (sa << 6U) | function;
+    };
+    const std::uint32_t program[] = {
+        encodeMmi(1U, 2U, 3U, 2U, 0x09U), // PSLLVW
+        encodeMmi(1U, 2U, 4U, 3U, 0x09U), // PSRLVW
+        encodeMmi(1U, 2U, 5U, 3U, 0x29U)  // PSRAVW
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[1] = {
+        0x0000000500000021ULL, 0x0000000700000023ULL
+    };
+    interpreter.stateForTesting().gpr[2] = {
+        0x1234567880000001ULL, 0x89ABCDEFF0000001ULL
+    };
+
+    for (std::size_t index = 0U; index < sizeof(program) / sizeof(program[0]); ++index) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "R5900 variable word shift instruction executes");
+    }
+
+    const auto& state = interpreter.state();
+    check(state.gpr[3].low == 0x0000000000000002ULL &&
+              state.gpr[3].high == 0xFFFFFFFF80000008ULL,
+          "PSLLVW shifts even word lanes and sign-extends both results");
+    check(state.gpr[4].low == 0x0000000040000000ULL &&
+              state.gpr[4].high == 0x000000001E000000ULL,
+          "PSRLVW shifts even word lanes logically and sign-extends results");
+    check(state.gpr[5].low == 0xFFFFFFFFC0000000ULL &&
+              state.gpr[5].high == 0xFFFFFFFFFE000000ULL,
+          "PSRAVW preserves sign when shifting negative word lanes");
+    check(state.gpr[0].low == 0U && state.gpr[0].high == 0U,
+          "MMI variable shifts preserve immutable GPR zero");
+}
+
 void testMmi2Mmi3PackedShufflesAndCopies() {
     EeMemory memory;
     EeCop0 cop0;
@@ -1304,6 +1350,7 @@ int main() {
     testMmiHalfwordAndByteArithmetic();
     testMmi1PackedAbsoluteCompareAndSaturatingOps();
     testMmi128BitLogicalAndHiLoTransfers();
+    testMmiVariableWordShifts();
     testMmi2Mmi3PackedShufflesAndCopies();
     testMmiSecondaryHiLoBankAndArithmetic();
     testMmiWordLaneArithmeticAndComparisons();
