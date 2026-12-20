@@ -695,6 +695,94 @@ bool executeMmiLogicalOperation(const EeGpr128& lhs,
 
 // MMI2/MMI3 packed data rearrangement. Inputs are snapshotted by the caller,
 // so these lane selections are safe when Rd aliases Rs or Rt.
+// The word multiply/divide family uses the even 32-bit lanes (0 and 2).
+// Results occupy the two 64-bit halves of HI/LO; multiply also writes Rd.
+void executeMmiWordMultiply(const EeGpr128& lhs,
+                            const EeGpr128& rhs,
+                            bool signedOperands,
+                            EeGpr128& hi,
+                            EeGpr128& lo,
+                            EeGpr128& result) noexcept {
+    for (std::uint32_t outputLane = 0U; outputLane < 2U; ++outputLane) {
+        const std::uint32_t sourceLane = outputLane * 2U;
+        const std::uint32_t leftWord = wordLane(lhs, sourceLane);
+        const std::uint32_t rightWord = wordLane(rhs, sourceLane);
+        std::uint64_t product = 0U;
+        if (signedOperands) {
+            const std::int64_t left = signedValue32(leftWord);
+            const std::int64_t right = signedValue32(rightWord);
+            product = static_cast<std::uint64_t>(left * right);
+        } else {
+            product = static_cast<std::uint64_t>(leftWord) *
+                      static_cast<std::uint64_t>(rightWord);
+        }
+
+        const std::uint32_t lowWord = static_cast<std::uint32_t>(product);
+        const std::uint32_t highWord = static_cast<std::uint32_t>(product >> 32U);
+        const std::uint64_t lowResult = signExtend32(lowWord);
+        const std::uint64_t highResult = signExtend32(highWord);
+        if (outputLane == 0U) {
+            result.low = product;
+            lo.low = lowResult;
+            hi.low = highResult;
+        } else {
+            result.high = product;
+            lo.high = lowResult;
+            hi.high = highResult;
+        }
+    }
+}
+
+void executeMmiWordDivide(const EeGpr128& lhs,
+                          const EeGpr128& rhs,
+                          bool signedOperands,
+                          EeGpr128& hi,
+                          EeGpr128& lo) noexcept {
+    for (std::uint32_t outputLane = 0U; outputLane < 2U; ++outputLane) {
+        const std::uint32_t sourceLane = outputLane * 2U;
+        const std::uint32_t dividend = wordLane(lhs, sourceLane);
+        const std::uint32_t divisor = wordLane(rhs, sourceLane);
+        std::uint32_t quotient = 0U;
+        std::uint32_t remainder = 0U;
+
+        if (signedOperands) {
+            if (dividend == 0x80000000U && divisor == 0xFFFFFFFFU) {
+                quotient = 0x80000000U;
+                remainder = 0U;
+            } else {
+                const std::int32_t signedDividend = signedValue32(dividend);
+                const std::int32_t signedDivisor = signedValue32(divisor);
+                if (signedDivisor != 0) {
+                    quotient = static_cast<std::uint32_t>(
+                        signedDividend / signedDivisor);
+                    remainder = static_cast<std::uint32_t>(
+                        signedDividend % signedDivisor);
+                } else {
+                    quotient = signedDividend < 0 ? 1U : 0xFFFFFFFFU;
+                    remainder = dividend;
+                }
+            }
+        } else if (divisor != 0U) {
+            quotient = dividend / divisor;
+            remainder = dividend % divisor;
+        } else {
+            quotient = 0xFFFFFFFFU;
+            // The EE exposes the signed interpretation of Rs in HI on /0.
+            remainder = dividend;
+        }
+
+        const std::uint64_t quotientResult = signExtend32(quotient);
+        const std::uint64_t remainderResult = signExtend32(remainder);
+        if (outputLane == 0U) {
+            lo.low = quotientResult;
+            hi.low = remainderResult;
+        } else {
+            lo.high = quotientResult;
+            hi.high = remainderResult;
+        }
+    }
+}
+
 // PSLLVW/PSRLVW/PSRAVW act on the even 32-bit lanes and sign-extend
 // each result into one 64-bit half of the EE's 128-bit destination.
 bool executeMmiVariableWordShift(const EeGpr128& shiftCounts,
@@ -1664,16 +1752,23 @@ EeStepResult EeInterpreter::step() noexcept {
                 const EeGpr128 lhs = rs == 0U ? EeGpr128{} : state_.gpr[rs];
                 const EeGpr128 rhs = rt == 0U ? EeGpr128{} : state_.gpr[rt];
                 EeGpr128 result{};
-                const bool handled = (shift == 2U || shift == 3U)
-                    ? executeMmiVariableWordShift(lhs, rhs, shift, result)
-                    : ((shift == 18U || shift == 19U)
-                        ? executeMmiLogicalOperation(lhs, rhs, shift, result)
-                        : executeMmi2ShuffleOperation(lhs, rhs, shift, result));
-                if (!handled) {
-                    return raiseException(EeExceptionCode::ReservedInstruction,
-                                          instructionPc, inDelaySlot, instruction);
+                if (shift == 12U) { // PMULTW
+                    executeMmiWordMultiply(lhs, rhs, true, state_.hi,
+                                           state_.lo, result);
+                } else if (shift == 13U) { // PDIVW
+                    executeMmiWordDivide(lhs, rhs, true, state_.hi, state_.lo);
+                } else {
+                    const bool handled = (shift == 2U || shift == 3U)
+                        ? executeMmiVariableWordShift(lhs, rhs, shift, result)
+                        : ((shift == 18U || shift == 19U)
+                            ? executeMmiLogicalOperation(lhs, rhs, shift, result)
+                            : executeMmi2ShuffleOperation(lhs, rhs, shift, result));
+                    if (!handled) {
+                        return raiseException(EeExceptionCode::ReservedInstruction,
+                                              instructionPc, inDelaySlot, instruction);
+                    }
                 }
-                if (rd != 0U) {
+                if (shift != 13U && rd != 0U) {
                     state_.gpr[rd] = result;
                 }
             }
@@ -1758,7 +1853,14 @@ EeStepResult EeInterpreter::step() noexcept {
                 const EeGpr128 rhs = rt == 0U ? EeGpr128{} : state_.gpr[rt];
                 EeGpr128 result{};
                 bool handled = false;
-                if (shift == 3U) { // PSRAVW
+                if (shift == 12U) { // PMULTUW
+                    executeMmiWordMultiply(lhs, rhs, false, state_.hi,
+                                           state_.lo, result);
+                    handled = true;
+                } else if (shift == 13U) { // PDIVUW
+                    executeMmiWordDivide(lhs, rhs, false, state_.hi, state_.lo);
+                    handled = true;
+                } else if (shift == 3U) { // PSRAVW
                     handled = executeMmiVariableWordShift(lhs, rhs, 4U, result);
                 } else if (shift == 18U || shift == 19U) {
                     const std::uint32_t operation = shift == 18U ? 21U : 20U;
@@ -1770,7 +1872,7 @@ EeStepResult EeInterpreter::step() noexcept {
                     return raiseException(EeExceptionCode::ReservedInstruction,
                                           instructionPc, inDelaySlot, instruction);
                 }
-                if (rd != 0U) {
+                if (shift != 13U && rd != 0U) {
                     state_.gpr[rd] = result;
                 }
             }

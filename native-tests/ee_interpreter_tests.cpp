@@ -744,6 +744,105 @@ void testMmi1PackedAbsoluteCompareAndSaturatingOps() {
           "MMI1 packed operations preserve immutable GPR zero");
 }
 
+void testMmiWordMultiplyAndDivide() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const auto encodeMmi = [](std::uint32_t rs, std::uint32_t rt,
+                              std::uint32_t rd, std::uint32_t sa,
+                              std::uint32_t function) noexcept {
+        return (0x1CU << 26U) | (rs << 21U) | (rt << 16U) |
+               (rd << 11U) | (sa << 6U) | function;
+    };
+    const std::uint32_t program[] = {
+        encodeMmi(1U, 2U, 3U, 12U, 0x09U), // PMULTW
+        encodeMmi(1U, 2U, 4U, 12U, 0x29U), // PMULTUW
+        encodeMmi(1U, 2U, 14U, 13U, 0x09U), // PDIVW
+        encodeMmi(1U, 2U, 15U, 13U, 0x29U), // PDIVUW
+        encodeMmi(5U, 6U, 0U, 13U, 0x09U), // PDIVW, including divide by zero
+        encodeMmi(5U, 6U, 0U, 13U, 0x29U)  // PDIVUW, including divide by zero
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[1] = {
+        0x11111111FFFFFFFFULL, 0x3333333380000000ULL
+    };
+    interpreter.stateForTesting().gpr[2] = {
+        0x2222222200000002ULL, 0x44444444FFFFFFFFULL
+    };
+    interpreter.stateForTesting().gpr[5] = {
+        0x55555555FFFFFFF9ULL, 0x77777777FFFFFFFBULL
+    };
+    interpreter.stateForTesting().gpr[6] = {
+        0x3333333300000003ULL, 0x4444444400000000ULL
+    };
+    interpreter.stateForTesting().gpr[14] = {0x1414141414141414ULL, 0x1414141414141414ULL};
+    interpreter.stateForTesting().gpr[15] = {0x1515151515151515ULL, 0x1515151515151515ULL};
+
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "PMULTW executes");
+    check(interpreter.state().gpr[3].low == 0xFFFFFFFFFFFFFFFEULL &&
+              interpreter.state().gpr[3].high == 0x0000000080000000ULL,
+          "PMULTW writes signed 64-bit products from even word lanes");
+    check(interpreter.state().lo.low == 0xFFFFFFFFFFFFFFFEULL &&
+              interpreter.state().lo.high == 0xFFFFFFFF80000000ULL &&
+              interpreter.state().hi.low == 0xFFFFFFFFFFFFFFFFULL &&
+              interpreter.state().hi.high == 0U,
+          "PMULTW writes sign-extended product halves to HI/LO");
+
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "PMULTUW executes");
+    check(interpreter.state().gpr[4].low == 0x00000001FFFFFFFEULL &&
+              interpreter.state().gpr[4].high == 0x7FFFFFFF80000000ULL,
+          "PMULTUW writes full unsigned products");
+    check(interpreter.state().lo.low == 0xFFFFFFFFFFFFFFFEULL &&
+              interpreter.state().lo.high == 0xFFFFFFFF80000000ULL &&
+              interpreter.state().hi.low == 1U &&
+              interpreter.state().hi.high == 0x000000007FFFFFFFULL,
+          "PMULTUW updates both 64-bit HI/LO lanes");
+
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "PDIVW executes");
+    check(interpreter.state().gpr[14].low == 0x1414141414141414ULL &&
+              interpreter.state().gpr[14].high == 0x1414141414141414ULL,
+          "PDIVW does not write its Rd field");
+    check(interpreter.state().lo.low == 0U &&
+              interpreter.state().hi.low == 0xFFFFFFFFFFFFFFFFULL &&
+              interpreter.state().lo.high == 0xFFFFFFFF80000000ULL &&
+              interpreter.state().hi.high == 0U,
+          "PDIVW handles signed division and INT_MIN divided by minus one");
+
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "PDIVUW executes");
+    check(interpreter.state().gpr[15].low == 0x1515151515151515ULL &&
+              interpreter.state().gpr[15].high == 0x1515151515151515ULL,
+          "PDIVUW does not write its Rd field");
+    check(interpreter.state().lo.low == 0x000000007FFFFFFFULL &&
+              interpreter.state().hi.low == 1U &&
+              interpreter.state().lo.high == 0U &&
+              interpreter.state().hi.high == 0xFFFFFFFF80000000ULL,
+          "PDIVUW performs unsigned division on both even word lanes");
+
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "signed PDIVW divide-by-zero cases execute without host faults");
+    check(interpreter.state().lo.low == 0xFFFFFFFFFFFFFFFEULL &&
+              interpreter.state().hi.low == 0xFFFFFFFFFFFFFFFFULL &&
+              interpreter.state().lo.high == 1U &&
+              interpreter.state().hi.high == 0xFFFFFFFFFFFFFFFBULL,
+          "PDIVW preserves the EE quotient and remainder rules for zero divisors");
+
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "unsigned PDIVUW divide-by-zero cases execute without host faults");
+    check(interpreter.state().lo.low == 0x0000000055555553ULL &&
+              interpreter.state().hi.low == 0U &&
+              interpreter.state().lo.high == 0xFFFFFFFFFFFFFFFFULL &&
+              interpreter.state().hi.high == 0xFFFFFFFFFFFFFFFBULL,
+          "PDIVUW returns the documented all-ones quotient and signed HI value for zero divisors");
+}
+
 void testMmiVariableWordShifts() {
     EeMemory memory;
     EeCop0 cop0;
@@ -1351,6 +1450,7 @@ int main() {
     testMmi1PackedAbsoluteCompareAndSaturatingOps();
     testMmi128BitLogicalAndHiLoTransfers();
     testMmiVariableWordShifts();
+    testMmiWordMultiplyAndDivide();
     testMmi2Mmi3PackedShufflesAndCopies();
     testMmiSecondaryHiLoBankAndArithmetic();
     testMmiWordLaneArithmeticAndComparisons();
