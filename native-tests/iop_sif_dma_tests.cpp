@@ -348,6 +348,134 @@ void testSif2SharedFifoFoundation(){
  bus.reset();
  check(bus.sif().sif2WordsAvailable()==0U&&bus.sif().sif2WordsFree()==IopSif::kFifoWordCapacity,"SIF2 queue resets with IOP bus");
 }
+void testDma2SharesIopCycleBudgetFairlyWithDma9AndDma10() {
+    EeMemory ee;
+    IopMemory memory(ee);
+    IopMemoryBus bus(memory);
+    constexpr std::uint32_t dma9Tag = 0x1000U;
+    constexpr std::uint32_t dma9Source = 0x2000U;
+    constexpr std::uint32_t dma9TagPayload = 0x3000U;
+    constexpr std::uint32_t dma10Destination = 0x4000U;
+    constexpr std::uint32_t dma2Source = 0x5000U;
+
+    const std::array<std::uint32_t, 8U> dma9Payload{
+        0x11111111U, 0x22222222U, 0x33333333U, 0x44444444U,
+        0x55555555U, 0x66666666U, 0x77777777U, 0x88888888U
+    };
+    const std::array<std::uint32_t, 4U> dma10Payload{
+        0xA1A2A3A4U, 0xB1B2B3B4U, 0xC1C2C3C4U, 0xD1D2D3D4U
+    };
+    const std::array<std::uint32_t, 8U> dma2Payload{
+        0x01020304U, 0x11121314U, 0x21222324U, 0x31323334U,
+        0x41424344U, 0x51525354U, 0x61626364U, 0x71727374U
+    };
+
+    check(memory.write32(dma9Tag, 0xC0000000U | dma9Source) &&
+              memory.write32(dma9Tag + 4U, 8U) &&
+              memory.write32(dma9Tag + 8U, 0xABCDEF01U) &&
+              memory.write32(dma9Tag + 12U, 0xABCDEF02U) &&
+              memory.write32(dma9Tag + 16U, 0xABCDEF03U) &&
+              memory.write32(dma9Tag + 20U, 0xABCDEF04U),
+          "seed DMA9 tag while all three channels are scheduled");
+    for (std::size_t i = 0U; i < dma9Payload.size(); ++i) {
+        check(memory.write32(
+                  dma9Source + static_cast<std::uint32_t>(i * 4U),
+                  dma9Payload[i]),
+              "seed DMA9 payload for three-channel arbitration");
+    }
+    const std::array<std::uint32_t, 8U> dma10Packet{
+        0xC0000000U | dma10Destination, 4U, 0U, 0U,
+        dma10Payload[0], dma10Payload[1], dma10Payload[2], dma10Payload[3]
+    };
+    check(bus.sif().pushSif1FromEe(
+              dma10Packet.data(), dma10Packet.size()) == dma10Packet.size(),
+          "seed DMA10 packet for three-channel arbitration");
+    for (std::size_t i = 0U; i < dma2Payload.size(); ++i) {
+        check(memory.write32(
+                  dma2Source + static_cast<std::uint32_t>(i * 4U),
+                  dma2Payload[i]),
+              "seed DMA2 payload for three-channel arbitration");
+    }
+
+    check(bus.write32(IopSifDma::kDmaPriorityControl,
+                      IopSifDma::kDma2PriorityEnableMask) &&
+              bus.write32(IopSifDma::kDma9Tadr, dma9Tag) &&
+              bus.write32(IopSifDma::kDma9Chcr, IopSifDma::kStartMask) &&
+              bus.write32(IopSifDma::kDma10Chcr, IopSifDma::kStartMask) &&
+              bus.write32(IopSifDma::kDma2Madr, dma2Source) &&
+              bus.write32(IopSifDma::kDma2Bcr, (2U << 16U) | 4U) &&
+              bus.write32(IopSifDma::kDma2Chcr,
+                          IopSifDma::kStartMask |
+                          IopSifDma::kDma2FromMemoryMask),
+          "start DMA9, DMA10 and DMA2 together");
+
+    bus.advanceIopCycles(1U);
+    check(bus.sif().sif0WordsAvailable() == 4U &&
+              bus.sifDmaUnit().channel9Tadr() == dma9Tag + 16U &&
+              bus.sif().sif1WordsAvailable() == 8U &&
+              bus.sifDmaUnit().channel2WordsRemaining() == 8U &&
+              bus.sif().sif2WordsAvailable() == 0U,
+          "tick one schedules DMA9 tag and leaves DMA10/DMA2 pending");
+
+    bus.advanceIopCycles(1U);
+    check(bus.sif().sif1WordsAvailable() == 4U &&
+              bus.sifDmaUnit().channel10Madr() == dma10Destination &&
+              bus.sifDmaUnit().channel2WordsRemaining() == 8U,
+          "tick two schedules DMA10 tag after DMA9");
+
+    bus.advanceIopCycles(1U);
+    check(bus.sif().sif2WordsAvailable() == 4U &&
+              bus.sifDmaUnit().channel2WordsRemaining() == 4U &&
+              bus.sif().sif0WordsAvailable() == 4U &&
+              bus.sif().sif1WordsAvailable() == 4U,
+          "tick three schedules DMA2 after DMA10");
+
+    bus.advanceIopCycles(1U);
+    check(bus.sif().sif0WordsAvailable() == 8U &&
+              bus.sifDmaUnit().channel9Madr() == dma9Source + 16U &&
+              bus.sifDmaUnit().channel2WordsRemaining() == 4U,
+          "tick four rotates service back to DMA9 payload");
+
+    bus.advanceIopCycles(1U);
+    check(!bus.sifDmaUnit().channel10Active() &&
+              bus.sif().sif1WordsAvailable() == 0U &&
+              bus.sifDmaUnit().channel2WordsRemaining() == 4U,
+          "tick five schedules DMA10 payload and completes that channel");
+
+    bus.advanceIopCycles(1U);
+    check(!bus.sifDmaUnit().channel2Active() &&
+              bus.sif().sif2WordsAvailable() == 8U,
+          "tick six returns service to DMA2 and completes its two blocks");
+
+    bus.advanceIopCycles(1U);
+    check(!bus.sifDmaUnit().channel9Active() &&
+              bus.sif().sif0WordsAvailable() == 12U,
+          "tick seven lets DMA9 resume and finish after both other channels");
+
+    std::array<std::uint32_t, 12U> dma9Received{};
+    const std::array<std::uint32_t, 12U> expectedDma9{
+        0xABCDEF01U, 0xABCDEF02U, 0xABCDEF03U, 0xABCDEF04U,
+        0x11111111U, 0x22222222U, 0x33333333U, 0x44444444U,
+        0x55555555U, 0x66666666U, 0x77777777U, 0x88888888U
+    };
+    check(bus.sif().popSif0ForEe(
+              dma9Received.data(), dma9Received.size()) == dma9Received.size() &&
+              dma9Received == expectedDma9,
+          "DMA9 tag and payload survive three-channel arbitration");
+    std::array<std::uint32_t, 8U> dma2Received{};
+    check(bus.sif().popSif2ForEe(
+              dma2Received.data(), dma2Received.size()) == dma2Received.size() &&
+              dma2Received == dma2Payload,
+          "DMA2 payload survives three-channel arbitration");
+    for (std::size_t i = 0U; i < dma10Payload.size(); ++i) {
+        std::uint32_t actual = 0U;
+        check(memory.read32(
+                  dma10Destination + static_cast<std::uint32_t>(i * 4U),
+                  actual) && actual == dma10Payload[i],
+              "DMA10 payload survives three-channel arbitration");
+    }
+}
+
 void testSifDmaRoundRobinSharesIopCycleBudget(){
  EeMemory ee;IopMemory mem(ee);IopMemoryBus bus(mem);
  constexpr std::uint32_t tag=0x1000U,source=0x2000U,destination=0x3000U;
@@ -372,4 +500,4 @@ void testSifDmaRoundRobinSharesIopCycleBudget(){
 }
 
 }
-int main(){testDma2RejectsUnsupportedChainMode();testDma2RequiresDpcrAndTransfersWordsThroughSif2();testSif2SharedFifoFoundation();testSifDmaRoundRobinSharesIopCycleBudget();testDma9();testDma10();testDma10StallResume();testDma10TagInterruptDoesNotEndChannel();testDmacIntenSeparatesMasterFlagFromIopIrqDelivery();testDmacMasterFlagOnlyRaisesIrqOnRisingEdge();testCompletionInterruptRequiresEnabledChannelFlags();testDma10InvalidDestination();if(failures){std::cerr<<failures<<" IOP SIF DMA tests failed.\\n";return 1;}std::cout<<"All Droidsx2 IOP SIF DMA tests passed.\\n";}
+int main(){testDma2SharesIopCycleBudgetFairlyWithDma9AndDma10();testDma2RejectsUnsupportedChainMode();testDma2RequiresDpcrAndTransfersWordsThroughSif2();testSif2SharedFifoFoundation();testSifDmaRoundRobinSharesIopCycleBudget();testDma9();testDma10();testDma10StallResume();testDma10TagInterruptDoesNotEndChannel();testDmacIntenSeparatesMasterFlagFromIopIrqDelivery();testDmacMasterFlagOnlyRaisesIrqOnRisingEdge();testCompletionInterruptRequiresEnabledChannelFlags();testDma10InvalidDestination();if(failures){std::cerr<<failures<<" IOP SIF DMA tests failed.\\n";return 1;}std::cout<<"All Droidsx2 IOP SIF DMA tests passed.\\n";}
