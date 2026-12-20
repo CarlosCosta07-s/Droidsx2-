@@ -964,7 +964,8 @@ void testMmi1UpperLaneExtraction() {
     check(state.gpr[5].low == 0x0B1B0A1A09190818ULL &&
               state.gpr[5].high == 0x0F1F0E1E0D1D0C1CULL,
           "PEXTUB interleaves the upper eight bytes from Rt and Rs");
-    check(state.gpr[1].low == rhs.low && state.gpr[1].high == lhs.low,
+    check(state.gpr[1].low == state.gpr[3].low &&
+              state.gpr[1].high == state.gpr[3].high,
           "PEXTUW snapshots source lanes when Rd aliases Rs");
     check(state.gpr[0].low == 0U && state.gpr[0].high == 0U,
           "MMI1 extraction preserves immutable GPR zero");
