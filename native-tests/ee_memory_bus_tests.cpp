@@ -3777,6 +3777,67 @@ void verifySif1SourceTag(
           "SIF1 tag scenario consumes exactly one payload QW");
 }
 
+void testSif2D7WaitsForGlobalDmacAndMasterEnable() {
+    using namespace droidsx2::core::ps2;
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    constexpr std::uint32_t dmacBase = 0xA0000000U;
+    constexpr std::uint32_t destination = 0x00014000U;
+    constexpr std::uint32_t masterDisable = 1U << 16U;
+    const std::array<std::uint32_t, 4U> payload{
+        0x13572468U, 0x24681357U, 0x89ABCDEFU, 0x10293847U
+    };
+    check(bus.iopBus().sif().pushSif2FromIop(
+              payload.data(), payload.size()) == payload.size(),
+          "seed SIF2 FIFO before testing D7 global enable gates");
+
+    check(bus.write32(dmacBase | EeDmac::kControl, 0U).succeeded() &&
+              bus.write32(dmacBase | EeDmac::kEnableWrite,
+                          masterDisable).succeeded() &&
+              bus.write32(dmacBase | EeDmac::kSif2Madr,
+                          destination).succeeded() &&
+              bus.write32(dmacBase | EeDmac::kSif2Qwc, 1U).succeeded() &&
+              bus.write32(dmacBase | EeDmac::kSif2Chcr,
+                          EeDmac::kChcrStartMask).succeeded(),
+          "arm D7 while both global DMAC gates are closed");
+
+    bus.advanceIopCycles(2U);
+    std::uint32_t value = 0U;
+    check(bus.dmacUnit().sif2TransferActive() &&
+              bus.read32(dmacBase | EeDmac::kSif2Qwc, value).succeeded() &&
+              value == 1U &&
+              bus.iopBus().sif().sif2WordsAvailable() == 4U,
+          "D7 retains STR/QWC and FIFO data while DMAE is disabled");
+
+    check(bus.write32(dmacBase | EeDmac::kControl, 1U).succeeded(),
+          "enable DMAE while the master disable gate remains set");
+    bus.advanceIopCycles(1U);
+    check(bus.dmacUnit().sif2TransferActive() &&
+              bus.read32(dmacBase | EeDmac::kSif2Qwc, value).succeeded() &&
+              value == 1U &&
+              bus.iopBus().sif().sif2WordsAvailable() == 4U,
+          "D7 remains queued while the master DMA disable bit is set");
+
+    check(bus.write32(dmacBase | EeDmac::kEnableWrite, 0U).succeeded(),
+          "release the DMAC master disable gate");
+    bus.advanceIopCycles(1U);
+    check(!bus.dmacUnit().sif2TransferActive() &&
+              bus.iopBus().sif().sif2WordsAvailable() == 0U &&
+              (bus.iopBus().sif().controlState() &
+               IopSif::kControlSif2EeBusyMask) == 0U,
+          "D7 resumes and clears the SIF2 busy indication after both gates open");
+
+    for (std::size_t i = 0U; i < payload.size(); ++i) {
+        std::uint32_t actual = 0U;
+        check(memory.read32(
+                  destination + static_cast<std::uint32_t>(i * 4U),
+                  actual) && actual == payload[i],
+              "D7 transfers queued words after global enable is restored");
+    }
+}
+
 void testSif2D7CompletionRaisesMaskedEeDmacInterrupt() {
     using namespace droidsx2::core::ps2;
     EeMemory memory;
@@ -4822,6 +4883,7 @@ int main() {
     testSif0EeDmaNormalTransferConsumesIopFifo();
     testSif0DmaStallsOnShortFifoAndResumesWithoutLosingData();
     testSif0DmaInvalidDestinationPreservesIopFifo();
+    testSif2D7WaitsForGlobalDmacAndMasterEnable();
     testSif2D7CompletionRaisesMaskedEeDmacInterrupt();
     testSif2D7StallsOnEmptyAndFullFifo();
     testSif2NormalDmaBothDirectionsAndFifoBackpressure();
