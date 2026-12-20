@@ -198,9 +198,10 @@ std::size_t IopSifDma::serviceSif2(std::size_t budget) noexcept {
         return 0U;
     }
 
-    if ((channel2_.chcr & kDma2ModeMask) != 0U) {
-        // D2 chain/interleave modes are outside the first SIF2 normal-mode
-        // slice. Stop with BEIS rather than misinterpreting them as linear DMA.
+    if ((channel2_.chcr & kDma2UnsupportedModeMask) != 0U) {
+        // IOP CHCR.CO (bit 9) enables continuous mode; CHCR.LI (bit 10)
+        // selects linked-list DMA. Neither is part of this normal SIF2 slice.
+        // Stop with BEIS rather than treating either as a linear transfer.
         failDma2();
         return 0U;
     }
