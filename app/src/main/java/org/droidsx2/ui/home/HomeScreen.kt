@@ -58,6 +58,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.droidsx2.data.GameEntry
 import org.droidsx2.data.GameLibrary
+import org.droidsx2.data.GameMediaSupport
 import org.droidsx2.ui.components.Ps2Backdrop
 import org.droidsx2.ui.components.Ps2Chip
 import org.droidsx2.ui.components.Ps2PillButton
@@ -141,8 +142,15 @@ fun HomeScreen(
             Tile.Bios -> {
                 if (biosFile != null && engineAvailable) onLaunch(null) else tab = HomeTab.Settings
             }
-            // A biblioteca aceita imagens; o CD/DVD ainda não as executa.
-            is Tile.Game -> Unit
+            is Tile.Game -> {
+                if (biosFile != null && engineAvailable &&
+                    GameMediaSupport.isLaunchable(tile.entry.fileName, tile.entry.uri)
+                ) {
+                    onLaunch(tile.entry.uri)
+                } else if (biosFile == null || !engineAvailable) {
+                    tab = HomeTab.Settings
+                }
+            }
             Tile.Add -> onAddGame()
         }
     }
@@ -488,13 +496,17 @@ private fun Hero(
             subtitle = when {
                 !engineAvailable -> "O núcleo de emulação ainda não está compilado nesta instalação."
                 biosFile == null -> "Importe uma BIOS em Ajustes antes de jogar."
-                else -> "A imagem será aberta pelo subsistema CD/DVD upstream usando o acesso seguro do Android."
+                else -> if (GameMediaSupport.isLaunchable(tile.entry.fileName, tile.entry.uri)) {
+                    "Imagem validada para tentativa de inicialização pelo subsistema CD/DVD."
+                } else {
+                    "Este formato ainda não pode ser iniciado com segurança por este seletor."
+                }
             }
         }
         Tile.Add -> {
             kicker = "BIBLIOTECA"
             title = "Adicionar jogo"
-            subtitle = "Escolha uma imagem (.iso, .chd, .bin…) que você já tem. Ela continua onde está."
+            subtitle = "Escolha uma imagem ISO, BIN, IMG, MDF, NRG, CHD, CSO ou ZSO para adicionar à biblioteca."
         }
     }
 
@@ -538,9 +550,18 @@ private fun Hero(
                     else Ps2PillButton("AJUSTES", onClick = onOpenSettings)
                 }
                 is Tile.Game -> {
-                    if (ready) {
+                    val launchable = GameMediaSupport.isLaunchable(
+                        tile.entry.fileName,
+                        tile.entry.uri
+                    )
+                    if (ready && launchable) {
                         Ps2PillButton(
-                            "EM DESENVOLVIMENTO",
+                            "INICIAR JOGO",
+                            onClick = { onLaunch(tile.entry.uri) }
+                        )
+                    } else if (ready) {
+                        Ps2PillButton(
+                            "FORMATO NÃO SUPORTADO",
                             onClick = {},
                             enabled = false
                         )

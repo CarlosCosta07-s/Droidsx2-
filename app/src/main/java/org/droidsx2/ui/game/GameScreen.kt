@@ -243,7 +243,7 @@ private fun SessionResultPanel(
                 )
             )
             Text(
-                "O boot real da BIOS, o primeiro frame GS e a saída de áudio ainda precisam de validação em aparelho. A imagem de jogo selecionada ainda não é montada nesta etapa.",
+                "A abertura de imagens agora está conectada ao CD/DVD. O primeiro boot e o áudio ainda precisam de validação em aparelho. CHDs que dependem de outro arquivo CHD ainda precisam da integração de pasta SAF.",
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center,
                 style = TextStyle(
