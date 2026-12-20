@@ -24,9 +24,9 @@ A camada de memória usa transferências little-endian de largura fixa, implemen
 
 ## Direção técnica
 
-- Código do motor e JNI pertencem ao Droidsx2; o target `droids2-android` não incorpora `emucore` do ARMSX2 nem o núcleo compilado do PCSX2.
-- PCSX2 é a referência primária para estudar arquitetura, comportamento dos componentes, mapa de memória e compatibilidade; utilitários genéricos podem ser adaptados quando houver necessidade concreta e aprovação de procedência/licença.
-- ARMSX2 fica disponível como submódulo de pesquisa, para estudar a implementação Android/ARM64, NDK, JNI, superfície nativa, áudio e otimizações. Não é dependência de build nem biblioteca do aplicativo.
+- O único artefato nativo selecionado pelo aplicativo é `libdroids2-core.so`; ele foi configurado para compilar o núcleo Android/ARM64 upstream e preservar as implementações originais Droidsx2 como módulo interno/testável.
+- O target upstream `emucore` não é carregado como uma segunda biblioteca. A ponte pública JNI, a interface, o armazenamento e o ciclo de vida do aplicativo continuam pertencendo ao Droidsx2.
+- A migração da sessão JNI para o `VMManager` upstream e a validação de boot real continuam pendentes; a build isolada não equivale a uma versão jogável.
 - Interface, biblioteca, armazenamento e experiência de uso são construídos para Android com Kotlin e Jetpack Compose.
 - ABI inicial: `arm64-v8a`.
 
@@ -59,7 +59,7 @@ ctest --test-dir build/native-tests --output-on-failure
 - [Projeto de interface](docs/UI_DESIGN.md)
 - [Guia para testar no Android](docs/ANDROID_TESTING.md)
 
-O código upstream está fixado como submódulo em `external/ARMSX2`; a build Android inicializa essa fonte e compila o núcleo ARM64 dentro do único artefato `droids2-core`. O target `emucore` do projeto upstream não é usado pelo aplicativo.
+O código upstream está fixado como submódulo em `external/ARMSX2`; a build Android usa a configuração nativa ARM64 dessa árvore e cria o alvo único `droids2-core`. O Gradle sincroniza as dependências Shaderc listadas no `DEPS` oficial antes da configuração CMake. O target `emucore` do projeto upstream não é usado pelo aplicativo.
 
 ## Teste no Android
 
