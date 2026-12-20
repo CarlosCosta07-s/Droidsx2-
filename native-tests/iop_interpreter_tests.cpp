@@ -306,25 +306,38 @@ void testSifBd6OpaqueRegisterReadbackViews() {
     check(eeBus.read32(eeAddress, eeValue).succeeded() && eeValue == 0U,
           "SIF_BD6 resets with shared SIF state");
 }
-void testSif2EeChannelRegisterBankIsPassive() {
+void testSif2EeChannelStartsNormalModeTransfer() {
     EeMemory eeMemory; EeCop0 cop0; cop0.reset();
     EeMemoryBus eeBus(eeMemory, cop0);
     const std::uint32_t chcr = 0xB0000000U | EeDmac::kSif2Chcr;
     const std::uint32_t madr = 0xB0000000U | EeDmac::kSif2Madr;
     const std::uint32_t qwc = 0xB0000000U | EeDmac::kSif2Qwc;
-    check(eeBus.write32(chcr, EeDmac::kChcrStartMask).succeeded() &&
-          eeBus.write32(madr, 0x00012340U).succeeded() &&
-          eeBus.write32(qwc, 7U).succeeded(),
-          "EE channel 7 SIF2 CHCR/MADR/QWC accept register writes");
+
+    // D7 locks MADR/QWC after STR, so program the transfer before starting it.
+    check(eeBus.write32(madr, 0x00012340U).succeeded() &&
+          eeBus.write32(qwc, 7U).succeeded() &&
+          eeBus.write32(chcr, EeDmac::kChcrStartMask).succeeded(),
+          "configure and start EE channel 7 in normal SIF2 mode");
+
     std::uint32_t value = 0U;
-    check(eeBus.read32(chcr, value).succeeded() && value == EeDmac::kChcrStartMask &&
+    check(eeBus.read32(chcr, value).succeeded() &&
+          (value & EeDmac::kChcrStartMask) != 0U &&
           eeBus.read32(madr, value).succeeded() && value == 0x00012340U &&
           eeBus.read32(qwc, value).succeeded() && value == 7U &&
-          !eeBus.dmacUnit().sif0TransferActive() && !eeBus.dmacUnit().sif1TransferActive(),
-          "SIF2 register storage is passive and does not start SIF0/SIF1");
+          eeBus.dmacUnit().sif2TransferActive() &&
+          !eeBus.dmacUnit().sif0TransferActive() &&
+          !eeBus.dmacUnit().sif1TransferActive(),
+          "D7 STR activates SIF2 without starting SIF0 or SIF1");
+    check((eeBus.iopBus().sif().controlState() &
+           IopSif::kControlSif2EeBusyMask) != 0U,
+          "D7 sets the EE-side SIF2 busy indication");
+
     EeMemoryBus freshBus(eeMemory, cop0);
-    check(freshBus.read32(chcr, value).succeeded() && value == 0U,
-          "fresh EE bus resets the passive SIF2 register bank");
+    check(freshBus.read32(chcr, value).succeeded() && value == 0U &&
+          !freshBus.dmacUnit().sif2TransferActive() &&
+          (freshBus.iopBus().sif().controlState() &
+           IopSif::kControlSif2EeBusyMask) == 0U,
+          "fresh EE bus resets the SIF2 engine and busy indication");
 }
 
 void testIopInterpreterUsesMmioBusAndReportsUnmappedDeviceFaults() {
@@ -519,7 +532,7 @@ int main() {
     testCop0MovesAndRfe();
     testSifControlRegisterReadbackViews();
     testSifBd6OpaqueRegisterReadbackViews();
-    testSif2EeChannelRegisterBankIsPassive();
+    testSif2EeChannelStartsNormalModeTransfer();
     testIopInterpreterUsesMmioBusAndReportsUnmappedDeviceFaults();
     testIopInterruptControllerDeliversCp0Interrupt();
     testSifDmaInterruptsReachIopCpu();
