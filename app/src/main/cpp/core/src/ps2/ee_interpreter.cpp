@@ -710,6 +710,36 @@ bool executeMmiLogicalOperation(const EeGpr128& lhs,
 #endif
 }
 
+// MMI1 extraction instructions interleave the upper lanes of Rt and Rs.
+// Inputs are captured before Rd is written, so Rd may alias either source.
+bool executeMmi1Extraction(const EeGpr128& lhs,
+                           const EeGpr128& rhs,
+                           std::uint32_t subOpcode,
+                           EeGpr128& result) noexcept {
+    switch (subOpcode) {
+    case 18U: // PEXTUW: interleave words 2 and 3.
+        setWordLane(result, 0U, wordLane(rhs, 2U));
+        setWordLane(result, 1U, wordLane(lhs, 2U));
+        setWordLane(result, 2U, wordLane(rhs, 3U));
+        setWordLane(result, 3U, wordLane(lhs, 3U));
+        return true;
+    case 22U: // PEXTUH: interleave halfwords 4 through 7.
+        for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+            setHalfLane(result, lane * 2U, halfLane(rhs, lane + 4U));
+            setHalfLane(result, lane * 2U + 1U, halfLane(lhs, lane + 4U));
+        }
+        return true;
+    case 26U: // PEXTUB: interleave bytes 8 through 15.
+        for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
+            setByteLane(result, lane * 2U, byteLane(rhs, lane + 8U));
+            setByteLane(result, lane * 2U + 1U, byteLane(lhs, lane + 8U));
+        }
+        return true;
+    default:
+        return false;
+    }
+}
+
 // MMI2/MMI3 packed data rearrangement. Inputs are snapshotted by the caller,
 // so these lane selections are safe when Rd aliases Rs or Rt.
 // The word multiply/divide family uses the even 32-bit lanes (0 and 2).
@@ -2130,10 +2160,17 @@ EeStepResult EeInterpreter::step() noexcept {
             const EeGpr128 lhs = rs == 0U ? EeGpr128{} : state_.gpr[rs];
             const EeGpr128 rhs = rt == 0U ? EeGpr128{} : state_.gpr[rt];
             EeGpr128 result{};
+            bool handled = false;
             if (shift == 16U) {
                 // PADDUW: four independent unsigned saturating additions.
                 result = addUnsignedSaturatingWords(lhs, rhs);
-            } else if (!executeMmi1PackedOperation(lhs, rhs, shift, result)) {
+                handled = true;
+            } else if (shift == 18U || shift == 22U || shift == 26U) {
+                handled = executeMmi1Extraction(lhs, rhs, shift, result);
+            } else {
+                handled = executeMmi1PackedOperation(lhs, rhs, shift, result);
+            }
+            if (!handled) {
                 return raiseException(EeExceptionCode::ReservedInstruction,
                                       instructionPc, inDelaySlot, instruction);
             }

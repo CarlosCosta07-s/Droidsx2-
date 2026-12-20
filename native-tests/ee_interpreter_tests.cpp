@@ -744,6 +744,51 @@ void testMmi1PackedAbsoluteCompareAndSaturatingOps() {
           "MMI1 packed operations preserve immutable GPR zero");
 }
 
+void testMmi1UpperLaneExtraction() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const auto encodeMmi = [](std::uint32_t rs, std::uint32_t rt,
+                              std::uint32_t rd, std::uint32_t sa) noexcept {
+        return (0x1CU << 26U) | (rs << 21U) | (rt << 16U) |
+               (rd << 11U) | (sa << 6U) | 0x28U;
+    };
+    const std::uint32_t program[] = {
+        encodeMmi(1U, 2U, 3U, 18U), // PEXTUW
+        encodeMmi(1U, 2U, 4U, 22U), // PEXTUH
+        encodeMmi(1U, 2U, 5U, 26U), // PEXTUB
+        encodeMmi(1U, 2U, 1U, 18U)  // PEXTUW with Rd == Rs
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    const EeGpr128 lhs{0x0706050403020100ULL, 0x0F0E0D0C0B0A0908ULL};
+    const EeGpr128 rhs{0x1716151413121110ULL, 0x1F1E1D1C1B1A1918ULL};
+    interpreter.stateForTesting().gpr[1] = lhs;
+    interpreter.stateForTesting().gpr[2] = rhs;
+
+    for (std::size_t index = 0U; index < sizeof(program) / sizeof(program[0]); ++index) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "MMI1 upper-lane extraction instruction executes");
+    }
+    const auto& state = interpreter.state();
+    check(state.gpr[3].low == 0x0B0A09081B1A1918ULL &&
+              state.gpr[3].high == 0x0F0E0D0C1F1E1D1CULL,
+          "PEXTUW interleaves the upper two words from Rt and Rs");
+    check(state.gpr[4].low == 0x0B0A1B1A09081918ULL &&
+              state.gpr[4].high == 0x0F0E1F1E0D0C1D1CULL,
+          "PEXTUH interleaves the upper four halfwords from Rt and Rs");
+    check(state.gpr[5].low == 0x0B1B0A1A09190818ULL &&
+              state.gpr[5].high == 0x0F1F0E1E0D1D0C1CULL,
+          "PEXTUB interleaves the upper eight bytes from Rt and Rs");
+    check(state.gpr[1].low == rhs.low && state.gpr[1].high == lhs.low,
+          "PEXTUW snapshots source lanes when Rd aliases Rs");
+    check(state.gpr[0].low == 0U && state.gpr[0].high == 0U,
+          "MMI1 extraction preserves immutable GPR zero");
+}
+
 void testMmi1PadSbhAndPsubUw() {
     EeMemory memory;
     EeCop0 cop0;
@@ -1824,6 +1869,7 @@ int main() {
     testMmiHalfwordMultiplyAccumulate();
     testMmiHalfwordPairMultiplyAccumulate();
     testMmi1PadSbhAndPsubUw();
+    testMmi1UpperLaneExtraction();
     testMmiHalfwordMultiplyAndWordByHalfwordDivide();
     testMmi2Mmi3PackedShufflesAndCopies();
     testMmiSecondaryHiLoBankAndArithmetic();
