@@ -11,7 +11,9 @@ import org.droidsx2.engine.NativeBridge;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.InputStream;
 
 /**
  * Minimal Android host contract for the upstream PS2 VM, kept behind the Droidsx2 UI.
@@ -22,6 +24,7 @@ import java.io.IOException;
  */
 public final class NativeApp {
     private static volatile Context context;
+    private static volatile boolean initialized;
 
     static {
         // NativeBridge is the one owner of System.loadLibrary("droids2-core").
@@ -30,12 +33,13 @@ public final class NativeApp {
 
     private NativeApp() {}
 
-    public static void initializeForDroidsx2(
+    public static synchronized void initializeForDroidsx2(
             Context appContext,
             String dataPath,
             String biosFolder
     ) {
         context = appContext.getApplicationContext();
+        if (initialized) return;
         File root = new File(dataPath);
         if (!root.isDirectory() && !root.mkdirs() && !root.isDirectory()) {
             throw new IllegalStateException("Não foi possível criar a pasta de dados do núcleo.");
@@ -51,6 +55,7 @@ public final class NativeApp {
             throw new IllegalStateException("Não foi possível preparar os recursos Android do núcleo.", error);
         }
         initialize(dataPath, biosFolder, Build.VERSION.SDK_INT);
+        initialized = true;
     }
 
 
@@ -78,7 +83,19 @@ public final class NativeApp {
         if (parent != null && !parent.isDirectory() && !parent.mkdirs() && !parent.isDirectory()) {
             throw new IOException("Não foi possível criar " + parent);
         }
-        try (java.io.InputStream input = assets.open(assetPath);
+
+        InputStream assetStream;
+        try {
+            assetStream = assets.open(assetPath);
+        } catch (FileNotFoundException missingAsset) {
+            // AssetManager.list() also returns an empty array for an empty directory.
+            if (children != null && !destination.exists()) {
+                if (destination.mkdirs() || destination.isDirectory()) return;
+            }
+            throw missingAsset;
+        }
+
+        try (InputStream input = assetStream;
              FileOutputStream output = new FileOutputStream(destination)) {
             byte[] buffer = new byte[64 * 1024];
             int count;
