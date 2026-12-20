@@ -1,4 +1,3 @@
-
 import org.gradle.api.tasks.Exec
 plugins {
     alias(libs.plugins.android.application)
@@ -37,7 +36,8 @@ val syncArmsx2ShadercDependencies by tasks.registering(Exec::class) {
 tasks.named("preBuild").configure {
     dependsOn(syncArmsx2ShadercDependencies)
 }
-\nandroid {
+
+android {
     namespace = "org.droidsx2"
     compileSdk {
         version = release(37) {
