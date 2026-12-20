@@ -645,6 +645,58 @@ void testMmi0ExtractPackAndColorConversion() {
           "PPAC5 reverses PEXT5 for full-range 5:5:5:1 words");
 }
 
+void testMmiPlzcwLeadingSignWords() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const auto encodePlzcw = [](std::uint32_t rs,
+                                std::uint32_t rd) noexcept {
+        return (0x1CU << 26U) | (rs << 21U) | (rd << 11U) | 0x04U;
+    };
+    const std::uint32_t program[] = {
+        encodePlzcw(1U, 2U),
+        encodePlzcw(3U, 4U),
+        encodePlzcw(5U, 5U) // Rd aliases Rs.
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+
+    interpreter.stateForTesting().gpr[1] = {
+        0xFFFFFFFF80000000ULL, 0x0102030405060708ULL
+    };
+    interpreter.stateForTesting().gpr[2] = {
+        0xAAAAAAAA55555555ULL, 0xCAFEBABEDEADBEEFULL
+    };
+    interpreter.stateForTesting().gpr[3] = {
+        0x7FFFFFFF00000000ULL, 0x1122334455667788ULL
+    };
+    interpreter.stateForTesting().gpr[4] = {
+        0xBBBBBBBB66666666ULL, 0x123456789ABCDEF0ULL
+    };
+    interpreter.stateForTesting().gpr[5] = {
+        0xFFFFFFF000000010ULL, 0x8877665544332211ULL
+    };
+
+    check(interpreter.step().status == EeStepStatus::Executed, "PLZCW executes");
+    check(interpreter.state().gpr[2].low == 0x0000001F00000000ULL &&
+              interpreter.state().gpr[2].high == 0xCAFEBABEDEADBEEFULL,
+          "PLZCW counts sign bits and preserves the destination upper 64 bits");
+
+    check(interpreter.step().status == EeStepStatus::Executed, "PLZCW zero/max case executes");
+    check(interpreter.state().gpr[4].low == 0x000000000000001FULL &&
+              interpreter.state().gpr[4].high == 0x123456789ABCDEF0ULL,
+          "PLZCW returns 31 for zero and zero for the largest positive word");
+
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "PLZCW with Rd equal to Rs executes");
+    check(interpreter.state().gpr[5].low == 0x0000001B0000001AULL &&
+              interpreter.state().gpr[5].high == 0x8877665544332211ULL,
+          "PLZCW handles positive/negative words and snapshots aliased source");
+}
+
 void testMmiWordLaneArithmeticAndComparisons() {
     EeMemory memory;
     EeCop0 cop0;
@@ -2057,6 +2109,7 @@ int main() {
     testMmi2Mmi3PackedShufflesAndCopies();
     testMmiSecondaryHiLoBankAndArithmetic();
     testMmiWordLaneArithmeticAndComparisons();
+    testMmiPlzcwLeadingSignWords();
     testMmi0SignedSaturation();
     testMmi0ExtractPackAndColorConversion();
     testCop1SinglePrecisionArithmeticAndMemoryTransfers();

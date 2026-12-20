@@ -233,6 +233,19 @@ constexpr std::uint64_t kSdrMask[8] = {
 constexpr std::uint32_t kSdlShift[8] = {56U,48U,40U,32U,24U,16U,8U,0U};
 constexpr std::uint32_t kSdrShift[8] = {0U,8U,16U,24U,32U,40U,48U,56U};
 
+constexpr std::uint32_t countLeadingSignBits32(std::uint32_t value) noexcept {
+    const bool sign = (value & 0x80000000U) != 0U;
+    std::uint32_t count = 0U;
+    for (int bit = 30; bit >= 0; --bit) {
+        const bool current = ((value >> static_cast<std::uint32_t>(bit)) & 1U) != 0U;
+        if (current != sign) {
+            break;
+        }
+        ++count;
+    }
+    return count;
+}
+
 constexpr std::uint32_t wordLane(const EeGpr128& value,
                                          std::uint32_t lane) noexcept {
     const std::uint64_t packed = lane < 2U ? value.low : value.high;
@@ -2140,6 +2153,20 @@ EeStepResult EeInterpreter::step() noexcept {
         };
 
         switch (function) {
+        case 0x04U: { // PLZCW: count leading sign bits in the first two words.
+            const EeGpr128 source = rs == 0U ? EeGpr128{} : state_.gpr[rs];
+            if (rd != 0U) {
+                // The hardware instruction only writes words 0 and 1; preserve
+                // the destination's remaining 64 bits.
+                EeGpr128 result = state_.gpr[rd];
+                setWordLane(result, 0U,
+                            countLeadingSignBits32(wordLane(source, 0U)));
+                setWordLane(result, 1U,
+                            countLeadingSignBits32(wordLane(source, 1U)));
+                state_.gpr[rd] = result;
+            }
+            break;
+        }
         case 0x08U: { // MMI0 subtable, indexed by SA.
             const EeGpr128 lhs = rs == 0U ? EeGpr128{} : state_.gpr[rs];
             const EeGpr128 rhs = rt == 0U ? EeGpr128{} : state_.gpr[rt];
