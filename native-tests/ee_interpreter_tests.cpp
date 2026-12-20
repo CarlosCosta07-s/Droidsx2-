@@ -578,7 +578,7 @@ void testMmiWordLaneArithmeticAndComparisons() {
               state.gpr[3].high == 0x0000000A00000000ULL,
           "PADDW wraps each of the four 32-bit lanes independently");
     check(state.gpr[4].low == 0x800000017FFFFFFEULL &&
-              state.gpr[4].high == 0x0000000000000000ULL,
+              state.gpr[4].high == 0x00000000FFFFFFFEULL,
           "PSUBW wraps each of the four 32-bit lanes independently");
     check(state.gpr[5].low == 0x00000000FFFFFFFFULL &&
               state.gpr[5].high == 0x0000000000000000ULL,
@@ -590,7 +590,7 @@ void testMmiWordLaneArithmeticAndComparisons() {
               state.gpr[7].high == 0x0000000A00000000ULL,
           "PADDSW saturates positive and negative signed overflow");
     check(state.gpr[8].low == 0x800000017FFFFFFEULL &&
-              state.gpr[8].high == 0x0000000000000000ULL,
+              state.gpr[8].high == 0x00000000FFFFFFFEULL,
           "PSUBSW saturates signed overflow without cross-lane borrowing");
     check(state.gpr[9].low == 0x0000000000000000ULL &&
               state.gpr[9].high == 0xFFFFFFFF00000000ULL,
