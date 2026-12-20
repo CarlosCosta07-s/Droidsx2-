@@ -32,6 +32,7 @@ constexpr std::uint32_t kFpuFcr31WritableMask =
     kFpuFcr31Condition | kFpuFcr31StickyMask;
 constexpr std::uint32_t kStatusCoprocessor1Usable = 1U << 29U;
 constexpr long double kFpuSignificandScale = 8388608.0L;
+constexpr EeGpr128 kVu0Vf00{0U, 0x3F80000000000000ULL};
 constexpr std::uint32_t kFpuFractionMask = 0x007FFFFFU;
 constexpr std::uint32_t kFpuSignMask = 0x80000000U;
 constexpr std::uint32_t kFpuMaximumFinite = 0x7FFFFFFFU;
@@ -109,6 +110,23 @@ void recordEeFpuCauses(std::uint32_t& fcr31,
 bool coprocessor1Enabled(const EeCop0& cop0) noexcept {
     return (cop0.readRegister(EeCop0::Status) &
             kStatusCoprocessor1Usable) != 0U;
+}
+
+bool coprocessor2Enabled(const EeCop0& cop0) noexcept {
+    return (cop0.readRegister(EeCop0::Status) &
+            EeCop0::kStatusCoprocessor2Usable) != 0U;
+}
+
+EeGpr128 readVu0VectorRegister(const EeCpuState& state,
+                               std::uint32_t index) noexcept {
+    const std::uint32_t selected = index & kRegisterMask;
+    return selected == 0U ? kVu0Vf00 : state.vu0.vectorRegisters[selected];
+}
+
+std::uint16_t readVu0IntegerRegister(const EeCpuState& state,
+                                     std::uint32_t index) noexcept {
+    const std::uint32_t selected = index & 0x0FU;
+    return selected == 0U ? 0U : state.vu0.integerRegisters[selected];
 }
 
 std::uint32_t signedMaximumForFpu(bool negative) noexcept {
@@ -1376,6 +1394,7 @@ EeGpr128 addUnsignedSaturatingWords(const EeGpr128& lhs,
 void EeInterpreter::reset() noexcept {
     state_ = EeCpuState{};
     state_.pc = 0xBFC00000U;
+    state_.vu0.vectorRegisters[0] = kVu0Vf00;
 }
 
 std::uint64_t EeInterpreter::readGpr(const EeCpuState& state,
@@ -1397,9 +1416,10 @@ EeStepResult EeInterpreter::raiseException(
     EeExceptionCode code,
     std::uint32_t instructionPc,
     bool inBranchDelaySlot,
-    std::uint32_t instruction) noexcept {
+    std::uint32_t instruction,
+    std::uint8_t coprocessorNumber) noexcept {
     const EeExceptionResult exception = cop0_.enterException(
-        code, instructionPc, inBranchDelaySlot);
+        code, instructionPc, inBranchDelaySlot, false, 0U, coprocessorNumber);
     state_.branchPending = false;
 
     EeStepResult result{};
@@ -1947,7 +1967,7 @@ EeStepResult EeInterpreter::step() noexcept {
     case 0x11U: { // COP1 — R5900 single-precision FPU
         if (!coprocessor1Enabled(cop0_)) {
             return raiseException(EeExceptionCode::CoprocessorUnusable,
-                                  instructionPc, inDelaySlot, instruction);
+                                  instructionPc, inDelaySlot, instruction, 1U);
         }
 
         const std::uint32_t fs = rd;
@@ -2161,6 +2181,50 @@ EeStepResult EeInterpreter::step() noexcept {
         return raiseException(EeExceptionCode::ReservedInstruction,
                               instructionPc, inDelaySlot, instruction);
     }
+    case 0x12U: { // COP2 — first VU0 macro-mode register-transfer slice.
+        if (!coprocessor2Enabled(cop0_)) {
+            return raiseException(EeExceptionCode::CoprocessorUnusable,
+                                  instructionPc, inDelaySlot, instruction, 2U);
+        }
+
+        switch (rs) {
+        case 0x01U: // QMFC2: copy a complete 128-bit VF register to a GPR.
+            if (rt != 0U) {
+                state_.gpr[rt] = readVu0VectorRegister(state_, rd);
+            }
+            break;
+        case 0x02U: // CFC2: read the ordinary VI0–VI15 register bank.
+            if (rd >= 16U) {
+                return raiseException(EeExceptionCode::ReservedInstruction,
+                                      instructionPc, inDelaySlot, instruction);
+            }
+            writeGpr(state_, rt, signExtend16(readVu0IntegerRegister(state_, rd)));
+            break;
+        case 0x05U: // QMTC2: write a complete 128-bit GPR to a VF register.
+            if (rd != 0U) {
+                state_.vu0.vectorRegisters[rd] =
+                    rt == 0U ? EeGpr128{} : state_.gpr[rt];
+            }
+            break;
+        case 0x06U: // CTC2: write the ordinary VI0–VI15 register bank.
+            if (rd >= 16U) {
+                return raiseException(EeExceptionCode::ReservedInstruction,
+                                      instructionPc, inDelaySlot, instruction);
+            }
+            if (rd != 0U) {
+                state_.vu0.integerRegisters[rd] =
+                    static_cast<std::uint16_t>(rtValue);
+            }
+            break;
+        default:
+            // BC2, VU0 vector arithmetic, and control registers need VU
+            // pipeline/flag state which is not modeled in this first slice.
+            return raiseException(EeExceptionCode::ReservedInstruction,
+                                  instructionPc, inDelaySlot, instruction);
+        }
+        break;
+    }
+
     case 0x14U: return scheduleBranch(rsValue == rtValue, true, branchTarget(nextPc, immediate)); // BEQL
     case 0x15U: return scheduleBranch(rsValue != rtValue, true, branchTarget(nextPc, immediate)); // BNEL
     case 0x16U: return scheduleBranch(signedValue64(rsValue) <= 0, true, branchTarget(nextPc, immediate)); // BLEZL
@@ -2671,7 +2735,7 @@ EeStepResult EeInterpreter::step() noexcept {
     case 0x31U: { // LWC1
         if (!coprocessor1Enabled(cop0_)) {
             return raiseException(EeExceptionCode::CoprocessorUnusable,
-                                  instructionPc, inDelaySlot, instruction);
+                                  instructionPc, inDelaySlot, instruction, 1U);
         }
         std::uint32_t value = 0U;
         const auto accessResult = memoryBus_.read32(
@@ -2680,6 +2744,25 @@ EeStepResult EeInterpreter::step() noexcept {
             return memoryFailure(accessResult, EeTlbAccess::Read);
         }
         state_.fpr[rt] = value;
+        break;
+    }
+    case 0x36U: { // LQC2: load a quadword into a VU0 vector register.
+        if (!coprocessor2Enabled(cop0_)) {
+            return raiseException(EeExceptionCode::CoprocessorUnusable,
+                                  instructionPc, inDelaySlot, instruction, 2U);
+        }
+        std::uint64_t low = 0U;
+        std::uint64_t high = 0U;
+        const auto accessResult = memoryBus_.read128(
+            effectiveAddress(rsValue, immediate), low, high);
+        if (!accessResult.succeeded()) {
+            return memoryFailure(accessResult, EeTlbAccess::Read);
+        }
+        // VF00 is hardwired; still perform the bus transaction before discarding
+        // the loaded value when the destination selects register zero.
+        if (rt != 0U) {
+            state_.vu0.vectorRegisters[rt] = {low, high};
+        }
         break;
     }
     case 0x1FU: { // SQ: quadword stores silently align down to 16 bytes.
@@ -2723,7 +2806,7 @@ EeStepResult EeInterpreter::step() noexcept {
     case 0x39U: { // SWC1
         if (!coprocessor1Enabled(cop0_)) {
             return raiseException(EeExceptionCode::CoprocessorUnusable,
-                                  instructionPc, inDelaySlot, instruction);
+                                  instructionPc, inDelaySlot, instruction, 1U);
         }
         const auto accessResult = memoryBus_.write32(
             effectiveAddress(rsValue, immediate), state_.fpr[rt]);
@@ -2777,6 +2860,19 @@ EeStepResult EeInterpreter::step() noexcept {
         const auto accessResult = memoryBus_.read64(effectiveAddress(rsValue, immediate), value);
         if (!accessResult.succeeded()) return memoryFailure(accessResult, EeTlbAccess::Read);
         writeGpr(state_, rt, value);
+        break;
+    }
+    case 0x3EU: { // SQC2: store a VU0 vector register as one quadword.
+        if (!coprocessor2Enabled(cop0_)) {
+            return raiseException(EeExceptionCode::CoprocessorUnusable,
+                                  instructionPc, inDelaySlot, instruction, 2U);
+        }
+        const EeGpr128 value = readVu0VectorRegister(state_, rt);
+        const auto accessResult = memoryBus_.write128(
+            effectiveAddress(rsValue, immediate), value.low, value.high);
+        if (!accessResult.succeeded()) {
+            return memoryFailure(accessResult, EeTlbAccess::Write);
+        }
         break;
     }
     case 0x3FU: { // SD
