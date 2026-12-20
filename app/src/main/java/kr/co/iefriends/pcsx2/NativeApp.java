@@ -124,6 +124,9 @@ public final class NativeApp {
     public static native void onNativeSurfaceDestroyed();
     public static native void setDisplayRefreshRate(float hz);
 
+    /** Forwards Android gamepad buttons and analog pressures to PS2 pad 1. */
+    public static native void setPadButton(int index, int range, boolean isKeyPressed);
+
     /** Called by native code from the VM thread. */
     public static void vmSetPaused(boolean paused) {
         // NativeSession owns Compose state and updates it when the user requests pause/resume.
