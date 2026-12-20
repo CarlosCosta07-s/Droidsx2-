@@ -213,6 +213,59 @@ EeExceptionResult EeCop0::enterException(
     return {true, nested, false, vector};
 }
 
+EeExceptionResult EeCop0::enterErrorLevelException(
+    EeErrorExceptionCode code,
+    std::uint32_t currentPc,
+    bool inBranchDelaySlot) noexcept {
+    const std::uint32_t status = registers_[Status];
+    if ((status & kStatusErl) != 0U) {
+        return {false, false, true, currentPc};
+    }
+
+    constexpr std::uint32_t kErrorCodeShift = 16U;
+    constexpr std::uint32_t kResetNmiVector = 0xBFC00000U;
+    constexpr std::uint32_t kErrorNormalBase = 0x80000000U;
+    constexpr std::uint32_t kErrorBootstrapBase = 0xBFC00200U;
+    constexpr std::uint32_t kPerformanceCounterOffset = 0x80U;
+    constexpr std::uint32_t kDebugOffset = 0x100U;
+
+    std::uint32_t vector = kResetNmiVector;
+    switch (code) {
+    case EeErrorExceptionCode::Reset:
+    case EeErrorExceptionCode::NonMaskableInterrupt:
+        // Reset and NMI always use the fixed bootstrap reset entry.
+        break;
+    case EeErrorExceptionCode::PerformanceCounter:
+        vector = ((status & kStatusDev) != 0U
+                      ? kErrorBootstrapBase
+                      : kErrorNormalBase) +
+                 kPerformanceCounterOffset;
+        break;
+    case EeErrorExceptionCode::Debug:
+        vector = ((status & kStatusDev) != 0U
+                      ? kErrorBootstrapBase
+                      : kErrorNormalBase) +
+                 kDebugOffset;
+        break;
+    default:
+        return {false, false, false, currentPc};
+    }
+
+    std::uint32_t cause = registers_[Cause];
+    cause &= ~(kCauseErrorCodeMask | kCauseBranchDelay2);
+    cause |= (static_cast<std::uint32_t>(code) << kErrorCodeShift) &
+             kCauseErrorCodeMask;
+    if (inBranchDelaySlot) {
+        cause |= kCauseBranchDelay2;
+    }
+
+    registers_[Cause] = cause;
+    registers_[ErrorEpc] = inBranchDelaySlot ? currentPc - 4U : currentPc;
+    registers_[Status] |= kStatusErl;
+
+    return {true, false, false, vector};
+}
+
 EeEretResult EeCop0::returnFromException() noexcept {
     std::uint32_t status = registers_[Status];
     if ((status & kStatusErl) != 0U) {
