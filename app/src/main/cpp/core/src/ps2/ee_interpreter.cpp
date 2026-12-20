@@ -2193,12 +2193,15 @@ EeStepResult EeInterpreter::step() noexcept {
                 state_.gpr[rt] = readVu0VectorRegister(state_, rd);
             }
             break;
-        case 0x02U: // CFC2: read the ordinary VI0–VI15 register bank.
-            if (rd >= 16U) {
+        case 0x02U: // CFC2: read VI registers and the modeled VPU_STAT control register.
+            if (rd < 16U) {
+                writeGpr(state_, rt, signExtend16(readVu0IntegerRegister(state_, rd)));
+            } else if (rd == 29U) {
+                writeGpr(state_, rt, signExtend32(state_.vu0.vpuStatus));
+            } else {
                 return raiseException(EeExceptionCode::ReservedInstruction,
                                       instructionPc, inDelaySlot, instruction);
             }
-            writeGpr(state_, rt, signExtend16(readVu0IntegerRegister(state_, rd)));
             break;
         case 0x05U: // QMTC2: write a complete 128-bit GPR to a VF register.
             if (rd != 0U) {
@@ -2216,9 +2219,21 @@ EeStepResult EeInterpreter::step() noexcept {
                     static_cast<std::uint16_t>(rtValue);
             }
             break;
+        case 0x08U: { // BC2F/T/FL/TL: test VU0 VPU_STAT condition bit 8.
+            if ((rt & 0x1CU) != 0U) {
+                return raiseException(EeExceptionCode::ReservedInstruction,
+                                      instructionPc, inDelaySlot, instruction);
+            }
+            const bool condition = (state_.vu0.vpuStatus & (1U << 8U)) != 0U;
+            const bool branchOnTrue = (rt & 1U) != 0U;
+            const bool likely = (rt & 2U) != 0U;
+            return scheduleBranch(
+                condition == branchOnTrue, likely,
+                branchTarget(nextPc, immediate));
+        }
         default:
-            // BC2, VU0 vector arithmetic, and control registers need VU
-            // pipeline/flag state which is not modeled in this first slice.
+            // VU0 vector arithmetic, remaining control registers and
+            // microprogram execution still require the VU pipeline.
             return raiseException(EeExceptionCode::ReservedInstruction,
                                   instructionPc, inDelaySlot, instruction);
         }
