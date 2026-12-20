@@ -658,7 +658,7 @@ bool executeMmiLogicalOperation(const EeGpr128& lhs,
         output = veorq_u64(left, right);
         break;
     case 20U: // PNOR
-        output = vmvnq_u64(vorrq_u64(left, right));
+        output = veorq_u64(vorrq_u64(left, right), vdupq_n_u64(~std::uint64_t{0}));
         break;
     case 21U: // POR
         output = vorrq_u64(left, right);
@@ -691,6 +691,99 @@ bool executeMmiLogicalOperation(const EeGpr128& lhs,
         return false;
     }
 #endif
+}
+
+// MMI2/MMI3 packed data rearrangement. Inputs are snapshotted by the caller,
+// so these lane selections are safe when Rd aliases Rs or Rt.
+bool executeMmi2ShuffleOperation(const EeGpr128& lhs,
+                                 const EeGpr128& rhs,
+                                 std::uint32_t subOpcode,
+                                 EeGpr128& result) noexcept {
+    switch (subOpcode) {
+    case 10U: // PINTH: interleave Rt lower halfwords with Rs upper halfwords.
+        for (std::uint32_t lane=0U; lane<8U; ++lane) {
+            const std::uint16_t value = (lane & 1U) == 0U
+                ? halfLane(rhs, lane / 2U)
+                : halfLane(lhs, 4U + lane / 2U);
+            setHalfLane(result, lane, value);
+        }
+        return true;
+    case 14U: // PCPYLD: {Rs.low, Rt.low}.
+        result.low=rhs.low;
+        result.high=lhs.low;
+        return true;
+    case 26U: { // PEXEH: reverse the first three halfwords in each 64-bit half.
+        constexpr std::uint32_t indices[8]={2U,1U,0U,3U,6U,5U,4U,7U};
+        for(std::uint32_t lane=0U;lane<8U;++lane) {
+            setHalfLane(result,lane,halfLane(rhs,indices[lane]));
+        }
+        return true;
+    }
+    case 27U: { // PREVH: reverse halfwords independently in each 64-bit half.
+        constexpr std::uint32_t indices[8]={3U,2U,1U,0U,7U,6U,5U,4U};
+        for(std::uint32_t lane=0U;lane<8U;++lane) {
+            setHalfLane(result,lane,halfLane(rhs,indices[lane]));
+        }
+        return true;
+    }
+    case 30U: { // PEXEW: [w2,w1,w0,w3].
+        constexpr std::uint32_t indices[4]={2U,1U,0U,3U};
+        for(std::uint32_t lane=0U;lane<4U;++lane) {
+            setWordLane(result,lane,wordLane(rhs,indices[lane]));
+        }
+        return true;
+    }
+    case 31U: { // PROT3W: [w1,w2,w0,w3].
+        constexpr std::uint32_t indices[4]={1U,2U,0U,3U};
+        for(std::uint32_t lane=0U;lane<4U;++lane) {
+            setWordLane(result,lane,wordLane(rhs,indices[lane]));
+        }
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
+bool executeMmi3ShuffleOperation(const EeGpr128& lhs,
+                                 const EeGpr128& rhs,
+                                 std::uint32_t subOpcode,
+                                 EeGpr128& result) noexcept {
+    switch (subOpcode) {
+    case 10U: // PINTEH: interleave even halfwords from Rt and Rs.
+        for(std::uint32_t lane=0U;lane<8U;++lane) {
+            const std::uint16_t value = (lane & 1U) == 0U
+                ? halfLane(rhs,lane)
+                : halfLane(lhs,lane-1U);
+            setHalfLane(result,lane,value);
+        }
+        return true;
+    case 14U: // PCPYUD: {Rt.high, Rs.high}.
+        result.low=lhs.high;
+        result.high=rhs.high;
+        return true;
+    case 26U: { // PEXCH: swap halfwords 1 and 2 in each 64-bit half.
+        constexpr std::uint32_t indices[8]={0U,2U,1U,3U,4U,6U,5U,7U};
+        for(std::uint32_t lane=0U;lane<8U;++lane) {
+            setHalfLane(result,lane,halfLane(rhs,indices[lane]));
+        }
+        return true;
+    }
+    case 27U: // PCPYH: replicate the first halfword of each 64-bit half.
+        for(std::uint32_t lane=0U;lane<8U;++lane) {
+            setHalfLane(result,lane,halfLane(rhs,(lane/4U)*4U));
+        }
+        return true;
+    case 28U: { // PEXCW: [w0,w2,w1,w3].
+        constexpr std::uint32_t indices[4]={0U,2U,1U,3U};
+        for(std::uint32_t lane=0U;lane<4U;++lane) {
+            setWordLane(result,lane,wordLane(rhs,indices[lane]));
+        }
+        return true;
+    }
+    default:
+        return false;
+    }
 }
 
 // MMI1 PADDUW is four independent unsigned 32-bit saturating additions.
@@ -1533,20 +1626,20 @@ EeStepResult EeInterpreter::step() noexcept {
                 if (rd != 0U) {
                     state_.gpr[rd] = state_.lo;
                 }
-            } else if (shift == 18U || shift == 19U) { // PAND / PXOR
+            } else {
                 const EeGpr128 lhs = rs == 0U ? EeGpr128{} : state_.gpr[rs];
                 const EeGpr128 rhs = rt == 0U ? EeGpr128{} : state_.gpr[rt];
                 EeGpr128 result{};
-                if (!executeMmiLogicalOperation(lhs, rhs, shift, result)) {
+                const bool handled = (shift == 18U || shift == 19U)
+                    ? executeMmiLogicalOperation(lhs, rhs, shift, result)
+                    : executeMmi2ShuffleOperation(lhs, rhs, shift, result);
+                if (!handled) {
                     return raiseException(EeExceptionCode::ReservedInstruction,
                                           instructionPc, inDelaySlot, instruction);
                 }
                 if (rd != 0U) {
                     state_.gpr[rd] = result;
                 }
-            } else {
-                return raiseException(EeExceptionCode::ReservedInstruction,
-                                      instructionPc, inDelaySlot, instruction);
             }
             break;
         }
@@ -1624,21 +1717,24 @@ EeStepResult EeInterpreter::step() noexcept {
                 state_.hi = rs == 0U ? EeGpr128{} : state_.gpr[rs];
             } else if (shift == 9U) { // PMTLO: transfer the complete source GPR to LO.
                 state_.lo = rs == 0U ? EeGpr128{} : state_.gpr[rs];
-            } else if (shift == 18U || shift == 19U) { // POR / PNOR
+            } else {
                 const EeGpr128 lhs = rs == 0U ? EeGpr128{} : state_.gpr[rs];
                 const EeGpr128 rhs = rt == 0U ? EeGpr128{} : state_.gpr[rt];
                 EeGpr128 result{};
-                const std::uint32_t operation = shift == 18U ? 21U : 20U;
-                if (!executeMmiLogicalOperation(lhs, rhs, operation, result)) {
+                bool handled = false;
+                if (shift == 18U || shift == 19U) {
+                    const std::uint32_t operation = shift == 18U ? 21U : 20U;
+                    handled = executeMmiLogicalOperation(lhs,rhs,operation,result);
+                } else {
+                    handled = executeMmi3ShuffleOperation(lhs,rhs,shift,result);
+                }
+                if (!handled) {
                     return raiseException(EeExceptionCode::ReservedInstruction,
                                           instructionPc, inDelaySlot, instruction);
                 }
                 if (rd != 0U) {
                     state_.gpr[rd] = result;
                 }
-            } else {
-                return raiseException(EeExceptionCode::ReservedInstruction,
-                                      instructionPc, inDelaySlot, instruction);
             }
             break;
         }

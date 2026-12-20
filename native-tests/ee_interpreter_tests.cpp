@@ -744,6 +744,83 @@ void testMmi1PackedAbsoluteCompareAndSaturatingOps() {
           "MMI1 packed operations preserve immutable GPR zero");
 }
 
+void testMmi2Mmi3PackedShufflesAndCopies() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory,cop0);
+    EeInterpreter interpreter(bus,cop0);
+
+    const auto encodeMmi=[](std::uint32_t rs,std::uint32_t rt,
+                            std::uint32_t rd,std::uint32_t sa,
+                            std::uint32_t function) noexcept {
+        return (0x1CU<<26U)|(rs<<21U)|(rt<<16U)|(rd<<11U)|(sa<<6U)|function;
+    };
+    const std::uint32_t program[]={
+        encodeMmi(1U,2U,3U,10U,0x09U), // PINTH
+        encodeMmi(1U,2U,4U,14U,0x09U), // PCPYLD
+        encodeMmi(0U,2U,5U,26U,0x09U), // PEXEH
+        encodeMmi(0U,2U,6U,27U,0x09U), // PREVH
+        encodeMmi(0U,2U,7U,30U,0x09U), // PEXEW
+        encodeMmi(0U,2U,8U,31U,0x09U), // PROT3W
+        encodeMmi(1U,2U,9U,10U,0x29U), // PINTEH
+        encodeMmi(1U,2U,10U,14U,0x29U), // PCPYUD
+        encodeMmi(0U,2U,11U,26U,0x29U), // PEXCH
+        encodeMmi(0U,2U,12U,27U,0x29U), // PCPYH
+        encodeMmi(0U,2U,13U,28U,0x29U), // PEXCW
+        encodeMmi(1U,2U,1U,14U,0x09U) // PCPYLD with Rd == Rs
+    };
+    writeProgram(memory,0U,program,sizeof(program)/sizeof(program[0]));
+    interpreter.stateForTesting().pc=0x80000000U;
+
+    const EeGpr128 rs{0x1103110211011100ULL,0x1107110611051104ULL};
+    const EeGpr128 rt{0x2203220222012200ULL,0x2207220622052204ULL};
+    interpreter.stateForTesting().gpr[1]=rs;
+    interpreter.stateForTesting().gpr[2]=rt;
+
+    for(std::size_t i=0U;i<sizeof(program)/sizeof(program[0]);++i) {
+        check(interpreter.step().status==EeStepStatus::Executed,
+              "MMI2/MMI3 shuffle or copy instruction executes");
+    }
+
+    const auto& state=interpreter.state();
+    check(state.gpr[3].low==0x1105220111042200ULL &&
+          state.gpr[3].high==0x1107220311062202ULL,
+          "PINTH interleaves Rt lower lanes and Rs upper halfwords");
+    check(state.gpr[4].low==rt.low && state.gpr[4].high==rs.low,
+          "PCPYLD copies the low qwords from Rt and Rs");
+    check(state.gpr[5].low==0x2203220022012202ULL &&
+          state.gpr[5].high==0x2207220422052206ULL,
+          "PEXEH permutes halfwords independently in each qword");
+    check(state.gpr[6].low==0x2200220122022203ULL &&
+          state.gpr[6].high==0x2204220522062207ULL,
+          "PREVH reverses halfword order independently in each qword");
+    check(state.gpr[7].low==0x2203220222052204ULL &&
+          state.gpr[7].high==0x2207220622012200ULL,
+          "PEXEW permutes the four 32-bit lanes");
+    check(state.gpr[8].low==0x2205220422032202ULL &&
+          state.gpr[8].high==0x2207220622012200ULL,
+          "PROT3W rotates the first three word lanes");
+    check(state.gpr[9].low==0x1102220211002200ULL &&
+          state.gpr[9].high==0x1106220611042204ULL,
+          "PINTEH interleaves even halfwords from both source registers");
+    check(state.gpr[10].low==rs.high && state.gpr[10].high==rt.high,
+          "PCPYUD copies the upper qwords from Rs and Rt");
+    check(state.gpr[11].low==0x2203220122022200ULL &&
+          state.gpr[11].high==0x2207220522062204ULL,
+          "PEXCH swaps the middle halfwords in each qword");
+    check(state.gpr[12].low==0x2200220022002200ULL &&
+          state.gpr[12].high==0x2204220422042204ULL,
+          "PCPYH replicates the lowest halfword of each qword");
+    check(state.gpr[13].low==0x2205220422012200ULL &&
+          state.gpr[13].high==0x2207220622032202ULL,
+          "PEXCW swaps the middle word lanes");
+    check(state.gpr[1].low==rt.low && state.gpr[1].high==rs.low,
+          "PCPYLD snapshots both inputs when Rd aliases Rs");
+    check(state.gpr[0].low==0U && state.gpr[0].high==0U,
+          "MMI2/MMI3 packed shuffles preserve immutable GPR zero");
+}
+
 void testMmi128BitLogicalAndHiLoTransfers() {
     EeMemory memory;
     EeCop0 cop0;
@@ -1227,6 +1304,7 @@ int main() {
     testMmiHalfwordAndByteArithmetic();
     testMmi1PackedAbsoluteCompareAndSaturatingOps();
     testMmi128BitLogicalAndHiLoTransfers();
+    testMmi2Mmi3PackedShufflesAndCopies();
     testMmiSecondaryHiLoBankAndArithmetic();
     testMmiWordLaneArithmeticAndComparisons();
     testCop1SinglePrecisionArithmeticAndMemoryTransfers();
