@@ -99,6 +99,7 @@ Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o sub
 - [x] Implementar PHMADH/PHMSBH (MMI2), operações pairwise em halfword com os dois produtos por par escritos em HI/LO e cobertura do segundo word invertido observado em PHMSBH.
 - [x] Completar mais dois opcodes MMI1: PADSBH (subtração nas quatro halfwords inferiores e soma nas quatro superiores) e PSUBUW (subtração unsigned saturada em quatro words), com caminhos NEON e escalar.
 - [x] Implementar PEXTUW/PEXTUH/PEXTUB (MMI1), intercalando as lanes superiores de Rt e Rs em words, halfwords e bytes; testar ordem das lanes e alias de Rd.
+- [x] Integrar o registrador SA do R5900, MFSA/MTSA/MTSAB/MTSAH e QFSRV; testar deslocamentos por 0, 64, 96 bits e a montagem da janela de 128 bits sem shifts indefinidos.
 - [ ] Completar a cobertura de instruções do interpretador EE (MMI, COP1 e COP2 ainda parciais), priorizando a execução real da BIOS antes de JIT.
 - [x] Medir blocos básicos concluídos no runner e expor os candidatos quentes no diagnóstico Android, preservando blocos que atravessam lotes de execução.
 - [x] Implementar branch delay, exceções iniciais e loads/stores escalares no subconjunto atual.

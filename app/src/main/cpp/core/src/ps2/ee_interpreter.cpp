@@ -276,52 +276,6 @@ void setByteLane(EeGpr128& value, std::uint32_t lane,
     packed = (packed & ~mask) | (static_cast<std::uint64_t>(byte) << shift);
 }
 
-#if defined(__aarch64__)
-// ARMSX2's ARM64 MMI backend is the performance reference for processing
-// R5900 packed lanes as native NEON vectors. This adapter uses the Droidsx2
-// EeGpr128 state; the scalar implementation below remains the behavior oracle.
-uint32x4_t packWordLanes(const EeGpr128& value) noexcept {
-    const uint64x2_t packed = vcombine_u64(
-        vcreate_u64(value.low), vcreate_u64(value.high));
-    return vreinterpretq_u32_u64(packed);
-}
-
-EeGpr128 unpackWordLanes(uint32x4_t lanes) noexcept {
-    const uint64x2_t packed = vreinterpretq_u64_u32(lanes);
-    return {
-        vgetq_lane_u64(packed, 0),
-        vgetq_lane_u64(packed, 1)
-    };
-}
-
-uint16x8_t packHalfLanes(const EeGpr128& value) noexcept {
-    const uint64x2_t packed = vcombine_u64(
-        vcreate_u64(value.low), vcreate_u64(value.high));
-    return vreinterpretq_u16_u64(packed);
-}
-
-EeGpr128 unpackHalfLanes(uint16x8_t lanes) noexcept {
-    const uint64x2_t packed = vreinterpretq_u64_u16(lanes);
-    return {
-        vgetq_lane_u64(packed, 0),
-        vgetq_lane_u64(packed, 1)
-    };
-}
-
-uint8x16_t packByteLanes(const EeGpr128& value) noexcept {
-    const uint64x2_t packed = vcombine_u64(
-        vcreate_u64(value.low), vcreate_u64(value.high));
-    return vreinterpretq_u8_u64(packed);
-}
-
-EeGpr128 unpackByteLanes(uint8x16_t lanes) noexcept {
-    const uint64x2_t packed = vreinterpretq_u64_u8(lanes);
-    return {
-        vgetq_lane_u64(packed, 0),
-        vgetq_lane_u64(packed, 1)
-    };
-}
-
 // MMI0 extract/pack operations use architectural lane order. All source
 // registers are captured before Rd is written, so aliasing is safe.
 bool executeMmi0ShuffleOperation(const EeGpr128& lhs,
@@ -388,6 +342,52 @@ bool executeMmi0ShuffleOperation(const EeGpr128& lhs,
     default:
         return false;
     }
+}
+
+#if defined(__aarch64__)
+// ARMSX2's ARM64 MMI backend is the performance reference for processing
+// R5900 packed lanes as native NEON vectors. This adapter uses the Droidsx2
+// EeGpr128 state; the scalar implementation below remains the behavior oracle.
+uint32x4_t packWordLanes(const EeGpr128& value) noexcept {
+    const uint64x2_t packed = vcombine_u64(
+        vcreate_u64(value.low), vcreate_u64(value.high));
+    return vreinterpretq_u32_u64(packed);
+}
+
+EeGpr128 unpackWordLanes(uint32x4_t lanes) noexcept {
+    const uint64x2_t packed = vreinterpretq_u64_u32(lanes);
+    return {
+        vgetq_lane_u64(packed, 0),
+        vgetq_lane_u64(packed, 1)
+    };
+}
+
+uint16x8_t packHalfLanes(const EeGpr128& value) noexcept {
+    const uint64x2_t packed = vcombine_u64(
+        vcreate_u64(value.low), vcreate_u64(value.high));
+    return vreinterpretq_u16_u64(packed);
+}
+
+EeGpr128 unpackHalfLanes(uint16x8_t lanes) noexcept {
+    const uint64x2_t packed = vreinterpretq_u64_u16(lanes);
+    return {
+        vgetq_lane_u64(packed, 0),
+        vgetq_lane_u64(packed, 1)
+    };
+}
+
+uint8x16_t packByteLanes(const EeGpr128& value) noexcept {
+    const uint64x2_t packed = vcombine_u64(
+        vcreate_u64(value.low), vcreate_u64(value.high));
+    return vreinterpretq_u8_u64(packed);
+}
+
+EeGpr128 unpackByteLanes(uint8x16_t lanes) noexcept {
+    const uint64x2_t packed = vreinterpretq_u64_u8(lanes);
+    return {
+        vgetq_lane_u64(packed, 0),
+        vgetq_lane_u64(packed, 1)
+    };
 }
 
 bool executeMmi0WordOperationNeon(const EeGpr128& lhs,
@@ -833,6 +833,33 @@ bool executeMmiLogicalOperation(const EeGpr128& lhs,
         return false;
     }
 #endif
+}
+
+// QFSRV shifts the 256-bit concatenation Rt:Rs right by SA*8 bits,
+// returning the low 128 bits. Explicit boundary cases avoid shifts by 64.
+void executeMmi1Qfsrv(const EeGpr128& lhs,
+                      const EeGpr128& rhs,
+                      std::uint32_t sa,
+                      EeGpr128& result) noexcept {
+    const std::uint32_t shiftBits = (sa & 0x0FU) << 3U;
+    if (shiftBits == 0U) {
+        result = rhs;
+    } else if (shiftBits < 64U) {
+        result.low = (rhs.low >> shiftBits) |
+                     (rhs.high << (64U - shiftBits));
+        result.high = (rhs.high >> shiftBits) |
+                      (lhs.low << (64U - shiftBits));
+    } else if (shiftBits == 64U) {
+        result.low = rhs.high;
+        result.high = lhs.low;
+    } else {
+        const std::uint32_t laneShift = shiftBits - 64U;
+        const std::uint32_t carryShift = 64U - laneShift;
+        result.low = (rhs.high >> laneShift) |
+                     (lhs.low << carryShift);
+        result.high = (lhs.low >> laneShift) |
+                      (lhs.high << carryShift);
+    }
 }
 
 // MMI1 extraction instructions interleave the upper lanes of Rt and Rs.
@@ -1655,6 +1682,8 @@ EeStepResult EeInterpreter::step() noexcept {
         case 0x25U: writeGpr(state_, rd, rsValue | rtValue); break; // OR
         case 0x26U: writeGpr(state_, rd, rsValue ^ rtValue); break; // XOR
         case 0x27U: writeGpr(state_, rd, ~(rsValue | rtValue)); break; // NOR
+        case 0x28U: writeGpr(state_, rd, state_.sa); break; // MFSA
+        case 0x29U: state_.sa = static_cast<std::uint32_t>(rsValue) & 0x0FU; break; // MTSA
         case 0x2AU: writeGpr(state_, rd, signedValue64(rsValue) < signedValue64(rtValue)); break; // SLT
         case 0x2BU: writeGpr(state_, rd, rsValue < rtValue); break; // SLTU
         case 0x30U: // TGE
@@ -1715,6 +1744,16 @@ EeStepResult EeInterpreter::step() noexcept {
     }
 
     case 0x01U: { // REGIMM
+        if (rt == 0x18U) { // MTSAB
+            state_.sa = (static_cast<std::uint32_t>(rsValue) & 0x0FU) ^
+                        (static_cast<std::uint32_t>(immediate) & 0x0FU);
+            break;
+        }
+        if (rt == 0x19U) { // MTSAH
+            state_.sa = ((static_cast<std::uint32_t>(rsValue) & 0x07U) ^
+                         (static_cast<std::uint32_t>(immediate) & 0x07U)) << 1U;
+            break;
+        }
         const bool negative = signedValue64(rsValue) < 0;
         bool supported = true;
         bool taken = false;
@@ -2292,6 +2331,9 @@ EeStepResult EeInterpreter::step() noexcept {
                 handled = true;
             } else if (shift == 18U || shift == 22U || shift == 26U) {
                 handled = executeMmi1Extraction(lhs, rhs, shift, result);
+            } else if (shift == 27U) { // QFSRV
+                executeMmi1Qfsrv(lhs, rhs, state_.sa, result);
+                handled = true;
             } else {
                 handled = executeMmi1PackedOperation(lhs, rhs, shift, result);
             }

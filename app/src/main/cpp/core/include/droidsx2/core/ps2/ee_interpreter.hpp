@@ -27,6 +27,8 @@ struct EeCpuState final {
     std::array<std::uint32_t, 32> fpr{};
     std::uint32_t fpuAccumulator = 0U;
     std::uint32_t fcr31 = 0x01000001U;
+    // R5900 byte-shifter amount register used by QFSRV and SA transfer ops.
+    std::uint32_t sa = 0U;
 };
 
 enum class EeStepStatus : std::uint8_t {

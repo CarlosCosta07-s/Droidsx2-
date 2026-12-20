@@ -861,6 +861,70 @@ void testMmi1PackedAbsoluteCompareAndSaturatingOps() {
           "MMI1 packed operations preserve immutable GPR zero");
 }
 
+void testMmiSaRegisterTransfersAndQfsrv() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const auto encodeRegimm = [](std::uint32_t rs, std::uint32_t rt,
+                                 std::int16_t immediate) noexcept {
+        return (0x01U << 26U) | (rs << 21U) | (rt << 16U) |
+               static_cast<std::uint16_t>(immediate);
+    };
+    const auto encodeSpecial = [](std::uint32_t rs, std::uint32_t rd,
+                                  std::uint32_t function) noexcept {
+        return (rs << 21U) | (rd << 11U) | function;
+    };
+    const auto encodeQfsrv = [](std::uint32_t rs, std::uint32_t rt,
+                                std::uint32_t rd) noexcept {
+        return (0x1CU << 26U) | (rs << 21U) | (rt << 16U) |
+               (rd << 11U) | (27U << 6U) | 0x28U;
+    };
+    const std::uint32_t program[] = {
+        encodeRegimm(1U, 0x18U, 5),     // MTSAB
+        encodeSpecial(0U, 2U, 0x28U),   // MFSA
+        encodeQfsrv(4U, 5U, 3U),         // QFSRV, SA = 8 => shift by 64
+        encodeRegimm(6U, 0x19U, 3),     // MTSAH
+        encodeSpecial(0U, 7U, 0x28U),   // MFSA
+        encodeQfsrv(4U, 5U, 8U),         // QFSRV, SA = 12 => shift by 96
+        encodeSpecial(9U, 0U, 0x29U),   // MTSA
+        encodeSpecial(0U, 10U, 0x28U),  // MFSA
+        encodeQfsrv(4U, 5U, 11U)         // QFSRV, SA = 3 => shift by 24
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[1].low = 0x0DU; // 0xD XOR 5 = 8.
+    interpreter.stateForTesting().gpr[4] = {
+        0x1122334455667788ULL, 0x99AABBCCDDEEFF00ULL
+    };
+    interpreter.stateForTesting().gpr[5] = {
+        0x0102030405060708ULL, 0x1112131415161718ULL
+    };
+    interpreter.stateForTesting().gpr[6].low = 0x05U; // (5 XOR 3) << 1 = 12.
+    interpreter.stateForTesting().gpr[9].low = 0x13U; // MTSA masks to 3.
+
+    for (std::size_t index = 0U; index < sizeof(program) / sizeof(program[0]); ++index) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "R5900 SA transfer or QFSRV instruction executes");
+    }
+    const auto& state = interpreter.state();
+    check(state.sa == 3U, "MTSA stores only the low four SA bits");
+    check(state.gpr[2].low == 8U, "MTSAB computes the byte shifter amount");
+    check(state.gpr[3].low == 0x1112131415161718ULL &&
+              state.gpr[3].high == 0x1122334455667788ULL,
+          "QFSRV handles the exact 64-bit boundary without undefined shifts");
+    check(state.gpr[7].low == 12U, "MTSAH computes an even halfword shifter amount");
+    check(state.gpr[8].low == 0x5566778811121314ULL &&
+              state.gpr[8].high == 0xDDEEFF0011223344ULL,
+          "QFSRV combines adjacent qwords for shifts greater than 64 bits");
+    check(state.gpr[10].low == 3U, "MFSA reads the masked MTSA value");
+    check(state.gpr[11].low == 0x1617180102030405ULL &&
+              state.gpr[11].high == 0x6677881112131415ULL,
+          "QFSRV handles non-word-aligned byte shifts across both 64-bit lanes");
+}
+
 void testMmi1UpperLaneExtraction() {
     EeMemory memory;
     EeCop0 cop0;
@@ -1987,6 +2051,7 @@ int main() {
     testMmiHalfwordPairMultiplyAccumulate();
     testMmi1PadSbhAndPsubUw();
     testMmi1UpperLaneExtraction();
+    testMmiSaRegisterTransfersAndQfsrv();
     testMmiHalfwordMultiplyAndWordByHalfwordDivide();
     testMmi2Mmi3PackedShufflesAndCopies();
     testMmiSecondaryHiLoBankAndArithmetic();
