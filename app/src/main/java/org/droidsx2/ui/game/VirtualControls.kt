@@ -146,11 +146,11 @@ fun VirtualControlsOverlay(
                                 }
                                 sendVirtualButton(key, pressed)
                             },
-                            onAxisMove = { stick, x, y ->
-                                activeStickGroups = if (x == 0f && y == 0f) {
-                                    activeStickGroups - stick
-                                } else {
+                            onAxisMove = { stick, x, y, active ->
+                                activeStickGroups = if (active) {
                                     activeStickGroups + stick
+                                } else {
+                                    activeStickGroups - stick
                                 }
                                 val stickSettings = if (stick == VirtualControlGroup.LEFT_STICK) {
                                     settings.leftStick
@@ -249,7 +249,7 @@ private fun ControlGroupContent(
     modifier: Modifier = Modifier,
     dpadGlideEnabled: Boolean = false,
     onPress: (Int, Boolean) -> Unit,
-    onAxisMove: (VirtualControlGroup, Float, Float) -> Unit
+    onAxisMove: (VirtualControlGroup, Float, Float, Boolean) -> Unit
 ) {
     when (group) {
         VirtualControlGroup.DPAD -> {
@@ -492,7 +492,7 @@ private fun VirtualStick(
     group: VirtualControlGroup,
     interactive: Boolean,
     modifier: Modifier,
-    onAxisMove: (VirtualControlGroup, Float, Float) -> Unit
+    onAxisMove: (VirtualControlGroup, Float, Float, Boolean) -> Unit
 ) {
     var axisX by remember(group) { mutableFloatStateOf(0f) }
     var axisY by remember(group) { mutableFloatStateOf(0f) }
@@ -515,7 +515,7 @@ private fun VirtualStick(
                     }
                     axisX = x
                     axisY = y
-                    axisHandler(group, x, y)
+                    axisHandler(group, x, y, true)
                 }
 
                 publish(down.position)
@@ -533,7 +533,7 @@ private fun VirtualStick(
                 } finally {
                     axisX = 0f
                     axisY = 0f
-                    axisHandler(group, 0f, 0f)
+                    axisHandler(group, 0f, 0f, false)
                 }
             }
         }
@@ -1095,7 +1095,7 @@ private fun VirtualControlsEditorPreview(
                     interactive = false,
                     modifier = Modifier.fillMaxSize(),
                     onPress = { _, _ -> },
-                    onAxisMove = { _, _, _ -> }
+                    onAxisMove = { _, _, _, _ -> }
                 )
             }
         }
