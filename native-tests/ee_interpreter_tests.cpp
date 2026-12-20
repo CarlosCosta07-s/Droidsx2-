@@ -2451,7 +2451,7 @@ void testVu0VectorMacroMoveOperations() {
     EeInterpreter interpreter(bus, cop0);
 
     const std::uint32_t program[] = {
-        encodeVu0Macro(0x0DU, 5U, 2U, 7U, 0x3DU), // VABS VF05,VF02 (X/Z/W)
+        encodeVu0Macro(0x0BU, 5U, 2U, 7U, 0x3DU), // VABS VF05,VF02 (X/Z/W)
         encodeVu0Macro(0x06U, 6U, 4U, 12U, 0x3CU), // VMOVE VF06,VF04 (Y/Z)
         encodeVu0Macro(0x0FU, 7U, 3U, 12U, 0x3DU)  // VMR32 VF07,VF03
     };
