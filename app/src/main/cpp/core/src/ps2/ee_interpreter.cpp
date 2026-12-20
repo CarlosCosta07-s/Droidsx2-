@@ -510,6 +510,11 @@ bool executeMmi1PackedOperation(const EeGpr128& lhs,
         result = unpackWordLanes(
             vreinterpretq_u32_s32(vminq_s32(signedLeft, signedRight)));
         return true;
+    case 4U: // PADSBH: subtract low halfwords, add high halfwords.
+        result = unpackHalfLanes(vcombine_u16(
+            vsub_u16(vget_low_u16(leftHalf), vget_low_u16(rightHalf)),
+            vadd_u16(vget_high_u16(leftHalf), vget_high_u16(rightHalf))));
+        return true;
     case 5U: // PABSH: saturating absolute value of RT.
         result = unpackHalfLanes(vreinterpretq_u16_s16(
             vqabsq_s16(vreinterpretq_s16_u16(rightHalf))));
@@ -523,6 +528,9 @@ bool executeMmi1PackedOperation(const EeGpr128& lhs,
         return true;
     case 10U: // PCEQB
         result = unpackByteLanes(vceqq_u8(leftByte, rightByte));
+        return true;
+    case 17U: // PSUBUW: unsigned saturating word subtraction.
+        result = unpackWordLanes(vqsubq_u32(left, right));
         return true;
     case 20U: // PADDUH: unsigned saturating halfword addition.
         result = unpackHalfLanes(vqaddq_u16(leftHalf, rightHalf));
@@ -540,7 +548,8 @@ bool executeMmi1PackedOperation(const EeGpr128& lhs,
         return false;
     }
 #else
-    if (subOpcode == 1U || subOpcode == 2U || subOpcode == 3U) {
+    if (subOpcode == 1U || subOpcode == 2U || subOpcode == 3U ||
+        subOpcode == 17U) {
         for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
             const std::uint32_t left = wordLane(lhs, lane);
             const std::uint32_t rightWord = wordLane(rhs, lane);
@@ -560,6 +569,9 @@ bool executeMmi1PackedOperation(const EeGpr128& lhs,
                 output = signedValue32(left) < signedValue32(rightWord)
                     ? left : rightWord;
                 break;
+            case 17U:
+                output = left > rightWord ? left - rightWord : 0U;
+                break;
             default:
                 return false;
             }
@@ -567,13 +579,18 @@ bool executeMmi1PackedOperation(const EeGpr128& lhs,
         }
         return true;
     }
-    if (subOpcode == 5U || subOpcode == 6U || subOpcode == 7U ||
-        subOpcode == 20U || subOpcode == 21U) {
+    if (subOpcode == 4U || subOpcode == 5U || subOpcode == 6U ||
+        subOpcode == 7U || subOpcode == 20U || subOpcode == 21U) {
         for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
             const std::uint16_t left = halfLane(lhs, lane);
             const std::uint16_t rightHalf = halfLane(rhs, lane);
             std::uint16_t output = 0U;
             switch (subOpcode) {
+            case 4U:
+                output = lane < 4U
+                    ? static_cast<std::uint16_t>(left - rightHalf)
+                    : static_cast<std::uint16_t>(left + rightHalf);
+                break;
             case 5U: {
                 const std::int16_t value = signedValue16(rightHalf);
                 output = value == std::numeric_limits<std::int16_t>::min()

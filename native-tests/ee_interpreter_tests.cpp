@@ -744,6 +744,51 @@ void testMmi1PackedAbsoluteCompareAndSaturatingOps() {
           "MMI1 packed operations preserve immutable GPR zero");
 }
 
+void testMmi1PadSbhAndPsubUw() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const auto encodeMmi = [](std::uint32_t rs, std::uint32_t rt,
+                              std::uint32_t rd, std::uint32_t sa,
+                              std::uint32_t function) noexcept {
+        return (0x1CU << 26U) | (rs << 21U) | (rt << 16U) |
+               (rd << 11U) | (sa << 6U) | function;
+    };
+    const std::uint32_t program[] = {
+        encodeMmi(1U, 2U, 3U, 4U, 0x28U),  // PADSBH
+        encodeMmi(1U, 2U, 4U, 17U, 0x28U) // PSUBUW
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+
+    interpreter.stateForTesting().gpr[1] = {
+        0x7FFFFFFF00050001ULL, 0x1234FFFF80000001ULL
+    };
+    interpreter.stateForTesting().gpr[2] = {
+        0xFFFF000100030002ULL, 0x4321000180010002ULL
+    };
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "PADSBH executes");
+    check(interpreter.state().gpr[3].low == 0x8000FFFE0002FFFFULL &&
+              interpreter.state().gpr[3].high == 0x5555000000010003ULL,
+          "PADSBH subtracts the low four halfwords and adds the high four with wrap");
+
+    interpreter.stateForTesting().gpr[1] = {
+        0xFFFFFFFF00000001ULL, 0x8000000000000000ULL
+    };
+    interpreter.stateForTesting().gpr[2] = {
+        0x0000000100000002ULL, 0x7FFFFFFF00000000ULL
+    };
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "PSUBUW executes");
+    check(interpreter.state().gpr[4].low == 0xFFFFFFFE00000000ULL &&
+              interpreter.state().gpr[4].high == 0x0000000100000000ULL,
+          "PSUBUW performs unsigned saturating subtraction in four word lanes");
+}
+
 void testMmiHalfwordPairMultiplyAccumulate() {
     EeMemory memory;
     EeCop0 cop0;
@@ -1778,6 +1823,7 @@ int main() {
     testMmiSignedWordMultiplyAccumulate();
     testMmiHalfwordMultiplyAccumulate();
     testMmiHalfwordPairMultiplyAccumulate();
+    testMmi1PadSbhAndPsubUw();
     testMmiHalfwordMultiplyAndWordByHalfwordDivide();
     testMmi2Mmi3PackedShufflesAndCopies();
     testMmiSecondaryHiLoBankAndArithmetic();
