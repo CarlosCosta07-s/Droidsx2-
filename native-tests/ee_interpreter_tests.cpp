@@ -601,6 +601,8 @@ void testMmiWordLaneArithmeticAndComparisons() {
     check(state.gpr[0].low == 0U && state.gpr[0].high == 0U,
           "MMI word-lane instructions preserve immutable GPR zero");
 
+    cop0.writeRegister(EeCop0::Status,
+        cop0.readRegister(EeCop0::Status) & ~EeCop0::kStatusErl);
     const auto reserved = interpreter.step();
     check(reserved.status == EeStepStatus::Exception &&
               ((cop0.readRegister(EeCop0::Cause) >> 2U) & 0x1FU) ==
