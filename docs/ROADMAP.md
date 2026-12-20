@@ -101,6 +101,8 @@ Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o sub
 - [x] Implementar PEXTUW/PEXTUH/PEXTUB (MMI1), intercalando as lanes superiores de Rt e Rs em words, halfwords e bytes; testar ordem das lanes e alias de Rd.
 - [x] Integrar o registrador SA do R5900, MFSA/MTSA/MTSAB/MTSAH e QFSRV; testar deslocamentos por 0, 64, 96 bits e a montagem da janela de 128 bits sem shifts indefinidos.
 - [x] Implementar PLZCW na tabela MMI primária, contando os bits iniciais iguais ao sinal nas duas words inferiores e preservando o restante do registrador destino.
+- [x] Implementar PMFHL.LW/UW/SLW/LH/SH e PMTHL.LW, incluindo saturação signed e preservação das lanes HI/LO não selecionadas.
+- [x] Implementar os shifts vetoriais primários PSLLH/PSRLH/PSRAH e PSLLW/PSRLW/PSRAW, com fallback escalar portátil e testes dos limites de deslocamento.
 - [ ] Completar a cobertura de instruções do interpretador EE (MMI, COP1 e COP2 ainda parciais), priorizando a execução real da BIOS antes de JIT.
 - [x] Medir blocos básicos concluídos no runner e expor os candidatos quentes no diagnóstico Android, preservando blocos que atravessam lotes de execução.
 - [x] Implementar branch delay, exceções iniciais e loads/stores escalares no subconjunto atual.

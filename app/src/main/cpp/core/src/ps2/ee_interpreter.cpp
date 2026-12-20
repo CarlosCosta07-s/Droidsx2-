@@ -2167,6 +2167,146 @@ EeStepResult EeInterpreter::step() noexcept {
             }
             break;
         }
+        case 0x30U: { // PMFHL: move selected HI/LO lanes to the GPR file.
+            if (rd == 0U) {
+                break;
+            }
+            EeGpr128 result{};
+            switch (shift) {
+            case 0U: // PMFHL.LW
+                setWordLane(result, 0U, wordLane(state_.lo, 0U));
+                setWordLane(result, 1U, wordLane(state_.hi, 0U));
+                setWordLane(result, 2U, wordLane(state_.lo, 2U));
+                setWordLane(result, 3U, wordLane(state_.hi, 2U));
+                break;
+            case 1U: // PMFHL.UW
+                setWordLane(result, 0U, wordLane(state_.lo, 1U));
+                setWordLane(result, 1U, wordLane(state_.hi, 1U));
+                setWordLane(result, 2U, wordLane(state_.lo, 3U));
+                setWordLane(result, 3U, wordLane(state_.hi, 3U));
+                break;
+            case 2U: { // PMFHL.SLW: saturate two signed 64-bit HI:LO pairs to signed words.
+                const auto saturatePair = [](std::uint32_t low,
+                                             std::uint32_t high) noexcept {
+                    const std::uint64_t bits =
+                        (static_cast<std::uint64_t>(high) << 32U) | low;
+                    const std::int64_t value = signedValue64(bits);
+                    if (value > std::numeric_limits<std::int32_t>::max()) {
+                        return std::uint32_t{0x7FFFFFFFU};
+                    }
+                    if (value < std::numeric_limits<std::int32_t>::min()) {
+                        return std::uint32_t{0x80000000U};
+                    }
+                    return static_cast<std::uint32_t>(
+                        static_cast<std::int32_t>(value));
+                };
+                result.low = signExtend32(saturatePair(
+                    wordLane(state_.lo, 0U), wordLane(state_.hi, 0U)));
+                result.high = signExtend32(saturatePair(
+                    wordLane(state_.lo, 2U), wordLane(state_.hi, 2U)));
+                break;
+            }
+            case 3U: // PMFHL.LH
+                setHalfLane(result, 0U, halfLane(state_.lo, 0U));
+                setHalfLane(result, 1U, halfLane(state_.lo, 2U));
+                setHalfLane(result, 2U, halfLane(state_.hi, 0U));
+                setHalfLane(result, 3U, halfLane(state_.hi, 2U));
+                setHalfLane(result, 4U, halfLane(state_.lo, 4U));
+                setHalfLane(result, 5U, halfLane(state_.lo, 6U));
+                setHalfLane(result, 6U, halfLane(state_.hi, 4U));
+                setHalfLane(result, 7U, halfLane(state_.hi, 6U));
+                break;
+            case 4U: { // PMFHL.SH: clamp the eight signed word lanes to signed halfwords.
+                const auto clampSignedWord = [](std::uint32_t word) noexcept {
+                    const std::int64_t value = signedValue32(word);
+                    if (value > std::numeric_limits<std::int16_t>::max()) {
+                        return std::uint16_t{0x7FFFU};
+                    }
+                    if (value < std::numeric_limits<std::int16_t>::min()) {
+                        return std::uint16_t{0x8000U};
+                    }
+                    return static_cast<std::uint16_t>(
+                        static_cast<std::int16_t>(value));
+                };
+                const std::uint32_t sources[8] = {
+                    wordLane(state_.lo, 0U), wordLane(state_.lo, 1U),
+                    wordLane(state_.hi, 0U), wordLane(state_.hi, 1U),
+                    wordLane(state_.lo, 2U), wordLane(state_.lo, 3U),
+                    wordLane(state_.hi, 2U), wordLane(state_.hi, 3U)
+                };
+                for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
+                    setHalfLane(result, lane, clampSignedWord(sources[lane]));
+                }
+                break;
+            }
+            default:
+                return raiseException(EeExceptionCode::ReservedInstruction,
+                                      instructionPc, inDelaySlot, instruction);
+            }
+            state_.gpr[rd] = result;
+            break;
+        }
+        case 0x31U: { // PMTHL.LW: transfer four source words into HI/LO word lanes 0 and 2.
+            if (shift == 0U) {
+                const EeGpr128 source = rs == 0U ? EeGpr128{} : state_.gpr[rs];
+                setWordLane(state_.lo, 0U, wordLane(source, 0U));
+                setWordLane(state_.hi, 0U, wordLane(source, 1U));
+                setWordLane(state_.lo, 2U, wordLane(source, 2U));
+                setWordLane(state_.hi, 2U, wordLane(source, 3U));
+            }
+            break;
+        }
+        case 0x34U: // PSLLH
+        case 0x36U: // PSRLH
+        case 0x37U: { // PSRAH
+            const EeGpr128 source = rt == 0U ? EeGpr128{} : state_.gpr[rt];
+            EeGpr128 result{};
+            const std::uint32_t amount = shift & 0x0FU;
+            for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
+                const std::uint32_t value = halfLane(source, lane);
+                std::uint32_t shifted = 0U;
+                if (function == 0x34U) {
+                    shifted = (value << amount) & 0xFFFFU;
+                } else if (function == 0x36U) {
+                    shifted = value >> amount;
+                } else {
+                    shifted = value >> amount;
+                    if (amount != 0U && (value & 0x8000U) != 0U) {
+                        shifted |= 0xFFFFU << (16U - amount);
+                    }
+                }
+                setHalfLane(result, lane, static_cast<std::uint16_t>(shifted));
+            }
+            if (rd != 0U) {
+                state_.gpr[rd] = result;
+            }
+            break;
+        }
+        case 0x3CU: // PSLLW
+        case 0x3EU: // PSRLW
+        case 0x3FU: { // PSRAW
+            const EeGpr128 source = rt == 0U ? EeGpr128{} : state_.gpr[rt];
+            EeGpr128 result{};
+            for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+                const std::uint32_t value = wordLane(source, lane);
+                std::uint32_t shifted = 0U;
+                if (function == 0x3CU) {
+                    shifted = value << shift;
+                } else if (function == 0x3EU) {
+                    shifted = value >> shift;
+                } else {
+                    shifted = value >> shift;
+                    if (shift != 0U && (value & 0x80000000U) != 0U) {
+                        shifted |= 0xFFFFFFFFU << (32U - shift);
+                    }
+                }
+                setWordLane(result, lane, shifted);
+            }
+            if (rd != 0U) {
+                state_.gpr[rd] = result;
+            }
+            break;
+        }
         case 0x08U: { // MMI0 subtable, indexed by SA.
             const EeGpr128 lhs = rs == 0U ? EeGpr128{} : state_.gpr[rs];
             const EeGpr128 rhs = rt == 0U ? EeGpr128{} : state_.gpr[rt];

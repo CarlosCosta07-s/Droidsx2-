@@ -645,6 +645,143 @@ void testMmi0ExtractPackAndColorConversion() {
           "PPAC5 reverses PEXT5 for full-range 5:5:5:1 words");
 }
 
+void testMmiPmfhlPmthlTransfers() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const auto encodePmfhl = [](std::uint32_t rd,
+                                std::uint32_t sa) noexcept {
+        return (0x1CU << 26U) | (rd << 11U) | (sa << 6U) | 0x30U;
+    };
+    const auto encodePmthl = [](std::uint32_t rs) noexcept {
+        return (0x1CU << 26U) | (rs << 21U) | 0x31U;
+    };
+    const std::uint32_t program[] = {
+        encodePmfhl(3U, 0U), // PMFHL.LW
+        encodePmfhl(4U, 1U), // PMFHL.UW
+        encodePmfhl(5U, 2U), // PMFHL.SLW
+        encodePmfhl(6U, 3U), // PMFHL.LH
+        encodePmfhl(7U, 4U), // PMFHL.SH
+        encodePmthl(1U)      // PMTHL.LW
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().lo = {
+        0x40000000FFFFFFFFULL, 0x0000000180000000ULL
+    };
+    interpreter.stateForTesting().hi = {
+        0x800000007FFFFFFFULL, 0x80000001FFFFFFFFULL
+    };
+    interpreter.stateForTesting().gpr[1] = {
+        0x0000000200000001ULL, 0x0000000400000003ULL
+    };
+
+    for (std::size_t i = 0U; i < sizeof(program) / sizeof(program[0]); ++i) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "PMFHL/PMTHL instruction executes");
+    }
+
+    const auto& state = interpreter.state();
+    check(state.gpr[3].low == 0x7FFFFFFFFFFFFFFFULL &&
+              state.gpr[3].high == 0xFFFFFFFF80000000ULL,
+          "PMFHL.LW interleaves the even LO and HI word lanes");
+    check(state.gpr[4].low == 0x8000000040000000ULL &&
+              state.gpr[4].high == 0x8000000100000001ULL,
+          "PMFHL.UW interleaves the odd LO and HI word lanes");
+    check(state.gpr[5].low == 0x000000007FFFFFFFULL &&
+              state.gpr[5].high == 0xFFFFFFFF80000000ULL,
+          "PMFHL.SLW saturates signed 64-bit HI:LO pairs to signed words");
+    check(state.gpr[6].low == 0x80007FFF4000FFFFULL &&
+              state.gpr[6].high == 0x8001FFFF00018000ULL,
+          "PMFHL.LH extracts alternating halfwords from HI and LO");
+    check(state.gpr[7].low == 0x80007FFF7FFFFFFFULL &&
+              state.gpr[7].high == 0x8000FFFF00018000ULL,
+          "PMFHL.SH clamps signed word lanes to signed halfwords");
+    check(state.lo.low == 0x4000000000000001ULL &&
+              state.lo.high == 0x0000000100000003ULL,
+          "PMTHL writes the selected source words to LO and preserves other lanes");
+    check(state.hi.low == 0x8000000000000002ULL &&
+              state.hi.high == 0x8000000100000004ULL,
+          "PMTHL writes the selected source words to HI and preserves other lanes");
+}
+
+void testMmiPrimaryPackedShifts() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const auto encodeMmiPrimary = [](std::uint32_t rt,
+                                     std::uint32_t rd,
+                                     std::uint32_t sa,
+                                     std::uint32_t function) noexcept {
+        return (0x1CU << 26U) | (rt << 16U) | (rd << 11U) |
+               (sa << 6U) | function;
+    };
+    const std::uint32_t program[] = {
+        encodeMmiPrimary(1U, 2U, 1U, 0x34U),  // PSLLH
+        encodeMmiPrimary(1U, 3U, 4U, 0x36U),  // PSRLH
+        encodeMmiPrimary(1U, 4U, 4U, 0x37U),  // PSRAH
+        encodeMmiPrimary(1U, 5U, 4U, 0x3CU),  // PSLLW
+        encodeMmiPrimary(1U, 6U, 4U, 0x3EU),  // PSRLW
+        encodeMmiPrimary(1U, 7U, 4U, 0x3FU),  // PSRAW
+        encodeMmiPrimary(1U, 1U, 0U, 0x34U),  // PSLLH alias, zero shift
+        encodeMmiPrimary(1U, 8U, 31U, 0x3CU), // PSLLW boundary
+        encodeMmiPrimary(1U, 9U, 31U, 0x3EU), // PSRLW boundary
+        encodeMmiPrimary(1U, 10U, 31U, 0x3FU),// PSRAW boundary
+        encodeMmiPrimary(1U, 11U, 15U, 0x37U) // PSRAH boundary
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[1] = {
+        0x8001FEDC7FFF1234ULL, 0xFFFF80000001ABCDULL
+    };
+
+    for (std::size_t i = 0U; i < sizeof(program) / sizeof(program[0]); ++i) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "packed shift instruction executes");
+    }
+
+    const auto& state = interpreter.state();
+    check(state.gpr[2].low == 0x0002FDB8FFFE2468ULL &&
+              state.gpr[2].high == 0xFFFE00000002579AULL,
+          "PSLLH shifts eight independent halfword lanes");
+    check(state.gpr[3].low == 0x08000FED07FF0123ULL &&
+              state.gpr[3].high == 0x0FFF080000000ABCULL,
+          "PSRLH performs logical shifts on unsigned halfword lanes");
+    check(state.gpr[4].low == 0xF800FFED07FF0123ULL &&
+              state.gpr[4].high == 0xFFFFF8000000FABCULL,
+          "PSRAH sign-extends each halfword independently");
+    check(state.gpr[5].low == 0x001FEDC0FFF12340ULL &&
+              state.gpr[5].high == 0xFFF80000001ABCD0ULL,
+          "PSLLW shifts four independent word lanes");
+    check(state.gpr[6].low == 0x08001FED07FFF123ULL &&
+              state.gpr[6].high == 0x0FFFF80000001ABCULL,
+          "PSRLW performs logical shifts on word lanes");
+    check(state.gpr[7].low == 0xF8001FED07FFF123ULL &&
+              state.gpr[7].high == 0xFFFFF80000001ABCULL,
+          "PSRAW sign-extends each word lane independently");
+    check(state.gpr[1].low == 0x8001FEDC7FFF1234ULL &&
+              state.gpr[1].high == 0xFFFF80000001ABCDULL,
+          "packed shifts support Rd equal to Rt and a zero shift amount");
+    check(state.gpr[8].low == 0U &&
+              state.gpr[8].high == 0x0000000080000000ULL,
+          "PSLLW handles the maximum five-bit shift without undefined behavior");
+    check(state.gpr[9].low == 0U &&
+              state.gpr[9].high == 0x0000000000000001ULL,
+          "PSRLW handles the maximum five-bit shift");
+    check(state.gpr[10].low == 0xFFFFFFFF00000000ULL &&
+              state.gpr[10].high == 0xFFFFFFFF00000000ULL,
+          "PSRAW sign-fills every negative lane at shift 31");
+    check(state.gpr[11].low == 0xFFFFFFFF00000000ULL &&
+              state.gpr[11].high == 0xFFFFFFFF0000FFFFULL,
+          "PSRAH handles shift 15 for positive and negative halfwords");
+}
+
 void testMmiPlzcwLeadingSignWords() {
     EeMemory memory;
     EeCop0 cop0;
@@ -2109,6 +2246,8 @@ int main() {
     testMmi2Mmi3PackedShufflesAndCopies();
     testMmiSecondaryHiLoBankAndArithmetic();
     testMmiWordLaneArithmeticAndComparisons();
+    testMmiPmfhlPmthlTransfers();
+    testMmiPrimaryPackedShifts();
     testMmiPlzcwLeadingSignWords();
     testMmi0SignedSaturation();
     testMmi0ExtractPackAndColorConversion();
