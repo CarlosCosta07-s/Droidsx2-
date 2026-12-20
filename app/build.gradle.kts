@@ -29,7 +29,7 @@ android {
                     "-DANDROID=true",
                     "-DANDROID_STL=c++_static"
                 )
-                targets += "droidsx2_core"
+                targets += "droids2-android"
             }
         }
     }
