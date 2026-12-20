@@ -1,6 +1,7 @@
 package org.droidsx2.ui.game
 
 import android.view.KeyEvent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -83,20 +84,26 @@ fun VirtualControlsOverlay(
                 val placement = settings.placements[group]
                     ?: VirtualControlsDefaults.placements(settings.profile).getValue(group)
                 if (placement.visible) {
-                    val width = group.widthDp * placement.scale
-                    val height = group.heightDp * placement.scale
-                    val widthPx = with(density) { width.dp.toPx() }
-                    val heightPx = with(density) { height.dp.toPx() }
-                    val left = (availableWidth * placement.x - widthPx / 2f)
-                        .coerceIn(0f, (availableWidth - widthPx).coerceAtLeast(0f))
-                    val top = (availableHeight * placement.y - heightPx / 2f)
-                        .coerceIn(0f, (availableHeight - heightPx).coerceAtLeast(0f))
+                    val baseWidthPx = with(density) { group.widthDp.dp.toPx() }
+                    val baseHeightPx = with(density) { group.heightDp.dp.toPx() }
+                    val visualWidthPx = baseWidthPx * placement.scale
+                    val visualHeightPx = baseHeightPx * placement.scale
+                    val visualLeft = (availableWidth * placement.x - visualWidthPx / 2f)
+                        .coerceIn(0f, (availableWidth - visualWidthPx).coerceAtLeast(0f))
+                    val visualTop = (availableHeight * placement.y - visualHeightPx / 2f)
+                        .coerceIn(0f, (availableHeight - visualHeightPx).coerceAtLeast(0f))
+                    val left = visualLeft + (visualWidthPx - baseWidthPx) / 2f
+                    val top = visualTop + (visualHeightPx - baseHeightPx) / 2f
 
                     Box(
                         Modifier
                             .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
-                            .size(width.dp, height.dp)
-                            .graphicsLayer { alpha = placement.opacity }
+                            .size(group.widthDp.dp, group.heightDp.dp)
+                            .graphicsLayer {
+                                alpha = placement.opacity
+                                scaleX = placement.scale
+                                scaleY = placement.scale
+                            }
                     ) {
                         ControlGroupContent(
                             group = group,
@@ -399,6 +406,7 @@ fun VirtualControlsEditorScreen(
     onSettingsChange: (VirtualControlsSettings) -> Unit,
     onBack: () -> Unit
 ) {
+    BackHandler(onBack = onBack)
     var selectedName by rememberSaveable { mutableStateOf(VirtualControlGroup.DPAD.name) }
     val selectedGroup = VirtualControlGroup.valueOf(selectedName)
     val placement = settings.placements[selectedGroup]
@@ -436,7 +444,7 @@ fun VirtualControlsEditorScreen(
         Spacer(Modifier.height(12.dp))
 
         Row(
-            Modifier.fillMaxSize(),
+            Modifier.weight(1f).fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -693,22 +701,33 @@ private fun VirtualControlsEditorPreview(
         VirtualControlGroup.entries.forEach { group ->
             val placement = settings.placements[group]
                 ?: VirtualControlsDefaults.placements(settings.profile).getValue(group)
-            val widthDp = group.widthDp * placement.scale
-            val heightDp = group.heightDp * placement.scale
-            val widthPx = with(density) { widthDp.dp.toPx() }
-            val heightPx = with(density) { heightDp.dp.toPx() }
-            val left = (availableWidth * placement.x - widthPx / 2f)
-                .coerceIn(0f, (availableWidth - widthPx).coerceAtLeast(0f))
-            val top = (availableHeight * placement.y - heightPx / 2f)
-                .coerceIn(0f, (availableHeight - heightPx).coerceAtLeast(0f))
+            val previewScale = minOf(
+                availableWidth / with(density) { 800.dp.toPx() },
+                availableHeight / with(density) { 360.dp.toPx() }
+            ).coerceIn(0.42f, 1f)
+            val baseWidthPx = with(density) { group.widthDp.dp.toPx() }
+            val baseHeightPx = with(density) { group.heightDp.dp.toPx() }
+            val visualScale = placement.scale * previewScale
+            val visualWidthPx = baseWidthPx * visualScale
+            val visualHeightPx = baseHeightPx * visualScale
+            val visualLeft = (availableWidth * placement.x - visualWidthPx / 2f)
+                .coerceIn(0f, (availableWidth - visualWidthPx).coerceAtLeast(0f))
+            val visualTop = (availableHeight * placement.y - visualHeightPx / 2f)
+                .coerceIn(0f, (availableHeight - visualHeightPx).coerceAtLeast(0f))
+            val left = visualLeft + (visualWidthPx - baseWidthPx) / 2f
+            val top = visualTop + (visualHeightPx - baseHeightPx) / 2f
             val currentPlacement by rememberUpdatedState(placement)
             val placementChange by rememberUpdatedState(onPlacementChange)
 
             Box(
                 Modifier
                     .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
-                    .size(widthDp.dp, heightDp.dp)
-                    .graphicsLayer { alpha = placement.opacity * if (placement.visible) 1f else 0.28f }
+                    .size(group.widthDp.dp, group.heightDp.dp)
+                    .graphicsLayer {
+                        alpha = placement.opacity * if (placement.visible) 1f else 0.28f
+                        scaleX = visualScale
+                        scaleY = visualScale
+                    }
                     .border(
                         if (group == selectedGroup) 2.dp else 1.dp,
                         if (group == selectedGroup) Ps2Colors.Cyan else Ps2Colors.GlassBorder,

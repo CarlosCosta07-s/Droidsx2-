@@ -117,7 +117,7 @@ fun GameScreen(
                     modifier = Modifier.graphicsLayer { alpha = veilAlpha }
                 )
             }
-            if (isRunning) {
+            if (isRunning && virtualControls.enabled) {
                 VirtualControlsOverlay(
                     settings = virtualControls,
                     visible = controlsVisible,
