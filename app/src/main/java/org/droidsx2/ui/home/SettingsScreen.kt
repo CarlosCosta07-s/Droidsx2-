@@ -58,6 +58,8 @@ fun SettingsScreen(
     biosFile: File?,
     engineStatus: String,
     sessionStatus: String,
+    chdFolderLabel: String?,
+    onSelectChdFolder: () -> Unit,
     deviceProfileSummary: String,
     introSoundEnabled: Boolean,
     onToggleIntroSound: (Boolean) -> Unit,
@@ -110,6 +112,19 @@ fun SettingsScreen(
                     }
                     item { SettingCard(title = "Núcleo de emulação", value = engineStatus) }
                     item { SettingCard(title = "Sessão", value = sessionStatus) }
+                    item {
+                        SettingCard(
+                            title = "Pasta de CHDs dependentes",
+                            value = chdFolderLabel
+                                ?: "Selecione a pasta exata que contém o CHD e os arquivos pais."
+                        ) {
+                            Ps2PillButton(
+                                label = if (chdFolderLabel == null) "SELECIONAR PASTA" else "TROCAR PASTA",
+                                onClick = onSelectChdFolder,
+                                primary = chdFolderLabel == null
+                            )
+                        }
+                    }
                     item { SettingCard(title = "Hardware do aparelho", value = deviceProfileSummary) }
                 }
 

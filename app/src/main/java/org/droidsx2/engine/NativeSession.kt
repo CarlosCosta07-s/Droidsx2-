@@ -85,6 +85,20 @@ object NativeSession {
         }
     }
 
+    fun prepareChdFolder(
+        context: Context,
+        uri: Uri,
+        completion: (Result<ChdFolderSelection>) -> Unit
+    ) {
+        val app = context.applicationContext
+        importWorker.execute {
+            val result = runCatching {
+                ChdFolderAccess.retainAndStore(app, uri)
+            }
+            mainHandler.post { completion(result) }
+        }
+    }
+
     fun onNativeSurfaceReady() {
         nativeSurfaceReady.set(true)
         mainHandler.post { isSurfaceReady.value = true }

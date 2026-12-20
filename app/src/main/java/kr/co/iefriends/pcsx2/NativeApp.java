@@ -183,8 +183,29 @@ public final class NativeApp {
         }
     }
 
-    /** Multi-file CHD discovery is not needed by the initial BIOS-only boot. */
+    /**
+     * Finds CHD parents only inside the folder explicitly granted by the user.
+     * The native CHD reader calls this while opening a parent-dependent image.
+     */
     public static String[] findSiblingChds(String uriString) {
-        return new String[0];
+        Context app = context;
+        if (app == null || uriString == null || uriString.isEmpty()) {
+            return new String[0];
+        }
+        String treeUri = app.getSharedPreferences("droidsx2", Context.MODE_PRIVATE)
+                .getString("chd_tree_uri", null);
+        if (treeUri == null || treeUri.isEmpty()) {
+            return new String[0];
+        }
+        try {
+            return ContentChdFiles.findSiblings(
+                    app.getContentResolver(),
+                    Uri.parse(treeUri),
+                    Uri.parse(uriString)
+            );
+        } catch (RuntimeException error) {
+            android.util.Log.w("Droidsx2Media", "Não foi possível localizar CHDs irmãos.", error);
+            return new String[0];
+        }
     }
 }

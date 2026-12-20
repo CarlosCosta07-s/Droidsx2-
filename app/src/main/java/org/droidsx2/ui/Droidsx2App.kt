@@ -21,6 +21,7 @@ import org.droidsx2.data.VirtualControlsSettings
 import org.droidsx2.data.VirtualControlsSettingsStore
 import org.droidsx2.device.AndroidDeviceProfile
 import org.droidsx2.engine.BiosImporter
+import org.droidsx2.engine.ChdFolderAccess
 import org.droidsx2.engine.NativeSession
 import org.droidsx2.ui.game.GameScreen
 import org.droidsx2.ui.game.VirtualControlsEditorScreen
@@ -56,6 +57,9 @@ fun Droidsx2App(
     var games by remember { mutableStateOf(library.load()) }
     var virtualControls by remember { mutableStateOf(controlsStore.load()) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var chdFolderLabel by rememberSaveable {
+        mutableStateOf(ChdFolderAccess.savedLabel(context))
+    }
 
     val sessionStatus by NativeSession.status
     val biosFile = biosPath?.let(::File)?.takeIf(BiosImporter::isRawBiosFile)
@@ -87,6 +91,22 @@ fun Droidsx2App(
                     }
                 }.onFailure { error ->
                     notice = "Falha ao importar BIOS: " + (error.message ?: "erro desconhecido")
+                }
+            }
+        }
+    }
+
+    val chdFolderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            NativeSession.prepareChdFolder(context, uri) { result ->
+                result.onSuccess { selection ->
+                    chdFolderLabel = selection.displayName
+                    notice = "Pasta de CHDs configurada: ${selection.displayName}."
+                }.onFailure { error ->
+                    notice = "Não foi possível conceder acesso à pasta: " +
+                        (error.message ?: "erro desconhecido")
                 }
             }
         }
@@ -141,6 +161,8 @@ fun Droidsx2App(
                 engineAvailable = nativeCoreAvailable,
                 engineStatus = engineStatus,
                 sessionStatus = sessionStatus,
+                chdFolderLabel = chdFolderLabel,
+                onSelectChdFolder = { chdFolderPicker.launch(null) },
                 deviceProfileSummary = deviceProfileSummary,
                 notice = notice,
                 introSoundEnabled = introSound,
