@@ -21,7 +21,7 @@ O helper local preserva a atribuição SPDX upstream e indica a revisão exata. 
 
 ## ARMSX2 — código adaptado e incorporado
 
-- Referência fixada: `ARMSX2/ARMSX2` commit `1707368a55668dfa490d4735dae229a130b79a41` (submódulo atualizado; ver também a revisão original da adaptação Android abaixo).
+- Referência fixada: `ARMSX2/ARMSX2` commit `e101b7feae6c0b0b55b8ef7121986691591e66af` (submódulo atualizado; ver também a revisão original da adaptação Android abaixo).
 - Código local: `app/src/main/java/org/droidsx2/device/AndroidDeviceProfile.kt`.
 - Origem: `platforms/android/app/src/main/java/com/armsx2/DeviceTier.kt`.
 - Licença: GPL-3.0-or-later, conforme `COPYING.GPLv3` do snapshot ARMSX2; o histórico do arquivo identifica Brian Degenhardt como autor/committer da revisão funcional consultada (`19b23ea4278062ca6a9d8ee905eb00d1ed7e7054`).
@@ -31,7 +31,7 @@ O helper local preserva a atribuição SPDX upstream e indica a revisão exata. 
 
 ### Otimizações ARM64 referenciadas e reimplementadas localmente
 
-- Fonte: `pcsx2/arm64/iMMI-arm64.cpp`, commit `1707368a55668dfa490d4735dae229a130b79a41`, arquivo SHA `aade3403dd8836c8db54bbf28e95df4fbfd0a4a7`, SPDX `GPL-3.0`.
+- Fonte: `pcsx2/arm64/iMMI-arm64.cpp`, commit `e101b7feae6c0b0b55b8ef7121986691591e66af`, arquivo SHA `aade3403dd8836c8db54bbf28e95df4fbfd0a4a7`, SPDX `GPL-3.0`.
 - Uso no Droidsx2: referência para a organização vetorial das operações MMI em ARM64. O código local em `ee_interpreter.cpp` usa intrinsics NEON sobre `EeGpr128` para MMI0 PADDW/PSUBW/PCGTW/PMAXW/PADDH/PSUBH/PCGTH/PMAXH/PADDB/PSUBB/PCGTB/PADDSW/PSUBSW e MMI1 PABSW/PABSH, PCEQW/PCEQH/PCEQB, PMINW/PMINH e PADDUW/PADDUH/PSUBUH/PADDUB/PSUBUB; PADDUW mantém seu caminho NEON de saturação independente.
 - Procedência: nenhum trecho-fonte da unidade upstream foi copiado literalmente nessa fusão; o caminho local foi escrito para o estado e os contratos do Droidsx2. A referência permanece listada para facilitar auditoria e comparação.
 - Testes: `ee_interpreter_tests.cpp` cobre operações MMI de word/halfword/byte, comparações, absoluto saturado, wrap e saturação/underflow unsigned; o caminho escalar permanece como fallback fora de AArch64.
