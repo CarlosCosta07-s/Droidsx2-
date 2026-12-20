@@ -36,6 +36,7 @@ data class VirtualControlPlacement(
 
 data class VirtualControlsSettings(
     val enabled: Boolean = true,
+    val dpadGlideEnabled: Boolean = true,
     val profile: VirtualControlsProfile = VirtualControlsProfile.CLASSIC,
     val placements: Map<VirtualControlGroup, VirtualControlPlacement> =
         VirtualControlsDefaults.placements(VirtualControlsProfile.CLASSIC)
@@ -71,7 +72,10 @@ object VirtualControlsDefaults {
     ): VirtualControlsSettings {
         return when (profile) {
             VirtualControlsProfile.CUSTOM -> current.copy(profile = profile)
-            else -> create(profile).copy(enabled = current.enabled)
+            else -> create(profile).copy(
+                enabled = current.enabled,
+                dpadGlideEnabled = current.dpadGlideEnabled
+            )
         }
     }
 
@@ -128,6 +132,7 @@ class VirtualControlsSettingsStore(context: Context) {
             }
             VirtualControlsSettings(
                 enabled = root.optBoolean("enabled", true),
+                dpadGlideEnabled = root.optBoolean("dpadGlideEnabled", true),
                 profile = profile,
                 placements = placements
             )
@@ -151,6 +156,7 @@ class VirtualControlsSettingsStore(context: Context) {
         }
         val root = JSONObject()
             .put("enabled", settings.enabled)
+            .put("dpadGlideEnabled", settings.dpadGlideEnabled)
             .put("profile", settings.profile.name)
             .put("placements", placements)
         preferences.edit().putString(KEY, root.toString()).apply()

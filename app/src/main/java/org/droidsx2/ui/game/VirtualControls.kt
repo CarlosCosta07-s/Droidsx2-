@@ -57,6 +57,8 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import org.droidsx2.data.VirtualControlGroup
 import org.droidsx2.data.VirtualControlPlacement
+import org.droidsx2.data.VirtualDpadDirection
+import org.droidsx2.data.VirtualDpadDirections
 import org.droidsx2.data.VirtualControlsDefaults
 import org.droidsx2.data.VirtualControlsProfile
 import org.droidsx2.data.VirtualControlsSettings
@@ -109,6 +111,7 @@ fun VirtualControlsOverlay(
                             group = group,
                             interactive = true,
                             modifier = Modifier.fillMaxSize(),
+                            dpadGlideEnabled = settings.dpadGlideEnabled,
                             onPress = ::sendVirtualButton,
                             onAxisMove = ::sendVirtualStick
                         )
@@ -184,22 +187,18 @@ private fun ControlGroupContent(
     group: VirtualControlGroup,
     interactive: Boolean,
     modifier: Modifier = Modifier,
+    dpadGlideEnabled: Boolean = false,
     onPress: (Int, Boolean) -> Unit,
     onAxisMove: (VirtualControlGroup, Float, Float) -> Unit
 ) {
     when (group) {
         VirtualControlGroup.DPAD -> {
-            Box(modifier) {
-                ControlButton("▲", KeyEvent.KEYCODE_DPAD_UP, Modifier.align(Alignment.TopCenter).size(38.dp), interactive, onPress)
-                ControlButton("▼", KeyEvent.KEYCODE_DPAD_DOWN, Modifier.align(Alignment.BottomCenter).size(38.dp), interactive, onPress)
-                ControlButton("◀", KeyEvent.KEYCODE_DPAD_LEFT, Modifier.align(Alignment.CenterStart).size(38.dp), interactive, onPress)
-                ControlButton("▶", KeyEvent.KEYCODE_DPAD_RIGHT, Modifier.align(Alignment.CenterEnd).size(38.dp), interactive, onPress)
-                Box(
-                    Modifier.align(Alignment.Center).size(28.dp).clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.42f))
-                        .border(1.dp, Ps2Colors.GlassBorder, CircleShape)
-                )
-            }
+            DpadControl(
+                modifier = modifier,
+                interactive = interactive,
+                glideEnabled = dpadGlideEnabled,
+                onPress = onPress
+            )
         }
 
         VirtualControlGroup.LEFT_STICK,
@@ -259,6 +258,116 @@ private fun ControlGroupContent(
     }
 }
 
+
+@Composable
+private fun DpadControl(
+    modifier: Modifier,
+    interactive: Boolean,
+    glideEnabled: Boolean,
+    onPress: (Int, Boolean) -> Unit
+) {
+    var activeDirections by remember { mutableStateOf<Set<VirtualDpadDirection>>(emptySet()) }
+    val pressHandler by rememberUpdatedState(onPress)
+
+    fun keyFor(direction: VirtualDpadDirection): Int = when (direction) {
+        VirtualDpadDirection.UP -> KeyEvent.KEYCODE_DPAD_UP
+        VirtualDpadDirection.DOWN -> KeyEvent.KEYCODE_DPAD_DOWN
+        VirtualDpadDirection.LEFT -> KeyEvent.KEYCODE_DPAD_LEFT
+        VirtualDpadDirection.RIGHT -> KeyEvent.KEYCODE_DPAD_RIGHT
+    }
+
+    Box(modifier) {
+        ControlButton(
+            "▲",
+            KeyEvent.KEYCODE_DPAD_UP,
+            Modifier.align(Alignment.TopCenter).size(38.dp),
+            interactive && !glideEnabled,
+            onPress,
+            pressedOverride = VirtualDpadDirection.UP in activeDirections
+        )
+        ControlButton(
+            "▼",
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            Modifier.align(Alignment.BottomCenter).size(38.dp),
+            interactive && !glideEnabled,
+            onPress,
+            pressedOverride = VirtualDpadDirection.DOWN in activeDirections
+        )
+        ControlButton(
+            "◀",
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            Modifier.align(Alignment.CenterStart).size(38.dp),
+            interactive && !glideEnabled,
+            onPress,
+            pressedOverride = VirtualDpadDirection.LEFT in activeDirections
+        )
+        ControlButton(
+            "▶",
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            Modifier.align(Alignment.CenterEnd).size(38.dp),
+            interactive && !glideEnabled,
+            onPress,
+            pressedOverride = VirtualDpadDirection.RIGHT in activeDirections
+        )
+        Box(
+            Modifier.align(Alignment.Center).size(28.dp).clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.42f))
+                .border(1.dp, Ps2Colors.GlassBorder, CircleShape)
+        )
+
+        if (interactive && glideEnabled) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .pointerInput(glideEnabled) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            down.consume()
+                            val heldKeys = linkedSetOf<Int>()
+
+                            fun publish(position: Offset) {
+                                val centerX = size.width / 2f
+                                val centerY = size.height / 2f
+                                val normalizedX = ((position.x - centerX) / centerX)
+                                    .coerceIn(-1f, 1f)
+                                val normalizedY = ((position.y - centerY) / centerY)
+                                    .coerceIn(-1f, 1f)
+                                val directions = VirtualDpadDirections.directionsAt(
+                                    normalizedX,
+                                    normalizedY
+                                )
+                                val nextKeys = directions.mapTo(linkedSetOf(), ::keyFor)
+
+                                (heldKeys - nextKeys).forEach { pressHandler(it, false) }
+                                (nextKeys - heldKeys).forEach { pressHandler(it, true) }
+                                heldKeys.clear()
+                                heldKeys.addAll(nextKeys)
+                                activeDirections = directions
+                            }
+
+                            try {
+                                publish(down.position)
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) {
+                                        change.consume()
+                                        break
+                                    }
+                                    publish(change.position)
+                                    change.consume()
+                                }
+                            } finally {
+                                heldKeys.forEach { pressHandler(it, false) }
+                                activeDirections = emptySet()
+                            }
+                        }
+                    }
+            )
+        }
+    }
+}
+
 @Composable
 private fun ControlButton(
     label: String,
@@ -266,9 +375,11 @@ private fun ControlButton(
     modifier: Modifier,
     interactive: Boolean,
     onPress: (Int, Boolean) -> Unit,
-    rounded: Boolean = false
+    rounded: Boolean = false,
+    pressedOverride: Boolean? = null
 ) {
     var pressed by remember(nativeKey) { mutableStateOf(false) }
+    val isPressed = pressedOverride ?: pressed
     val shape = if (rounded) RoundedCornerShape(12.dp) else CircleShape
     val pressHandler by rememberUpdatedState(onPress)
     val touchModifier = if (interactive) {
@@ -295,11 +406,11 @@ private fun ControlButton(
             .then(touchModifier)
             .clip(shape)
             .background(
-                if (pressed) Color(0xAA6FD3FF) else Color(0xAA0A1636)
+                if (isPressed) Color(0xAA6FD3FF) else Color(0xAA0A1636)
             )
             .border(
                 1.dp,
-                if (pressed) Ps2Colors.Ice.copy(alpha = 0.9f) else Ps2Colors.GlassBorder,
+                if (isPressed) Ps2Colors.Ice.copy(alpha = 0.9f) else Ps2Colors.GlassBorder,
                 shape
             ),
         contentAlignment = Alignment.Center
@@ -331,7 +442,7 @@ private fun VirtualStick(
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 down.consume()
-                val radius = size.minDimension * 0.38f
+                val radius = minOf(size.width, size.height).toFloat() * 0.38f
 
                 fun publish(position: Offset) {
                     val center = Offset(size.width / 2f, size.height / 2f)
@@ -556,6 +667,30 @@ fun VirtualControlsEditorScreen(
                     )
                 }
 
+                if (selectedGroup == VirtualControlGroup.DPAD) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Deslizar entre direções",
+                            Modifier.weight(1f),
+                            style = TextStyle(
+                                fontFamily = Ps2Fonts.Ui,
+                                fontSize = 12.sp,
+                                color = Ps2Colors.TextSecondary
+                            )
+                        )
+                        Switch(
+                            checked = settings.dpadGlideEnabled,
+                            onCheckedChange = {
+                                onSettingsChange(settings.copy(dpadGlideEnabled = it))
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedTrackColor = Ps2Colors.Cyan,
+                                checkedThumbColor = Ps2Colors.Void
+                            )
+                        )
+                    }
+                }
+
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "Exibir este grupo",
@@ -739,8 +874,8 @@ private fun VirtualControlsEditorPreview(
                             onDragStart = { onSelectGroup(group) },
                             onDrag = { change, dragAmount ->
                                 change.consume()
-                                val current = currentPlacement.value
-                                placementChange.value(
+                                val current = currentPlacement
+                                placementChange(
                                     group,
                                     current.copy(
                                         x = (current.x + dragAmount.x / availableWidth).coerceIn(0.04f, 0.96f),

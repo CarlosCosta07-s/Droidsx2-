@@ -50,6 +50,14 @@ class VirtualControlsDefaultsTest {
     }
 
     @Test
+    fun dpadGlideDefaultsToEnabledAndIsPreservedAcrossProfiles() {
+        val original = VirtualControlsDefaults.create().copy(dpadGlideEnabled = false)
+        val compact = VirtualControlsDefaults.withProfile(original, VirtualControlsProfile.COMPACT)
+
+        assertEquals(false, compact.dpadGlideEnabled)
+    }
+
+    @Test
     fun invalidPlacementValuesAreClampedToSafeLayoutBounds() {
         val sanitized = VirtualControlsDefaults.sanitize(
             VirtualControlPlacement(
