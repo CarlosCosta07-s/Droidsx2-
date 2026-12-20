@@ -21,6 +21,7 @@ val armsx2ShadercDependencyDirectories = listOf(
 val armsx2ShadercDependencyFiles = armsx2ShadercDependencyDirectories.map {
     it.file("CMakeLists.txt")
 }
+val armsx2ShadercSyncMarker = layout.buildDirectory.file("shaderc-dependencies/synced.marker")
 
 val syncArmsx2ShadercDependencies by tasks.registering(Exec::class) {
     group = "build setup"
@@ -36,16 +37,20 @@ val syncArmsx2ShadercDependencies by tasks.registering(Exec::class) {
 
     inputs.file(armsx2ShadercDirectory.file("DEPS"))
     inputs.file(armsx2ShadercDirectory.file("utils/git-sync-deps"))
-
-    // git-sync-deps clones only when a dependency directory is absent. AGP/Gradle
-    // may materialize declared output parents before execution, so remove only
-    // these seven generated dependency checkouts before invoking the official script.
-    doFirst {
-        project.delete(armsx2ShadercDependencyDirectories.map { it.asFile })
+    outputs.file(armsx2ShadercSyncMarker)
+    outputs.upToDateWhen {
+        armsx2ShadercSyncMarker.get().asFile.isFile &&
+            armsx2ShadercDependencyFiles.all { it.asFile.isFile }
     }
 
-    // Dependency checkouts are prepared from pinned Git revisions on every build.
-    outputs.upToDateWhen { false }
+    // Remove only stale directories that are not Git checkouts. Keep valid clones
+    // so the official script can fetch/checkout the exact DEPS revisions incrementally.
+    doFirst {
+        val incomplete = armsx2ShadercDependencyDirectories
+            .filter { it.asFile.exists() && !it.file(".git").asFile.exists() }
+            .map { it.asFile }
+        project.delete(incomplete)
+    }
 
     doLast {
         val missing = armsx2ShadercDependencyFiles.filterNot { it.asFile.isFile }
@@ -55,11 +60,18 @@ val syncArmsx2ShadercDependencies by tasks.registering(Exec::class) {
                     missing.joinToString { it.asFile.path }
             )
         }
+        val marker = armsx2ShadercSyncMarker.get().asFile
+        marker.parentFile.mkdirs()
+        marker.writeText("Synced from ARMSX2 shaderc DEPS.\n")
     }
 }
 
-tasks.named("preBuild").configure {
-    dependsOn(syncArmsx2ShadercDependencies)
+// Native unit tests do not need shaderc. Prepare its pinned dependencies only
+// immediately before AGP configures the Android CMake project.
+tasks.configureEach {
+    if (name.startsWith("configureCMake")) {
+        dependsOn(syncArmsx2ShadercDependencies)
+    }
 }
 
 android {
