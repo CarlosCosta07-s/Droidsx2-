@@ -118,6 +118,7 @@ Critério de saída: interpretador EE validado por testes determinísticos, com 
 - [x] Mapear SIF_BD6 (0x1000F260/0x1D000060) como registrador compartilhado opaco, sem atribuir semântica não confirmada; cobrir leitura, escrita e reset pelas duas vistas.
 - [x] Implementar SIF2 normal bidirecional pela FIFO de 128 palavras: EE D7 (DIR/QWC) ↔ IOP D2 (DR/CHCR/BCR), gate DPCR bit 11, busy bits 7/15, backpressure e conclusão CIS/DICR; modos especiais, PS1/PGIF e temporização calibrada permanecem pendentes.
 - [x] Limitar o orçamento conjunto de IOP DMA9/DMA10 a quatro palavras por ciclo e alternar a prioridade inicial por ciclo; cobrir a concorrência com teste determinístico.
+- [x] Unificar D7 e DMA IOP na mesma fronteira de ciclo IOP do divisor 8:1, com ordem determinística D7 → timers/DMA IOP.
 - [ ] Completar integração PS1/PGIF e modos especiais do SIF2, estados de erro adicionais, temporização calibrada e arbitragem global EE/IOP.
 - [x] Validar DMA9/DMA10 → I_STAT IRQ3 → exceção CP0 do R3000A; testar gates de DICR/DICR2, DMACINTEN, IRQ de tag, W1C e acknowledge de I_STAT independente dos flags do DMAC.
 - [ ] Validar sincronização entre EE, IOP, VUs e dispositivos.

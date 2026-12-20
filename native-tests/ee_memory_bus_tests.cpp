@@ -3823,8 +3823,7 @@ void testSif2NormalDmaBothDirectionsAndFifoBackpressure() {
                       IopSifDma::kDma2FromMemoryMask),
               "start D2 sending two four-word blocks");
         for (std::uint32_t tick = 0U; tick < 3U; ++tick) {
-            bus.advanceCycles(8U);
-            bus.iopBus().advanceIopCycles(1U);
+            bus.advanceIopCycles(1U);
         }
         for (std::size_t i = 0U; i < payload.size(); ++i) {
             std::uint32_t actual = 0U;
@@ -3887,8 +3886,7 @@ void testSif2NormalDmaBothDirectionsAndFifoBackpressure() {
                       IopSifDma::kDma2ToMemoryMask),
               "start D2 receiving SIF2 data into IOP RAM");
         for (std::uint32_t tick = 0U; tick < 2U; ++tick) {
-            bus.advanceCycles(8U);
-            bus.iopBus().advanceIopCycles(1U);
+            bus.advanceIopCycles(1U);
         }
         check(!bus.dmacUnit().sif2TransferActive() &&
                   !bus.iopBus().sifDmaUnit().channel2Active(),
@@ -3943,8 +3941,7 @@ void testSif2NormalDmaBothDirectionsAndFifoBackpressure() {
                               EeDmac::kChcrStartMask).succeeded(),
               "start D7 to release FIFO backpressure");
         for (std::uint32_t tick = 0U; tick < 40U; ++tick) {
-            bus.advanceCycles(8U);
-            bus.iopBus().advanceIopCycles(1U);
+            bus.advanceIopCycles(1U);
         }
         check(!bus.iopBus().sifDmaUnit().channel2Active() &&
                   !bus.dmacUnit().sif2TransferActive() &&

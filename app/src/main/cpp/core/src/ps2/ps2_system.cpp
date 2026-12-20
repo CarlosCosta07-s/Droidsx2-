@@ -131,7 +131,7 @@ EeRunResult Ps2System::runInstructions(std::uint32_t maximumInstructions) noexce
         for (std::uint64_t cycle = 0U; cycle < iopCycles; ++cycle) {
             // Advance IOP-side devices before the CPU samples interrupt lines
             // at this cycle boundary.
-            memoryBus_->iopBus().advanceIopCycles(1U);
+            memoryBus_->advanceIopCycles(1U);
             ++result.iopCyclesAdvanced;
             result.lastIopStep = iopInterpreter_->step();
             if (result.lastIopStep.status == IopStepStatus::Exception &&

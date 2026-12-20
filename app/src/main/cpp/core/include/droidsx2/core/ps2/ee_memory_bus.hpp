@@ -104,6 +104,7 @@ public:
 
     /** Advances the provisional EE clock and services pending device DMA. */
     void advanceCycles(std::uint32_t cycles) noexcept;
+    void advanceIopCycles(std::uint64_t cycles) noexcept;
     const EeTimers& timers() const noexcept { return timers_; }
     const EeIntc& intcUnit() const noexcept { return intc_; }
     const EeDmac& dmacUnit() const noexcept { return dmac_; }
@@ -318,7 +319,6 @@ private:
     std::uint32_t gsImr_ = 0x00007F00U;
     GifUnit gif_{};
     EeDmac dmac_{};
-    std::uint32_t sif2CyclePhase_ = 0U;
 
 };
 

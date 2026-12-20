@@ -500,14 +500,6 @@ void EeMemoryBus::dispatchGifImageWrite(
 }
 
 void EeMemoryBus::advanceCycles(std::uint32_t cycles) noexcept {
-    // The current runner maps one IOP device cycle to eight EE cycles. Keep
-    // D7's normal SIF2 QW pacing on that provisional ratio until global
-    // cycle arbitration replaces it.
-    const std::uint64_t sif2Elapsed =
-        static_cast<std::uint64_t>(sif2CyclePhase_) + cycles;
-    const std::size_t sif2QwordBudget =
-        static_cast<std::size_t>(sif2Elapsed / 8U);
-    sif2CyclePhase_ = static_cast<std::uint32_t>(sif2Elapsed % 8U);
     constexpr std::uint32_t kTimerInterruptFlags = (1U << 10U) | (1U << 11U);
     std::uint32_t previousTimerFlags[4]{};
     for (std::uint8_t timer = 0U; timer < 4U; ++timer) {
@@ -528,18 +520,25 @@ void EeMemoryBus::advanceCycles(std::uint32_t cycles) noexcept {
         }
     }
     serviceDmac();
-    if (sif2QwordBudget != 0U) {
+}
+
+void EeMemoryBus::advanceIopCycles(std::uint64_t cycles) noexcept {
+    // Both endpoints advance at the same IOP clock boundary. D7 is serviced
+    // first, then IOP DMA2/DMA9/DMA10 and timers, so the shared FIFO sees one
+    // deterministic ordering per 8:1 clock-domain tick.
+    for (std::uint64_t cycle = 0U; cycle < cycles; ++cycle) {
         dmac_.serviceSif2(this,
                           &EeMemoryBus::readDmaQword,
                           &EeMemoryBus::writeDmaQword,
                           &EeMemoryBus::readSif2FifoQword,
                           &EeMemoryBus::writeSif2FifoQword,
-                          sif2QwordBudget);
-    }
-    if (dmac_.sif2TransferActive()) {
-        iopBus_.sif().setControlBits(IopSif::kControlSif2EeBusyMask);
-    } else {
-        iopBus_.sif().clearControlBits(IopSif::kControlSif2EeBusyMask);
+                          1U);
+        if (dmac_.sif2TransferActive()) {
+            iopBus_.sif().setControlBits(IopSif::kControlSif2EeBusyMask);
+        } else {
+            iopBus_.sif().clearControlBits(IopSif::kControlSif2EeBusyMask);
+        }
+        iopBus_.advanceIopCycles(1U);
     }
 }
 
