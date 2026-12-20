@@ -841,6 +841,10 @@ void testCop0DmacConditionBranches() {
               !interpreter.state().branchPending &&
               interpreter.state().pc == 0x80000014U,
           "BC0TL annuls its delay slot when CPCOND0 is false");
+    check(interpreter.step().status == EeStepStatus::Executed &&
+              interpreter.state().pc == 0x80000018U &&
+              interpreter.state().gpr[4].low == 4U,
+          "BC0TL resumes at the first instruction after its annulled delay slot");
 
     // Complete both selected EE channels through the real bus/DMAC path.
     const std::uint64_t source = 0x8877665544332211ULL;
