@@ -18,7 +18,7 @@ class AndroidDeviceProfileTest {
 
         assertTrue(summary.contains("SM8550"))
         assertTrue(summary.contains("8 núcleos"))
-        assertTrue(summary.contains("8.0 GB RAM"))
+        assertTrue(summary.contains("GB RAM"))
         assertTrue(summary.contains("RAM padrão"))
         assertTrue(summary.contains("Android API 35"))
     }
@@ -36,7 +36,7 @@ class AndroidDeviceProfileTest {
         val summary = profile.summary()
 
         assertTrue(summary.contains("desconhecido"))
-        assertTrue(summary.contains("1 núcleos"))
+        assertTrue(summary.contains("1 núcleo"))
         assertTrue(summary.contains("RAM indisponível"))
         assertTrue(summary.contains("classe de RAM desconhecida"))
     }

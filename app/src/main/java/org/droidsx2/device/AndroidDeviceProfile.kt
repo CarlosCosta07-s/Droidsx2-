@@ -22,6 +22,7 @@ data class AndroidDeviceProfile(
     fun summary(): String {
         val deviceName = socOrHardware.takeIf { it.isNotBlank() } ?: "desconhecido"
         val cores = processorCount.coerceIn(1, MAX_PROCESSORS)
+        val coreLabel = if (cores == 1) "núcleo" else "núcleos"
         val memory = totalMemoryBytes
             ?.takeIf { it > 0L }
             ?.let { bytes -> String.format(Locale.getDefault(), "%.1f GB RAM", bytes / BYTES_PER_GB) }
@@ -31,7 +32,7 @@ data class AndroidDeviceProfile(
             false -> "RAM padrão"
             null -> "classe de RAM desconhecida"
         }
-        return "$deviceName · $cores núcleos · $memory · $ramClass · Android API $apiLevel"
+        return "$deviceName · $cores $coreLabel · $memory · $ramClass · Android API $apiLevel"
     }
 
     companion object {
