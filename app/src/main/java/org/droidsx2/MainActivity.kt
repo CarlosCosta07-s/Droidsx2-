@@ -10,6 +10,7 @@ import org.droidsx2.engine.NativeEmulator
 import org.droidsx2.engine.NativeSession
 import org.droidsx2.ui.Droidsx2App
 import org.droidsx2.ui.theme.Ps2Theme
+import java.io.File
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -22,14 +23,15 @@ class MainActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
         }
 
-        val engineStatus = runCatching { NativeEmulator.getStatus() }
+        // Não carregar a biblioteca JNI durante a abertura do app. A inspeção do
+        // arquivo .so não executa código nativo; NativeApp fará o load no worker
+        // de inicialização quando o usuário iniciar uma sessão.
+        val nativeStatus = NativeEmulator.inspect(File(applicationInfo.nativeLibraryDir))
         setContent {
             Ps2Theme {
                 Droidsx2App(
-                    engineStatus = engineStatus.getOrElse {
-                        "Não foi possível carregar o núcleo nativo: ${it.javaClass.simpleName}"
-                    },
-                    nativeCoreAvailable = engineStatus.isSuccess
+                    engineStatus = nativeStatus.message,
+                    nativeCoreAvailable = nativeStatus.available
                 )
             }
         }
