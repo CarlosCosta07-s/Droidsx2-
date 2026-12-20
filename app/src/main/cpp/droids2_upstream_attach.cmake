@@ -10,7 +10,7 @@ if(NOT DROIDS2_ATTACH_SCHEDULED)
     set(DROIDS2_CPP_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}")
 
     function(droids2_attach_unified_core)
-        foreach(required_target PCSX2 PCSX2_FLAGS common imgui libzip::zip SDL3::SDL3 shaderc vixl adrenotools Zstd::Zstd)
+        foreach(required_target PCSX2 PCSX2_FLAGS common imgui libzip::zip SDL3::SDL3 shaderc vixl adrenotools Zstd::Zstd libminiupnpc-static)
             if(NOT TARGET ${required_target})
                 message(FATAL_ERROR "Droidsx2 integration: required upstream target '${required_target}' was not created.")
             endif()
