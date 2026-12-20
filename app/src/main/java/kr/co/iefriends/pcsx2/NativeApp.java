@@ -4,12 +4,14 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.net.Uri;
 import android.os.Build;
+import android.content.res.AssetManager;
 import android.view.Surface;
 
 import org.droidsx2.engine.NativeBridge;
 
 import java.io.File;
-import java.util.concurrent.atomic.AtomicReference;
+import java.io.FileOutputStream;
+import java.io.IOException;
 
 /**
  * Minimal Android host contract for the upstream PS2 VM, kept behind the Droidsx2 UI.
@@ -34,7 +36,57 @@ public final class NativeApp {
             String biosFolder
     ) {
         context = appContext.getApplicationContext();
+        File root = new File(dataPath);
+        if (!root.isDirectory() && !root.mkdirs() && !root.isDirectory()) {
+            throw new IllegalStateException("Não foi possível criar a pasta de dados do núcleo.");
+        }
+        try {
+            copyAssetTree(context.getAssets(), "resources", root);
+            File resources = new File(root, "resources");
+            if (resources.isDirectory()) {
+                File noMedia = new File(resources, ".nomedia");
+                if (!noMedia.exists()) noMedia.createNewFile();
+            }
+        } catch (IOException error) {
+            throw new IllegalStateException("Não foi possível preparar os recursos Android do núcleo.", error);
+        }
         initialize(dataPath, biosFolder, Build.VERSION.SDK_INT);
+    }
+
+
+    /**
+     * Copies the upstream APK resources into the same DataRoot passed to the
+     * native VM. Existing files are kept so user-installed patches and custom
+     * resources are not overwritten during app updates.
+     */
+    private static void copyAssetTree(AssetManager assets, String assetPath, File root)
+            throws IOException {
+        String[] children = assets.list(assetPath);
+        File destination = new File(root, assetPath);
+        if (children != null && children.length > 0) {
+            if (!destination.isDirectory() && !destination.mkdirs() && !destination.isDirectory()) {
+                throw new IOException("Não foi possível criar " + destination);
+            }
+            for (String child : children) {
+                copyAssetTree(assets, assetPath + File.separator + child, root);
+            }
+            return;
+        }
+
+        if (destination.isFile()) return;
+        File parent = destination.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs() && !parent.isDirectory()) {
+            throw new IOException("Não foi possível criar " + parent);
+        }
+        try (java.io.InputStream input = assets.open(assetPath);
+             FileOutputStream output = new FileOutputStream(destination)) {
+            byte[] buffer = new byte[64 * 1024];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                if (count > 0) output.write(buffer, 0, count);
+            }
+            output.getFD().sync();
+        }
     }
 
     /** Initializes PCSX2/ARMSX2 host folders, settings layers and JNI callbacks. */
