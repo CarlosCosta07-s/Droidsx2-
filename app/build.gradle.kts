@@ -70,10 +70,20 @@ val syncArmsx2ShadercDependencies by tasks.registering(Exec::class) {
 // immediately before AGP configures the Android CMake project.
 tasks.configureEach {
     if (name.startsWith("configureCMake")) {
-        dependsOn(syncArmsx2ShadercDependencies)
+        dependsOn(syncArmsx2ShadercDependencies, ensureAndroidRustTarget)
     }
 }
 
+
+// The Android native build also compiles the shader runtime through Cargo.
+// Install the Android target into the active Rust toolchain before CMake/Ninja
+// reaches that dependency. The command is idempotent when the target is present.
+val ensureAndroidRustTarget by tasks.registering(Exec::class) {
+    group = "build setup"
+    description = "Ensures Rust can compile native Android dependencies for arm64-v8a."
+    workingDir(rootProject.projectDir)
+    commandLine("rustup", "target", "add", "aarch64-linux-android")
+}
 
 val armsx2Root = rootProject.layout.projectDirectory.dir("external/ARMSX2")
 val generateArmsx2SharedResources by tasks.registering(Sync::class) {
