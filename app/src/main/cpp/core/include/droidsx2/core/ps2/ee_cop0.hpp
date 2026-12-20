@@ -57,6 +57,7 @@ public:
     static constexpr std::uint32_t kStatusExl = 1U << 1U;
     static constexpr std::uint32_t kStatusErl = 1U << 2U;
     static constexpr std::uint32_t kStatusBev = 1U << 22U;
+    static constexpr std::uint32_t kStatusCoprocessor2Usable = 1U << 30U;
     static constexpr std::uint32_t kStatusInterruptEnable = 1U << 0U;
     static constexpr std::uint32_t kStatusIntcEnable = 1U << 10U;
     static constexpr std::uint32_t kStatusDmacEnable = 1U << 11U;
@@ -64,6 +65,7 @@ public:
     static constexpr std::uint32_t kHardwareInterruptMask =
         kStatusIntcEnable | kStatusDmacEnable;
     static constexpr std::uint32_t kCauseBranchDelay = 1U << 31U;
+    static constexpr std::uint32_t kCauseCoprocessorMask = 3U << 28U;
     static constexpr std::uint32_t kEeProcessorId = 0x00002E20U;
 
     enum Register : std::uint8_t {
@@ -104,7 +106,8 @@ public:
         std::uint32_t currentPc,
         bool inBranchDelaySlot,
         bool hasBadAddress = false,
-        std::uint32_t badAddress = 0U) noexcept;
+        std::uint32_t badAddress = 0U,
+        std::uint8_t coprocessorNumber = 0U) noexcept;
 
     EeEretResult returnFromException() noexcept;
 
