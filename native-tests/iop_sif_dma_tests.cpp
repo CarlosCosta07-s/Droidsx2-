@@ -249,6 +249,46 @@ void testDma10InvalidDestination(){
        (dicr2&IopSifDma::kDma2Channel10FlagMask)==0U,
        "failed DMA10 transfer does not set its DICR2 completion flag");
 }
+void testDma2RequiresDpcrAndTransfersWordsThroughSif2() {
+    EeMemory ee;
+    IopMemory memory(ee);
+    IopMemoryBus bus(memory);
+    constexpr std::uint32_t source = 0x7000U;
+    const std::array<std::uint32_t, 4U> words{
+        0x01020304U, 0x11121314U, 0x21222324U, 0x31323334U
+    };
+    for (std::size_t i = 0U; i < words.size(); ++i) {
+        check(memory.write32(source + static_cast<std::uint32_t>(i * 4U),
+                             words[i]),
+              "seed IOP DMA2 source word");
+    }
+    check(bus.write32(IopSifDma::kDma2Madr, source) &&
+              bus.write32(IopSifDma::kDma2Bcr, (1U << 16U) | 4U) &&
+              bus.write32(IopSifDma::kDma2Chcr,
+                          IopSifDma::kStartMask |
+                          IopSifDma::kDma2FromMemoryMask),
+          "arm IOP D2 before enabling its DPCR channel");
+
+    bus.advanceIopCycles(2U);
+    check(bus.sifDmaUnit().channel2Active() &&
+              bus.sif().sif2WordsAvailable() == 0U,
+          "D2 waits while DPCR bit 11 is disabled");
+    check(bus.write32(IopSifDma::kDmaPriorityControl,
+                      IopSifDma::kDma2PriorityEnableMask),
+          "enable D2 through DPCR bit 11");
+    bus.advanceIopCycles(1U);
+
+    std::array<std::uint32_t, 4U> received{};
+    check(!bus.sifDmaUnit().channel2Active() &&
+              bus.sif().popSif2ForEe(received.data(), received.size()) ==
+                  received.size() &&
+              received == words,
+          "D2 transfers a complete four-word block into the shared FIFO");
+    check((bus.sif().controlState() &
+           IopSif::kControlSif2IopBusyMask) == 0U,
+          "D2 clears its SIF_CTRL busy bit when it completes");
+}
+
 void testSif2SharedFifoFoundation(){
  EeMemory ee;IopMemory mem(ee);IopMemoryBus bus(mem);
  const std::array<std::uint32_t,5> a{10U,11U,12U,13U,14U};
@@ -286,4 +326,4 @@ void testSifDmaRoundRobinSharesIopCycleBudget(){
 }
 
 }
-int main(){testSif2SharedFifoFoundation();testSifDmaRoundRobinSharesIopCycleBudget();testDma9();testDma10();testDma10StallResume();testDma10TagInterruptDoesNotEndChannel();testDmacIntenSeparatesMasterFlagFromIopIrqDelivery();testDmacMasterFlagOnlyRaisesIrqOnRisingEdge();testCompletionInterruptRequiresEnabledChannelFlags();testDma10InvalidDestination();if(failures){std::cerr<<failures<<" IOP SIF DMA tests failed.\\n";return 1;}std::cout<<"All Droidsx2 IOP SIF DMA tests passed.\\n";}
+int main(){testDma2RequiresDpcrAndTransfersWordsThroughSif2();testSif2SharedFifoFoundation();testSifDmaRoundRobinSharesIopCycleBudget();testDma9();testDma10();testDma10StallResume();testDma10TagInterruptDoesNotEndChannel();testDmacIntenSeparatesMasterFlagFromIopIrqDelivery();testDmacMasterFlagOnlyRaisesIrqOnRisingEdge();testCompletionInterruptRequiresEnabledChannelFlags();testDma10InvalidDestination();if(failures){std::cerr<<failures<<" IOP SIF DMA tests failed.\\n";return 1;}std::cout<<"All Droidsx2 IOP SIF DMA tests passed.\\n";}

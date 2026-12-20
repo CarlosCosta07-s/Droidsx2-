@@ -30,7 +30,9 @@ public:
     // SIF_CTRL facts exposed by the PS2SDK register definitions. Bit 8 has
     // processor-dependent readback; bits 28-31 read as ones on both views.
     static constexpr std::uint32_t kControlGpuInterruptMask = 1U << 0U;
+    static constexpr std::uint32_t kControlSif2IopBusyMask = 1U << 7U;
     static constexpr std::uint32_t kControlMsClockMask = 1U << 8U;
+    static constexpr std::uint32_t kControlSif2EeBusyMask = 1U << 15U;
     static constexpr std::uint32_t kControlMsInterruptMask = 1U << 18U;
     static constexpr std::uint32_t kControlPs1ModeResetMask = 1U << 19U;
     static constexpr std::uint32_t kControlReadbackOnesMask = 0xF0000002U;
@@ -56,8 +58,8 @@ public:
     std::size_t popSif1ForIop(std::uint32_t* words,
                               std::size_t count) noexcept;
 
-    // All SIF2 endpoint operations use one shared queue. DMA/PGIF sequencing
-    // remains the responsibility of a future SIF2 state machine.
+    // SIF2 has one shared 128-word SBUS queue. The normal DMA endpoints are
+    // driven by DMA2/D7; PS1/PGIF access and command handshakes remain separate.
     std::size_t pushSif2FromIop(const std::uint32_t* words,
                                 std::size_t count) noexcept;
     std::size_t popSif2ForEe(std::uint32_t* words,
@@ -90,6 +92,8 @@ public:
     std::uint32_t msflag() const noexcept { return msflag_; }
     std::uint32_t smflag() const noexcept { return smflag_; }
     std::uint32_t controlState() const noexcept { return control_; }
+    void setControlBits(std::uint32_t mask) noexcept;
+    void clearControlBits(std::uint32_t mask) noexcept;
     std::uint32_t bd6State() const noexcept { return bd6_; }
 
 private:

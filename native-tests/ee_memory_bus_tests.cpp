@@ -3777,6 +3777,190 @@ void verifySif1SourceTag(
           "SIF1 tag scenario consumes exactly one payload QW");
 }
 
+void testSif2NormalDmaBothDirectionsAndFifoBackpressure() {
+    using namespace droidsx2::core::ps2;
+
+    {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        EeMemoryBus bus(memory, cop0);
+        constexpr std::uint32_t iopSource = 0x00008000U;
+        constexpr std::uint32_t eeDestination = 0x00040000U;
+        const std::array<std::uint32_t, 8U> payload{
+            0x11112222U, 0x33334444U, 0x55556666U, 0x77778888U,
+            0x9999AAAAU, 0xBBBBCCCCU, 0xDDDDEEEEU, 0xFFFF0000U
+        };
+        for (std::size_t i = 0U; i < payload.size(); ++i) {
+            check(bus.iopBus().memory().write32(
+                      iopSource + static_cast<std::uint32_t>(i * 4U),
+                      payload[i]),
+                  "seed IOP RAM for SIF2 IOP-to-EE transfer");
+        }
+        check(bus.iopBus().write32(IopSifDma::kDmaPriorityControl,
+                                   IopSifDma::kDma2PriorityEnableMask) &&
+                  bus.iopBus().write32(
+                      IopSifDma::kDmaInterruptControlGlobal,
+                      IopSifDma::kDmaGlobalInterruptEnableMask) &&
+                  bus.iopBus().write32(
+                      IopSifDma::kDmaInterruptControl,
+                      IopSifDma::kDmaMasterEnableMask |
+                      IopSifDma::kDma2ChannelInterruptMask),
+              "enable D2, DPCR, DICR channel and global IRQ");
+        check(bus.write32(0xA0000000U | EeDmac::kControl, 1U).succeeded() &&
+                  bus.write32(0xA0000000U | EeDmac::kSif2Madr,
+                              eeDestination).succeeded() &&
+                  bus.write32(0xA0000000U | EeDmac::kSif2Qwc, 2U).succeeded() &&
+                  bus.write32(0xA0000000U | EeDmac::kSif2Chcr,
+                              EeDmac::kChcrStartMask).succeeded(),
+              "start D7 receiving two SIF2 quadwords");
+        check(bus.iopBus().write32(IopSifDma::kDma2Madr, iopSource) &&
+                  bus.iopBus().write32(IopSifDma::kDma2Bcr,
+                                       (2U << 16U) | 4U) &&
+                  bus.iopBus().write32(
+                      IopSifDma::kDma2Chcr,
+                      IopSifDma::kStartMask |
+                      IopSifDma::kDma2FromMemoryMask),
+              "start D2 sending two four-word blocks");
+        for (std::uint32_t tick = 0U; tick < 3U; ++tick) {
+            bus.advanceCycles(8U);
+            bus.iopBus().advanceIopCycles(1U);
+        }
+        for (std::size_t i = 0U; i < payload.size(); ++i) {
+            std::uint32_t actual = 0U;
+            check(memory.read32(
+                      eeDestination + static_cast<std::uint32_t>(i * 4U),
+                      actual) && actual == payload[i],
+                  "SIF2 IOP-to-EE transfer preserves word order");
+        }
+        std::uint32_t dicr = 0U;
+        std::uint32_t dStat = 0U;
+        check(!bus.dmacUnit().sif2TransferActive() &&
+                  !bus.iopBus().sifDmaUnit().channel2Active() &&
+                  bus.iopBus().read32(IopSifDma::kDmaInterruptControl, dicr) &&
+                  (dicr & IopSifDma::kDma2ChannelFlagMask) != 0U &&
+                  (dicr & IopSifDma::kDmaMasterFlagMask) != 0U &&
+                  (bus.iopBus().interruptController().status() & (1U << 3U)) != 0U,
+              "D2 completion raises DICR channel/master flags and IOP IRQ3");
+        check(bus.read32(0xA0000000U | EeDmac::kStatus, dStat).succeeded() &&
+                  (dStat & (1U << 7U)) != 0U,
+              "D7 completion latches channel-7 CIS");
+        check((bus.iopBus().sif().controlState() &
+               (IopSif::kControlSif2IopBusyMask |
+                IopSif::kControlSif2EeBusyMask)) == 0U &&
+                  bus.iopBus().sif().sif2WordsAvailable() == 0U,
+              "SIF2 busy bits and FIFO return to idle");
+    }
+
+    {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        EeMemoryBus bus(memory, cop0);
+        constexpr std::uint32_t eeSource = 0x00050000U;
+        constexpr std::uint32_t iopDestination = 0x00009000U;
+        const std::array<std::uint32_t, 8U> payload{
+            0x01020304U, 0x11121314U, 0x21222324U, 0x31323334U,
+            0x41424344U, 0x51525354U, 0x61626364U, 0x71727374U
+        };
+        writeDmaTestQword(memory, eeSource, 0x1112131401020304ULL,
+                          0x3132333421222324ULL, "seed SIF2 EE source QW 0");
+        writeDmaTestQword(memory, eeSource + 16U, 0x5152535441424344ULL,
+                          0x7172737461626364ULL, "seed SIF2 EE source QW 1");
+        check(bus.iopBus().write32(IopSifDma::kDmaPriorityControl,
+                                   IopSifDma::kDma2PriorityEnableMask),
+              "enable D2 for EE-to-IOP transfer");
+        check(bus.write32(0xA0000000U | EeDmac::kControl, 1U).succeeded() &&
+                  bus.write32(0xA0000000U | EeDmac::kSif2Madr,
+                              eeSource).succeeded() &&
+                  bus.write32(0xA0000000U | EeDmac::kSif2Qwc, 2U).succeeded() &&
+                  bus.write32(0xA0000000U | EeDmac::kSif2Chcr,
+                              EeDmac::kChcrStartMask |
+                              EeDmac::kChcrDirectionMask).succeeded(),
+              "start D7 sending EE RAM to SIF2");
+        check(bus.iopBus().write32(IopSifDma::kDma2Madr, iopDestination) &&
+                  bus.iopBus().write32(IopSifDma::kDma2Bcr,
+                                       (2U << 16U) | 4U) &&
+                  bus.iopBus().write32(
+                      IopSifDma::kDma2Chcr,
+                      IopSifDma::kStartMask |
+                      IopSifDma::kDma2ToMemoryMask),
+              "start D2 receiving SIF2 data into IOP RAM");
+        for (std::uint32_t tick = 0U; tick < 2U; ++tick) {
+            bus.advanceCycles(8U);
+            bus.iopBus().advanceIopCycles(1U);
+        }
+        check(!bus.dmacUnit().sif2TransferActive() &&
+                  !bus.iopBus().sifDmaUnit().channel2Active(),
+              "EE-to-IOP SIF2 transfer completes on both endpoints");
+        for (std::size_t i = 0U; i < payload.size(); ++i) {
+            std::uint32_t actual = 0U;
+            check(bus.iopBus().memory().read32(
+                      iopDestination + static_cast<std::uint32_t>(i * 4U),
+                      actual) && actual == payload[i],
+                  "SIF2 EE-to-IOP transfer preserves word order");
+        }
+        check(bus.iopBus().sif().sif2WordsAvailable() == 0U,
+              "EE-to-IOP transfer drains the shared FIFO");
+    }
+
+    {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        EeMemoryBus bus(memory, cop0);
+        constexpr std::uint32_t iopSource = 0x00010000U;
+        constexpr std::uint32_t eeDestination = 0x00060000U;
+        constexpr std::size_t wordCount = 160U;
+        for (std::size_t i = 0U; i < wordCount; ++i) {
+            check(bus.iopBus().memory().write32(
+                      iopSource + static_cast<std::uint32_t>(i * 4U),
+                      0xC0000000U + static_cast<std::uint32_t>(i)),
+                  "seed SIF2 backpressure payload");
+        }
+        check(bus.iopBus().write32(IopSifDma::kDmaPriorityControl,
+                                   IopSifDma::kDma2PriorityEnableMask) &&
+                  bus.iopBus().write32(IopSifDma::kDma2Madr, iopSource) &&
+                  bus.iopBus().write32(IopSifDma::kDma2Bcr,
+                                       (5U << 16U) | 32U) &&
+                  bus.iopBus().write32(
+                      IopSifDma::kDma2Chcr,
+                      IopSifDma::kStartMask |
+                      IopSifDma::kDma2FromMemoryMask),
+              "start 160-word D2 transfer without a D7 receiver");
+        bus.iopBus().advanceIopCycles(33U);
+        check(bus.iopBus().sif().sif2WordsAvailable() ==
+                  IopSif::kFifoWordCapacity &&
+                  bus.iopBus().sifDmaUnit().channel2Active() &&
+                  bus.iopBus().sifDmaUnit().channel2WordsRemaining() == 32U,
+              "D2 stalls at full FIFO with its final block still pending");
+
+        check(bus.write32(0xA0000000U | EeDmac::kControl, 1U).succeeded() &&
+                  bus.write32(0xA0000000U | EeDmac::kSif2Madr,
+                              eeDestination).succeeded() &&
+                  bus.write32(0xA0000000U | EeDmac::kSif2Qwc, 40U).succeeded() &&
+                  bus.write32(0xA0000000U | EeDmac::kSif2Chcr,
+                              EeDmac::kChcrStartMask).succeeded(),
+              "start D7 to release FIFO backpressure");
+        for (std::uint32_t tick = 0U; tick < 40U; ++tick) {
+            bus.advanceCycles(8U);
+            bus.iopBus().advanceIopCycles(1U);
+        }
+        check(!bus.iopBus().sifDmaUnit().channel2Active() &&
+                  !bus.dmacUnit().sif2TransferActive() &&
+                  bus.iopBus().sif().sif2WordsAvailable() == 0U,
+              "D2 resumes after space returns and both channels finish");
+        for (std::size_t i = 0U; i < wordCount; ++i) {
+            std::uint32_t actual = 0U;
+            check(memory.read32(
+                      eeDestination + static_cast<std::uint32_t>(i * 4U),
+                      actual) &&
+                  actual == 0xC0000000U + static_cast<std::uint32_t>(i),
+                  "SIF2 backpressure recovery loses or reorders no words");
+        }
+    }
+}
+
 void testSif1SourceTagVariantsAndUnsupportedCallRetFallback() {
     verifySif1SourceTag(
         0x00026000U, 0U, 0x00027000U, false, 0U,
@@ -4465,6 +4649,7 @@ int main() {
     testSif0EeDmaNormalTransferConsumesIopFifo();
     testSif0DmaStallsOnShortFifoAndResumesWithoutLosingData();
     testSif0DmaInvalidDestinationPreservesIopFifo();
+    testSif2NormalDmaBothDirectionsAndFifoBackpressure();
     testSif1SourceTagVariantsAndUnsupportedCallRetFallback();
     testSif1EeDmaSourceChainStreamsCntThenEndPayload();
     testSif1EeDmaSourceChainStallsAndResumesOnFifoBackpressure();

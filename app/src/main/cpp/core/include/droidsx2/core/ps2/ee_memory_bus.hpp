@@ -252,6 +252,12 @@ private:
     static bool writeSif1FifoQword(void* context,
                                    std::uint64_t low,
                                    std::uint64_t high) noexcept;
+    static bool readSif2FifoQword(void* context,
+                                  std::uint64_t& low,
+                                  std::uint64_t& high) noexcept;
+    static bool writeSif2FifoQword(void* context,
+                                   std::uint64_t low,
+                                   std::uint64_t high) noexcept;
     static std::size_t getSif1FifoFreeQwords(void* context) noexcept;
     static bool writeGifPath3Qword(void* context,
                                    std::uint64_t low,
@@ -312,6 +318,7 @@ private:
     std::uint32_t gsImr_ = 0x00007F00U;
     GifUnit gif_{};
     EeDmac dmac_{};
+    std::uint32_t sif2CyclePhase_ = 0U;
 
 };
 

@@ -500,6 +500,14 @@ void EeMemoryBus::dispatchGifImageWrite(
 }
 
 void EeMemoryBus::advanceCycles(std::uint32_t cycles) noexcept {
+    // The current runner maps one IOP device cycle to eight EE cycles. Keep
+    // D7's normal SIF2 QW pacing on that provisional ratio until global
+    // cycle arbitration replaces it.
+    const std::uint64_t sif2Elapsed =
+        static_cast<std::uint64_t>(sif2CyclePhase_) + cycles;
+    const std::size_t sif2QwordBudget =
+        static_cast<std::size_t>(sif2Elapsed / 8U);
+    sif2CyclePhase_ = static_cast<std::uint32_t>(sif2Elapsed % 8U);
     constexpr std::uint32_t kTimerInterruptFlags = (1U << 10U) | (1U << 11U);
     std::uint32_t previousTimerFlags[4]{};
     for (std::uint8_t timer = 0U; timer < 4U; ++timer) {
@@ -520,6 +528,19 @@ void EeMemoryBus::advanceCycles(std::uint32_t cycles) noexcept {
         }
     }
     serviceDmac();
+    if (sif2QwordBudget != 0U) {
+        dmac_.serviceSif2(this,
+                          &EeMemoryBus::readDmaQword,
+                          &EeMemoryBus::writeDmaQword,
+                          &EeMemoryBus::readSif2FifoQword,
+                          &EeMemoryBus::writeSif2FifoQword,
+                          sif2QwordBudget);
+    }
+    if (dmac_.sif2TransferActive()) {
+        iopBus_.sif().setControlBits(IopSif::kControlSif2EeBusyMask);
+    } else {
+        iopBus_.sif().clearControlBits(IopSif::kControlSif2EeBusyMask);
+    }
 }
 
 std::uint32_t EeMemoryBus::pendingCpuInterruptMask() const noexcept {
@@ -674,6 +695,34 @@ bool EeMemoryBus::writeSif1FifoQword(
         static_cast<std::uint32_t>(high >> 32U)
     };
     return sif.pushSif1FromEe(words, 4U) == 4U;
+}
+
+bool EeMemoryBus::readSif2FifoQword(
+    void* context, std::uint64_t& low, std::uint64_t& high) noexcept {
+    if (context == nullptr) return false;
+    auto& sif = static_cast<EeMemoryBus*>(context)->iopBus_.sif();
+    if (sif.sif2WordsAvailable() < 4U) return false;
+    std::uint32_t words[4]{};
+    if (sif.popSif2ForEe(words, 4U) != 4U) return false;
+    low = static_cast<std::uint64_t>(words[0]) |
+          (static_cast<std::uint64_t>(words[1]) << 32U);
+    high = static_cast<std::uint64_t>(words[2]) |
+           (static_cast<std::uint64_t>(words[3]) << 32U);
+    return true;
+}
+
+bool EeMemoryBus::writeSif2FifoQword(
+    void* context, std::uint64_t low, std::uint64_t high) noexcept {
+    if (context == nullptr) return false;
+    auto& sif = static_cast<EeMemoryBus*>(context)->iopBus_.sif();
+    if (sif.sif2WordsFree() < 4U) return false;
+    const std::uint32_t words[4] = {
+        static_cast<std::uint32_t>(low),
+        static_cast<std::uint32_t>(low >> 32U),
+        static_cast<std::uint32_t>(high),
+        static_cast<std::uint32_t>(high >> 32U)
+    };
+    return sif.pushSif2FromEe(words, 4U) == 4U;
 }
 
 bool EeMemoryBus::writeGifPath3Qword(
@@ -1761,6 +1810,11 @@ bool EeMemoryBus::writeDevice(
     }
     if (dmac_.writeRegister(physicalAddress, width, value)) {
         serviceDmac();
+        if (dmac_.sif2TransferActive()) {
+            iopBus_.sif().setControlBits(IopSif::kControlSif2EeBusyMask);
+        } else {
+            iopBus_.sif().clearControlBits(IopSif::kControlSif2EeBusyMask);
+        }
         return true;
     }
     if (timers_.write(physicalAddress, width, value)) {

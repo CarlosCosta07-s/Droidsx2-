@@ -7,6 +7,16 @@
 namespace droidsx2::core::ps2 {
 class IopSifDma final {
 public:
+    static constexpr std::uint32_t kDma2Madr=hardware_data::iop::kIopDmaChannels[2].madr;
+    static constexpr std::uint32_t kDma2Bcr=hardware_data::iop::kIopDmaChannels[2].bcr;
+    static constexpr std::uint32_t kDma2Chcr=hardware_data::iop::kIopDmaChannels[2].chcr;
+    static constexpr std::uint32_t kDmaPriorityControl=0x1F8010F0U;
+    static constexpr std::uint32_t kDma2FromMemoryMask=1U<<0U;
+    static constexpr std::uint32_t kDma2ToMemoryMask=1U<<30U;
+    static constexpr std::uint32_t kDma2PriorityEnableMask=1U<<11U;
+    static constexpr std::uint32_t kDma2ChannelInterruptMask=1U<<18U;
+    static constexpr std::uint32_t kDma2ChannelFlagMask=1U<<26U;
+    static constexpr std::uint32_t kDma2MaxBlockSize=32U;
     static constexpr std::uint32_t kDma9Madr=hardware_data::iop::kIopDmaChannels[9].madr;
     static constexpr std::uint32_t kDma9Bcr=hardware_data::iop::kIopDmaChannels[9].bcr;
     static constexpr std::uint32_t kDma9Chcr=hardware_data::iop::kIopDmaChannels[9].chcr;
@@ -37,6 +47,11 @@ public:
     bool readRegister(std::uint32_t address,std::uint8_t width,std::uint64_t& value) const noexcept;
     bool writeRegister(std::uint32_t address,std::uint8_t width,std::uint64_t value) noexcept;
     void service(std::size_t wordBudget=128U) noexcept;
+    bool channel2Active() const noexcept{return channel2_.active;}
+    bool channel2BusError() const noexcept{return channel2_.busError;}
+    std::uint32_t channel2Madr() const noexcept{return channel2_.madr;}
+    std::uint32_t channel2Bcr() const noexcept{return channel2_.bcr;}
+    std::uint32_t channel2WordsRemaining() const noexcept{return channel2_.wordsRemaining;}
     bool channel9Active() const noexcept{return channel9_.active;}
     bool channel10Active() const noexcept{return channel10_.active;}
     bool channel9BusError() const noexcept{return channel9_.busError;}
@@ -45,6 +60,11 @@ public:
     std::uint32_t channel9Tadr() const noexcept{return channel9_.tadr;}
     std::uint32_t channel10Madr() const noexcept{return channel10_.madr;}
 private:
+    struct Dma2Channel {
+        std::uint32_t madr=0U,bcr=0U,chcr=0U;
+        std::uint32_t wordsRemaining=0U,wordsInBlockRemaining=0U;
+        bool active=false,busError=false;
+    };
     struct Channel {
         std::uint32_t madr=0U,bcr=0U,chcr=0U,tadr=0U,wordsRemaining=0U;
         bool active=false,tagLoaded=false,tagInterruptPending=false,
@@ -52,6 +72,11 @@ private:
     };
     static bool validRamWord(std::uint32_t address) noexcept;
     static bool validRamRange(std::uint32_t address,std::uint32_t bytes) noexcept;
+    void startDma2() noexcept;
+    void abortDma2() noexcept;
+    void failDma2() noexcept;
+    void completeDma2() noexcept;
+    std::size_t serviceSif2(std::size_t budget) noexcept;
     void start(Channel& channel) noexcept;
     void abort(Channel& channel) noexcept;
     void fail(Channel& channel) noexcept;
@@ -64,8 +89,9 @@ private:
     IopMemory& memory_;
     IopSif& sif_;
     IopInterruptController& interruptController_;
-    std::uint32_t dicr_=0U,dicr2_=0U,dmacInten_=0U;
+    std::uint32_t dicr_=0U,dicr2_=0U,dmacInten_=0U,dpcr_=0U;
+    Dma2Channel channel2_{};
     Channel channel9_{},channel10_{};
-    bool sif1FirstThisCycle_ = false;
+    std::uint8_t nextChannelFirst_ = 0U;
 };
 } // namespace droidsx2::core::ps2

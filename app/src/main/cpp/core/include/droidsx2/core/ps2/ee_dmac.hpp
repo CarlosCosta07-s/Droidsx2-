@@ -13,9 +13,9 @@ namespace droidsx2::core::ps2 {
  * Channel 2 (GIF) supports normal and chained EE-to-GS transfers. Channel 1
  * (VIF1) supports GS-to-EE readback, channel 5 (SIF0) supports normal and
  * initial destination-chain IOP-to-EE transfers, and channel 6 (SIF1) supports
- * normal and initial source-chain EE-to-IOP FIFO transfers. Channel 7/SIF2
- * exposes CHCR/MADR/QWC storage only; bidirectional DMA/PGIF execution,
- * extended chain tags, interleave and MFIFO remain outside.
+ * normal and source-chain EE-to-IOP FIFO transfers. Channel 7/SIF2 supports
+ * the first normal-mode bidirectional DMA path; PS1/PGIF, chain mode and
+ * special-mode handshakes remain outside.
  */
 class EeDmac final {
 public:
@@ -27,6 +27,12 @@ public:
                                            std::uint64_t low,
                                            std::uint64_t high) noexcept;
     using WriteSif1QwordCallback = bool (*)(void* context,
+                                            std::uint64_t low,
+                                            std::uint64_t high) noexcept;
+    using ReadSif2QwordCallback = bool (*)(void* context,
+                                           std::uint64_t& low,
+                                           std::uint64_t& high) noexcept;
+    using WriteSif2QwordCallback = bool (*)(void* context,
                                             std::uint64_t low,
                                             std::uint64_t high) noexcept;
     using GetSif1FreeQwordsCallback = std::size_t (*)(void* context) noexcept;
@@ -147,6 +153,12 @@ public:
                      WriteSif1QwordCallback writeSif1Qword,
                      GetSif1FreeQwordsCallback getSif1FreeQwords,
                      std::size_t qwordBudget = 64U) noexcept;
+    void serviceSif2(void* context,
+                     ReadQwordCallback readQword,
+                     WriteDmaQwordCallback writeDmaQword,
+                     ReadSif2QwordCallback readSif2Qword,
+                     WriteSif2QwordCallback writeSif2Qword,
+                     std::size_t qwordBudget = 64U) noexcept;
     void serviceVif1Readback(void* context,
                              IsVif1QwordAvailableCallback isVif1QwordAvailable,
                              ReadVif1QwordCallback readVif1Qword,
@@ -158,6 +170,9 @@ public:
     std::uint32_t sif0Madr() const noexcept { return sif0Madr_; }
     std::uint32_t sif0Qwc() const noexcept { return sif0Qwc_; }
     bool sif1TransferActive() const noexcept { return sif1TransferActive_; }
+    bool sif2TransferActive() const noexcept { return sif2TransferActive_; }
+    std::uint32_t sif2Madr() const noexcept { return sif2Madr_; }
+    std::uint32_t sif2Qwc() const noexcept { return sif2Qwc_; }
     std::uint32_t sif1Chcr() const noexcept { return sif1Chcr_; }
     std::uint32_t sif1Madr() const noexcept { return sif1Madr_; }
     std::uint32_t sif1Qwc() const noexcept { return sif1Qwc_; }
@@ -208,6 +223,9 @@ private:
     void startSif1Transfer() noexcept;
     void failSif1Transfer() noexcept;
     void completeSif1Transfer() noexcept;
+    void startSif2Transfer() noexcept;
+    void failSif2Transfer() noexcept;
+    void completeSif2Transfer() noexcept;
     void startGifTransfer() noexcept;
     void failGifTransfer() noexcept;
     void completeGifTransfer() noexcept;
@@ -239,10 +257,11 @@ private:
     std::uint32_t sif1Qwc_ = 0U;
     std::uint32_t sif1Tadr_ = 0U;
     std::uint32_t sif1TransferRemaining_ = 0U;
-    // Channel 7 is currently a passive software-visible register bank.
     std::uint32_t sif2Chcr_ = 0U;
     std::uint32_t sif2Madr_ = 0U;
     std::uint32_t sif2Qwc_ = 0U;
+    std::uint32_t sif2TransferRemaining_ = 0U;
+    bool sif2TransferActive_ = false;
     bool sif1TransferActive_ = false;
     bool sif1ChainModeActive_ = false;
     bool sif1TagLoaded_ = false;

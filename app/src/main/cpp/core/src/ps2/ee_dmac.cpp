@@ -77,6 +77,8 @@ void EeDmac::reset() noexcept {
     sif2Chcr_ = 0U;
     sif2Madr_ = 0U;
     sif2Qwc_ = 0U;
+    sif2TransferRemaining_ = 0U;
+    sif2TransferActive_ = false;
     sif1TransferActive_ = false;
     sif1ChainModeActive_ = false;
     sif1TagLoaded_ = false;
@@ -307,12 +309,26 @@ bool EeDmac::writeFullRegister(
     }
 
     if (address >= kSif2Chcr && address <= kSif2Qwc) {
-        // Register visibility only: SIF2 direction, handshakes and IOP/PGIF
-        // ownership are not modeled, so CHCR.STR is retained passively.
+        if (sif2TransferActive_ && address != kSif2Chcr) return true;
         switch (address) {
-        case kSif2Chcr: sif2Chcr_ = value; return true;
-        case kSif2Madr: sif2Madr_ = value & (kDmaAddressMask | kDmaScratchpadFlag); return true;
-        case kSif2Qwc: sif2Qwc_ = value & 0x0000FFFFU; return true;
+        case kSif2Chcr:
+            if (sif2TransferActive_) {
+                if ((value & kChcrStartMask) == 0U) {
+                    sif2Chcr_ = value;
+                    sif2TransferActive_ = false;
+                    sif2TransferRemaining_ = 0U;
+                }
+                return true;
+            }
+            sif2Chcr_ = value;
+            if ((sif2Chcr_ & kChcrStartMask) != 0U) startSif2Transfer();
+            return true;
+        case kSif2Madr:
+            sif2Madr_ = value & (kDmaAddressMask | kDmaScratchpadFlag);
+            return true;
+        case kSif2Qwc:
+            sif2Qwc_ = value & 0x0000FFFFU;
+            return true;
         default: return false;
         }
     }
@@ -911,6 +927,110 @@ void EeDmac::serviceSif1(
             }
         }
     }
+}
+
+void EeDmac::startSif2Transfer() noexcept {
+    const std::uint32_t mode =
+        (sif2Chcr_ & kChcrModeMask) >> kChcrModeShift;
+    if (mode != 0U) {
+        failSif2Transfer();
+        return;
+    }
+    sif2TransferActive_ = true;
+    sif2TransferRemaining_ = sif2Qwc_ == 0U
+        ? kNormalTransferQwcZero : sif2Qwc_;
+}
+
+void EeDmac::failSif2Transfer() noexcept {
+    status_ |= kDmacFlagBusError;
+    sif2Chcr_ &= ~kChcrStartMask;
+    sif2TransferActive_ = false;
+    sif2TransferRemaining_ = 0U;
+}
+
+void EeDmac::completeSif2Transfer() noexcept {
+    sif2Chcr_ &= ~kChcrStartMask;
+    status_ |= (1U << hardware_data::ee::kEeDmaChannels[7].number);
+    sif2TransferActive_ = false;
+    sif2TransferRemaining_ = 0U;
+}
+
+void EeDmac::serviceSif2(
+    void* context,
+    ReadQwordCallback readQword,
+    WriteDmaQwordCallback writeDmaQword,
+    ReadSif2QwordCallback readSif2Qword,
+    WriteSif2QwordCallback writeSif2Qword,
+    std::size_t qwordBudget) noexcept {
+    if (!sif2TransferActive_ || qwordBudget == 0U ||
+        readQword == nullptr || writeDmaQword == nullptr ||
+        readSif2Qword == nullptr || writeSif2Qword == nullptr) return;
+    if ((control_ & kDmaEnableMask) == 0U ||
+        (enableRead_ & kMasterDisableMask) != 0U) return;
+
+    const bool eeRamToSif = (sif2Chcr_ & kChcrDirectionMask) != 0U;
+    const auto validAddress = [](std::uint32_t address) noexcept {
+        if ((address & hardware_data::ee::kDmaQwordAlignmentMask) != 0U)
+            return false;
+        if ((address & kDmaScratchpadFlag) != 0U) return true;
+        const std::uint32_t physical =
+            address & hardware_data::ee::kDmaPhysicalAddressMask;
+        return physical <=
+            hardware_data::memory::kEeRamBytes - kDmaQwordBytes;
+    };
+    const auto advanceAddress = [](std::uint32_t base,
+                                   std::uint32_t& result) noexcept {
+        if ((base & hardware_data::ee::kDmaQwordAlignmentMask) != 0U)
+            return false;
+        constexpr std::uint32_t scratchpadOffsetMask =
+            static_cast<std::uint32_t>(hardware_data::memory::kScratchpadBytes) - 16U;
+        if ((base & kDmaScratchpadFlag) != 0U) {
+            result = kDmaScratchpadFlag | ((base + 16U) & scratchpadOffsetMask);
+            return true;
+        }
+        const std::uint64_t next = static_cast<std::uint64_t>(base) + 16U;
+        if (next > kDmaAddressMask) return false;
+        result = static_cast<std::uint32_t>(next);
+        return true;
+    };
+
+    for (std::size_t transferred = 0U;
+         transferred < qwordBudget && sif2TransferRemaining_ != 0U;
+         ++transferred) {
+        if (!validAddress(sif2Madr_)) {
+            failSif2Transfer();
+            return;
+        }
+        std::uint32_t nextAddress = 0U;
+        if (!advanceAddress(sif2Madr_, nextAddress)) {
+            failSif2Transfer();
+            return;
+        }
+
+        std::uint64_t low = 0U;
+        std::uint64_t high = 0U;
+        if (eeRamToSif) {
+            if (!readQword(context, sif2Madr_, low, high)) {
+                failSif2Transfer();
+                return;
+            }
+            // FIFO-full is backpressure: retain MADR/QWC and retry later.
+            if (!writeSif2Qword(context, low, high)) return;
+        } else {
+            // Validate destination before dequeuing so an invalid EE address
+            // never discards a source quadword from the shared FIFO.
+            if (!readSif2Qword(context, low, high)) return;
+            if (!writeDmaQword(context, sif2Madr_, low, high)) {
+                failSif2Transfer();
+                return;
+            }
+        }
+
+        sif2Madr_ = nextAddress;
+        --sif2TransferRemaining_;
+        sif2Qwc_ = sif2TransferRemaining_ & 0x0000FFFFU;
+    }
+    if (sif2TransferRemaining_ == 0U) completeSif2Transfer();
 }
 
 void EeDmac::startGifTransfer() noexcept {

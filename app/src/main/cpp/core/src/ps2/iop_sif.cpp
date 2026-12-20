@@ -123,6 +123,14 @@ std::size_t IopSif::sif2WordsFree() const noexcept {
     return sif2Fifo_.free();
 }
 
+void IopSif::setControlBits(std::uint32_t mask) noexcept {
+    control_ |= mask & kControlStoredMask;
+}
+
+void IopSif::clearControlBits(std::uint32_t mask) noexcept {
+    control_ &= ~(mask & kControlStoredMask);
+}
+
 void IopSif::reset() noexcept {
     sif0Fifo_.reset();
     sif1Fifo_.reset();
