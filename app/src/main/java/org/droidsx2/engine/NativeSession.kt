@@ -71,6 +71,20 @@ object NativeSession {
         }
     }
 
+    fun prepareGameMedia(
+        context: Context,
+        uri: Uri,
+        completion: (Result<Unit>) -> Unit
+    ) {
+        val app = context.applicationContext
+        importWorker.execute {
+            val result = runCatching {
+                GameMediaAccess.retainReadPermissionAndVerify(app, uri)
+            }
+            mainHandler.post { completion(result) }
+        }
+    }
+
     fun onNativeSurfaceReady() {
         nativeSurfaceReady.set(true)
         mainHandler.post { isSurfaceReady.value = true }
@@ -95,6 +109,9 @@ object NativeSession {
             val preparation = runCatching {
                 if (!BiosImporter.isRawBiosFile(biosFile) || !biosFile.isFile) {
                     throw IOException("Selecione uma imagem binária de BIOS válida.")
+                }
+                gameUri?.takeIf { it.isNotBlank() }?.let {
+                    GameMediaAccess.requirePersistedReadAccess(app, it)
                 }
 
                 val externalRoot = app.getExternalFilesDir(null) ?: app.filesDir

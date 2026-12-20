@@ -1,7 +1,6 @@
 package org.droidsx2.ui
 
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -97,24 +96,25 @@ fun Droidsx2App(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            }
-            val fileName = GameLibrary.displayName(context, uri)
-            val entry = GameEntry(
-                uri = uri.toString(),
-                title = GameLibrary.titleFrom(fileName),
-                fileName = fileName
-            )
-            if (games.none { it.uri == entry.uri }) {
-                games = games + entry
-                library.save(games)
-                notice = "“" + entry.title + "” foi adicionado à biblioteca."
-            } else {
-                notice = "Esse jogo já está na biblioteca."
+            NativeSession.prepareGameMedia(context, uri) { accessResult ->
+                accessResult.onSuccess {
+                    val fileName = GameLibrary.displayName(context, uri)
+                    val entry = GameEntry(
+                        uri = uri.toString(),
+                        title = GameLibrary.titleFrom(fileName),
+                        fileName = fileName
+                    )
+                    if (games.none { it.uri == entry.uri }) {
+                        games = games + entry
+                        library.save(games)
+                        notice = "“" + entry.title + "” foi adicionado à biblioteca."
+                    } else {
+                        notice = "Esse jogo já está na biblioteca."
+                    }
+                }.onFailure { error ->
+                    notice = "Não foi possível adicionar a imagem: " +
+                        (error.message ?: "acesso ao arquivo indisponível.")
+                }
             }
         }
     }
