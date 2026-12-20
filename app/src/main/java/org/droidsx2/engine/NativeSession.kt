@@ -122,11 +122,11 @@ object NativeSession {
                     throw IOException("Inicialização cancelada.")
                 }
 
-                // A primeira integração inicia a BIOS sem disco. O URI selecionado
-                // fica registrado para o próximo passo, quando o carregador CD/DVD
-                // Android estiver ligado à camada CDVD upstream.
+                // PCSX2/ARMSX2 accepts Android content:// URIs through the
+                // openContentUri callback supplied by NativeApp. An empty path
+                // starts the BIOS with NoDisc.
                 gameUri?.takeIf { it.isNotBlank() }?.let {
-                    Log.i(TAG, "Mídia selecionada aguardando integração CD/DVD: $it")
+                    Log.i(TAG, "Montando mídia PS2 pelo Storage Access Framework.")
                 }
             }
 
@@ -141,15 +141,15 @@ object NativeSession {
 
             mainHandler.post {
                 status.value = if (gameUri.isNullOrBlank()) {
-                    "Inicializando BIOS real pela VM Android/ARM64..."
+                    "Inicializando a BIOS pela VM Android/ARM64..."
                 } else {
-                    "Inicializando BIOS; a imagem de jogo ainda não está montada..."
+                    "Inicializando a BIOS e montando a imagem de jogo..."
                 }
             }
 
             vmWorker.execute {
                 val result = runCatching {
-                    val started = NativeApp.runVMThread("")
+                    val started = NativeApp.runVMThread(gameUri?.takeIf { it.isNotBlank() } ?: "")
                     val bootError = NativeApp.getLastBootError()
                     if (!bootError.isNullOrBlank()) {
                         throw IOException(bootError)
