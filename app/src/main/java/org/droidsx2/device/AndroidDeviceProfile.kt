@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Adapted from ARMSX2 platforms/android/app/src/main/java/com/armsx2/DeviceTier.kt
+// at ARMSX2/ARMSX2 revision 82ebc6e67e0362784e031b786cef1c755de454fb.
+// The corresponding upstream file history identifies Brian Degenhardt as the
+// author/committer of the version used. See docs/UPSTREAM_CODE_IMPORTS.md.
+
 package org.droidsx2.device
 
 import android.app.ActivityManager
