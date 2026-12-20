@@ -10,33 +10,41 @@ import androidx.compose.runtime.mutableStateOf
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kr.co.iefriends.pcsx2.NativeApp
 
 /**
- * Android-side owner of a Droidsx2 native-system session.
- *
- * This milestone loads the user's primary BIOS and runs a bounded EE diagnostic batch from the
- * reset vector. It does not start a game yet: the EE interpreter and remaining PS2 devices are
- * still under development. UI state is always published on Android's main thread.
+ * Owns the Android session while the upstream EE/IOP/VU/GS/SPU2 VM runs inside
+ * the single droids2-core native library. The original Droidsx2 interpreter remains
+ * available to host tests and explicit diagnostics, not as a parallel game runtime.
  */
 object NativeSession {
     private const val TAG = "Droidsx2Session"
-    private const val BIOS_DIAGNOSTIC_INSTRUCTION_BUDGET = 250_000
+    private const val SURFACE_WAIT_SECONDS = 20L
 
-    val status = mutableStateOf("Núcleo próprio aguardando BIOS")
+    val status = mutableStateOf("Droidsx2 aguardando BIOS")
     val isRunning = mutableStateOf(false)
     val isPaused = mutableStateOf(false)
     val isSurfaceReady = mutableStateOf(false)
 
-    private val worker = Executors.newSingleThreadExecutor { task ->
-        Thread(task, "Droidsx2-NativeSystem").apply { isDaemon = true }
+    private val importWorker = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "Droidsx2-FileImport").apply { isDaemon = true }
+    }
+    private val vmWorker = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "Droidsx2-UpstreamVM").apply { isDaemon = true }
+    }
+    private val controlWorker = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "Droidsx2-VMControl").apply { isDaemon = true }
     }
     private val mainHandler = Handler(Looper.getMainLooper())
     private val operationActive = AtomicBoolean(false)
+    private val nativeSurfaceReady = AtomicBoolean(false)
+    private val stopRequested = AtomicBoolean(false)
 
     fun importBios(context: Context, uri: Uri, completion: (Result<BiosImportResult>) -> Unit) {
         val app = context.applicationContext
-        worker.execute {
+        importWorker.execute {
             val result = runCatching {
                 runCatching {
                     app.contentResolver.takePersistableUriPermission(
@@ -56,12 +64,7 @@ object NativeSession {
                     uri,
                     biosDirectory
                 )
-                val message = if (imported.extractedFromZip) {
-                    "BIOS extraída de ${imported.sourceEntryName} e copiada para o armazenamento privado."
-                } else {
-                    "BIOS binária copiada para o armazenamento privado."
-                }
-                Log.i(TAG, message)
+                Log.i(TAG, "BIOS importada para ${imported.file.absolutePath}")
                 imported
             }
             mainHandler.post { completion(result) }
@@ -69,94 +72,146 @@ object NativeSession {
     }
 
     fun onNativeSurfaceReady() {
+        nativeSurfaceReady.set(true)
         mainHandler.post { isSurfaceReady.value = true }
     }
 
     fun onNativeSurfaceUnavailable() {
+        nativeSurfaceReady.set(false)
         mainHandler.post { isSurfaceReady.value = false }
     }
 
-    fun boot(@Suppress("UNUSED_PARAMETER") context: Context, biosFile: File, gameUri: String?) {
+    fun boot(context: Context, biosFile: File, gameUri: String?) {
         if (!operationActive.compareAndSet(false, true)) return
+        stopRequested.set(false)
         mainHandler.post {
-            status.value = "Carregando a BIOS e executando diagnóstico do EE..."
+            status.value = "Preparando o núcleo Android/ARM64..."
             isRunning.value = true
             isPaused.value = false
         }
 
-        worker.execute {
-            val result = runCatching {
-                if (!BiosImporter.isRawBiosFile(biosFile)) {
+        val app = context.applicationContext
+        importWorker.execute {
+            val preparation = runCatching {
+                if (!BiosImporter.isRawBiosFile(biosFile) || !biosFile.isFile) {
                     throw IOException("Selecione uma imagem binária de BIOS válida.")
                 }
 
-                val initializationMessage =
-                    NativeBridge.nativeInitializeBios(biosFile.absolutePath)
-                if (initializationMessage.startsWith("Falha", ignoreCase = true)) {
-                    initializationMessage
-                } else {
-                    val executionMessage = NativeBridge.nativeRunInstructions(
-                        BIOS_DIAGNOSTIC_INSTRUCTION_BUDGET
-                    )
-                    "$initializationMessage Diagnóstico EE: $executionMessage"
+                val externalRoot = app.getExternalFilesDir(null) ?: app.filesDir
+                val biosDirectory = biosFile.parentFile
+                    ?: throw IOException("A pasta da BIOS não foi encontrada.")
+                if (!biosDirectory.isDirectory) {
+                    throw IOException("A pasta da BIOS não está disponível.")
+                }
+
+                NativeApp.initializeForDroidsx2(
+                    app,
+                    externalRoot.absolutePath,
+                    biosDirectory.absolutePath
+                )
+
+                val surfaceDeadline = System.nanoTime() +
+                    TimeUnit.SECONDS.toNanos(SURFACE_WAIT_SECONDS)
+                while (!nativeSurfaceReady.get() && !stopRequested.get()) {
+                    if (System.nanoTime() >= surfaceDeadline) {
+                        throw IOException("A superfície de vídeo Android não ficou pronta.")
+                    }
+                    Thread.sleep(50)
+                }
+                if (stopRequested.get()) {
+                    throw IOException("Inicialização cancelada.")
+                }
+
+                // A primeira integração inicia a BIOS sem disco. O URI selecionado
+                // fica registrado para o próximo passo, quando o carregador CD/DVD
+                // Android estiver ligado à camada CDVD upstream.
+                gameUri?.takeIf { it.isNotBlank() }?.let {
+                    Log.i(TAG, "Mídia selecionada aguardando integração CD/DVD: $it")
                 }
             }
 
-            val message = result.fold(
-                onSuccess = { nativeMessage ->
-                    val gameNote = if (gameUri.isNullOrBlank()) {
-                        " Diagnóstico iniciado somente pela BIOS, sem montar disco."
-                    } else {
-                        " A imagem selecionada será integrada quando o subsistema CD/DVD estiver pronto."
-                    }
-
-                    if (nativeMessage.startsWith("Falha", ignoreCase = true)) {
-                        "$nativeMessage$gameNote"
-                    } else {
-                        val diagnosticSummary = nativeMessage.substringAfter(
-                            "Diagnóstico EE: ",
-                            nativeMessage
-                        )
-                        if (diagnosticSummary.startsWith("sistema_nao_inicializado") ||
-                            diagnosticSummary.startsWith("limite_invalido")) {
-                            "Falha ao executar o diagnóstico do EE: $diagnosticSummary"
-                        } else {
-                            "Diagnóstico parcial concluído. A BIOS foi carregada e o EE executou " +
-                                "um lote limitado a $BIOS_DIAGNOSTIC_INSTRUCTION_BUDGET instruções.\n" +
-                                "$diagnosticSummary\n$gameNote " +
-                                "Isto não é um boot completo nem uma sessão de jogo."
-                        }
-                    }
-                },
-                onFailure = { error ->
-                    Log.e(TAG, "Falha ao preparar o sistema PS2 próprio.", error)
+            preparation.onFailure { error ->
+                Log.e(TAG, "Falha ao preparar o host upstream.", error)
+                finishSession(
                     "Falha ao preparar o núcleo: ${error.message ?: error.javaClass.simpleName}"
-                }
-            )
+                )
+            }
+
+            if (preparation.isFailure || stopRequested.get()) return@execute
 
             mainHandler.post {
-                status.value = message
-                isRunning.value = false
-                isPaused.value = false
-                operationActive.set(false)
+                status.value = if (gameUri.isNullOrBlank()) {
+                    "Inicializando BIOS real pela VM Android/ARM64..."
+                } else {
+                    "Inicializando BIOS; a imagem de jogo ainda não está montada..."
+                }
+            }
+
+            vmWorker.execute {
+                val result = runCatching {
+                    val started = NativeApp.runVMThread("")
+                    val bootError = NativeApp.getLastBootError()
+                    if (!bootError.isNullOrBlank()) {
+                        throw IOException(bootError)
+                    }
+                    if (!started) {
+                        throw IOException("O host upstream não conseguiu iniciar a thread da VM.")
+                    }
+                    "Sessão da VM encerrada."
+                }
+                val message = result.fold(
+                    onSuccess = { it },
+                    onFailure = { error ->
+                        Log.e(TAG, "Falha no ciclo de vida da VM upstream.", error)
+                        "Falha na VM: ${error.message ?: error.javaClass.simpleName}"
+                    }
+                )
+                finishSession(message)
             }
         }
     }
 
+    private fun finishSession(message: String) {
+        mainHandler.post {
+            status.value = message
+            isRunning.value = false
+            isPaused.value = false
+            operationActive.set(false)
+            stopRequested.set(false)
+        }
+    }
+
     fun pause() {
-        // The EE scheduler and VM run loop do not exist yet; pause is intentionally unavailable.
+        if (!operationActive.get()) return
+        runCatching { NativeApp.pause() }
+            .onFailure { Log.w(TAG, "Falha ao pausar a VM upstream.", it) }
+        mainHandler.post { isPaused.value = true }
     }
 
     fun resume() {
-        // The EE scheduler and VM run loop do not exist yet; resume is intentionally unavailable.
+        if (!operationActive.get()) return
+        runCatching { NativeApp.resume() }
+            .onFailure { Log.w(TAG, "Falha ao retomar a VM upstream.", it) }
+        mainHandler.post { isPaused.value = false }
     }
 
-    /** Runs a bounded native interpreter batch on the session worker, never on the UI thread. */
+    /**
+     * Legacy bounded EE diagnostic. It is not the game VM; do not run it concurrently
+     * with the upstream session. Original Droidsx2 tests remain linked to droids2-original.
+     */
     fun runInstructionDiagnostic(
         maximumInstructions: Int,
         completion: (Result<String>) -> Unit
     ) {
-        worker.execute {
+        if (operationActive.get()) {
+            mainHandler.post {
+                completion(Result.failure(IllegalStateException(
+                    "O diagnóstico local não pode executar junto da VM upstream."
+                )))
+            }
+            return
+        }
+        importWorker.execute {
             val result = runCatching {
                 NativeBridge.nativeRunInstructions(maximumInstructions)
             }
@@ -165,14 +220,25 @@ object NativeSession {
     }
 
     fun stop() {
-        worker.execute {
-            runCatching { NativeBridge.nativeShutdown() }
-                .onFailure { Log.w(TAG, "Falha ao liberar o sistema nativo.", it) }
+        if (!operationActive.get()) {
             mainHandler.post {
-                status.value = "Sistema nativo encerrado."
                 isRunning.value = false
                 isPaused.value = false
-                operationActive.set(false)
+            }
+            return
+        }
+
+        stopRequested.set(true)
+        mainHandler.post { status.value = "Encerrando a VM..." }
+        controlWorker.execute {
+            // shutdown() intentionally ignores calls made before VMManager reaches
+            // Running. Wait for initialization to either finish or fail, then stop.
+            while (operationActive.get() && !NativeApp.hasActiveVM()) {
+                if (stopRequested.get()) Thread.sleep(50) else return@execute
+            }
+            if (NativeApp.hasActiveVM()) {
+                runCatching { NativeApp.shutdown() }
+                    .onFailure { Log.w(TAG, "Falha ao encerrar a VM upstream.", it) }
             }
         }
     }
