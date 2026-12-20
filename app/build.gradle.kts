@@ -74,6 +74,32 @@ tasks.configureEach {
     }
 }
 
+
+val armsx2Root = rootProject.layout.projectDirectory.dir("external/ARMSX2")
+val generateArmsx2SharedResources by tasks.registering(Sync::class) {
+    from(armsx2Root.dir("bin/resources")) {
+        exclude("shaders/**")
+        exclude("GameIndex.yaml")
+        exclude("fonts/Twemoji*")
+        into("resources")
+    }
+    from(armsx2Root.file("bin/resources/GameIndex.yaml"))
+    into(layout.buildDirectory.dir("generated/armsx2SharedResources"))
+}
+val generateArmsx2LicenseDocs by tasks.registering(Sync::class) {
+    from(armsx2Root.dir("bin/docs")) {
+        include("GPL.html", "ThirdPartyLicenses.html")
+    }
+    into(layout.buildDirectory.dir("generated/armsx2LicenseDocs/licenses"))
+}
+
+tasks.matching { task ->
+    task.name == "preBuild" || task.name.endsWith("Assets") || task.name.contains("Lint")
+}.configureEach {
+    dependsOn(generateArmsx2SharedResources, generateArmsx2LicenseDocs)
+}
+
+
 android {
     namespace = "org.droidsx2"
     compileSdk {
