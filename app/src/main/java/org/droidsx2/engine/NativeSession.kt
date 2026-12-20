@@ -196,26 +196,18 @@ object NativeSession {
     }
 
     /**
-     * Legacy bounded EE diagnostic. It is not the game VM; do not run it concurrently
-     * with the upstream session. Original Droidsx2 tests remain linked to droids2-original.
+     * The original interpreter is intentionally not exposed as a runtime backend.
+     * Its implementation and regression suite remain in droids2-original/native-tests.
      */
     fun runInstructionDiagnostic(
         maximumInstructions: Int,
         completion: (Result<String>) -> Unit
     ) {
-        if (operationActive.get()) {
-            mainHandler.post {
-                completion(Result.failure(IllegalStateException(
-                    "O diagnóstico local não pode executar junto da VM upstream."
-                )))
-            }
-            return
-        }
-        importWorker.execute {
-            val result = runCatching {
-                NativeBridge.nativeRunInstructions(maximumInstructions)
-            }
-            mainHandler.post { completion(result) }
+        mainHandler.post {
+            completion(Result.failure(UnsupportedOperationException(
+                "O interpretador original permanece disponível nos testes nativos; " +
+                    "a sessão Android usa apenas a VM upstream."
+            )))
         }
     }
 
