@@ -2502,6 +2502,58 @@ void testVu0VectorMacroMoveOperations() {
           "VMR32 rotates X/Y/Z/W source components in architectural order");
 }
 
+void testVu0VectorIntegerTransferOperations() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const std::uint32_t program[] = {
+        encodeVu0Macro(0x0AU, 3U, 2U, 15U, 0x3DU), // VMFIR VF3,VI2 (X/Z)
+        encodeVu0Macro(0x02U, 6U, 3U, 15U, 0x3CU), // VMTIR VI6,VF3.Z
+        encodeVu0Macro(0x03U, 7U, 3U, 15U, 0x3CU), // VMTIR VI7,VF3.W
+        encodeVu0Macro(0x0FU, 4U, 0U, 15U, 0x3DU), // VMFIR VF4,VI0 (all)
+        encodeVu0Macro(0x03U, 0U, 3U, 15U, 0x3CU), // VMTIR VI0,VF3.W (discard)
+        encodeCop2Transfer(0x02U, 8U, 6U),         // CFC2 r8,VI6
+        encodeCop2Transfer(0x02U, 9U, 7U),         // CFC2 r9,VI7
+        encodeCop2Transfer(0x02U, 10U, 0U)         // CFC2 r10,VI0
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+
+    auto& vu0 = interpreter.stateForTesting().vu0;
+    vu0.integerRegisters[2] = 0x8001U;
+    vu0.vectorRegisters[3] = {
+        0x1122334455667788ULL,
+        0xDDEEFF0099AABBCCULL
+    };
+    vu0.vectorRegisters[4] = {
+        0x2222222211111111ULL,
+        0x4444444433333333ULL
+    };
+
+    for (std::size_t index = 0U;
+         index < sizeof(program) / sizeof(program[0]); ++index) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "supported VU0 VF/VI transfer or CFC2 instruction executes");
+    }
+
+    const auto& state = interpreter.state();
+    check(state.vu0.vectorRegisters[3].low == 0x11223344FFFF8001ULL &&
+              state.vu0.vectorRegisters[3].high == 0xDDEEFF00FFFF8001ULL,
+          "VMFIR sign-extends a 16-bit VI source into selected VF components");
+    check(state.gpr[8].low == 0x8001U &&
+              state.gpr[9].low == 0xFF00U,
+          "VMTIR extracts the low halfword from the selected VF component");
+    check(state.vu0.vectorRegisters[4].low == 0U &&
+              state.vu0.vectorRegisters[4].high == 0U,
+          "VMFIR reads hardwired VI00 as zero for every selected component");
+    check(state.vu0.integerRegisters[0] == 0U &&
+              state.gpr[10].low == 0U,
+          "VMTIR cannot modify hardwired VI00");
+}
+
 void testVu0Cop2ConditionalBranches() {
     {
         EeMemory memory;
@@ -2786,6 +2838,7 @@ int main() {
     testVu0Cop2RegisterAndMemoryTransfers();
     testVu0IntegerMacroOperations();
     testVu0VectorMacroMoveOperations();
+    testVu0VectorIntegerTransferOperations();
     testVu0Cop2ConditionalBranches();
     testVu0Cop2ControlRegisters();
     testVu0CoprocessorUnusableReportsCop2();

@@ -2344,6 +2344,37 @@ EeStepResult EeInterpreter::step() noexcept {
                         }
                         break;
                     }
+                    case 60U: { // VMTIR: copy the low halfword of one VF component to VI.
+                        const std::uint32_t viDestination = rt & 0x0FU;
+                        const std::uint32_t sourceComponent = rs & 0x03U;
+                        if (viDestination != 0U) {
+                            const EeGpr128 source =
+                                readVu0VectorRegister(state_, rd);
+                            state_.vu0.integerRegisters[viDestination] =
+                                static_cast<std::uint16_t>(
+                                    wordLane(source, sourceComponent));
+                        }
+                        break;
+                    }
+                    case 61U: { // VMFIR: sign-extend VI into the selected VF components.
+                        if (rt != 0U) {
+                            const std::uint16_t sourceValue =
+                                readVu0IntegerRegister(state_, rd);
+                            const std::uint32_t extendedValue =
+                                static_cast<std::uint32_t>(
+                                    static_cast<std::int32_t>(
+                                        signedValue16(sourceValue)));
+                            EeGpr128 result = state_.vu0.vectorRegisters[rt];
+                            for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+                                const std::uint32_t maskBit = 1U << (3U - lane);
+                                if ((componentMask & maskBit) != 0U) {
+                                    setWordLane(result, lane, extendedValue);
+                                }
+                            }
+                            state_.vu0.vectorRegisters[rt] = result;
+                        }
+                        break;
+                    }
                     default:
                         return raiseException(EeExceptionCode::ReservedInstruction,
                                               instructionPc, inDelaySlot, instruction);
