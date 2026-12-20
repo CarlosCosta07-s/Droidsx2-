@@ -36,6 +36,26 @@ O helper local preserva a atribuição SPDX upstream e indica a revisão exata. 
 - Procedência: nenhum trecho-fonte da unidade upstream foi copiado literalmente nessa fusão; o caminho local foi escrito para o estado e os contratos do Droidsx2. A referência permanece listada para facilitar auditoria e comparação.
 - Testes: `ee_interpreter_tests.cpp` cobre operações MMI de word/halfword/byte, comparações, absoluto saturado, wrap e saturação/underflow unsigned; o caminho escalar permanece como fallback fora de AArch64.
 
+
+## ARMSX2 — backend Android/ARM64 integrado ao runtime único
+
+- Submódulo e revisão de origem: `external/ARMSX2`, `ARMSX2/ARMSX2` commit `e101b7feae6c0b0b55b8ef7121986691591e66af`.
+- Estratégia: a árvore upstream é compilada diretamente pela configuração CMake Android/ARM64 do próprio ARMSX2. O CMake de anexação do Droidsx2 cria `droids2-core`, seleciona o host JNI Android e liga o alvo `PCSX2`. Não criamos nem carregamos o alvo de frontend upstream `emucore` como segunda biblioteca.
+- Arquivos de host nativo compilados de forma direta a partir do submódulo:
+  - `platforms/android/app/src/main/cpp/native-lib.cpp` — blob `d3484e1`.
+  - `platforms/android/app/src/main/cpp/remote_play.cpp` — blob `e21b649`.
+  - `platforms/android/app/src/main/cpp/remote_play_upnp.cpp` — blob `2b6fd85`.
+- Núcleo de hardware compilado pelo mesmo CMake upstream: `common/` e `pcsx2/`, incluindo CPU EE/IOP, VU, GIF/VIF/GS, SPU2, CDVD, DMA, timers e backends Android/ARM64. A lista exata de arquivos é definida pelo CMake do commit fixado acima; não mantemos cópias locais que possam divergir.
+- Licença: a árvore upstream declara GPL-3.0-or-later e contém `COPYING.GPLv3`. Os avisos dos arquivos com SPDX permanecem nos originais do submódulo. A combinação com o projeto AGPL-3.0 deve preservar os avisos e os textos de licença correspondentes na distribuição.
+- Arquivo Android copiado para a camada de compatibilidade:
+  - `app/src/main/java/kr/co/iefriends/pcsx2/HttpClient.java` vem de `platforms/android/app/src/main/java/kr/co/iefriends/pcsx2/HttpClient.java`, blob `f48557e`. É o adaptador HTTP esperado por `HTTPDownloaderAndroid::BindFromJNI`.
+- Arquivos de compatibilidade escritos no Droidsx2, não cópias do host completo:
+  - `NativeApp.java` fornece o contrato JNI mínimo, callbacks de arquivo/SAF e preparação de `assets/resources`.
+  - `NativeSession.kt` inicia/encerra `VMManager` em worker próprio; `NativeEmulationSurface.kt` encaminha a superfície Android ao host GS.
+- Código original preservado: `app/src/main/cpp/core/**` e `droidsx2_jni.cpp` continuam no repositório. O alvo host `droids2-original` é exercitado por `native-tests/**`, mas não é ligado ao APK. Assim, não existe um segundo `Ps2System`/interpretador residente no runtime Android.
+- Assets: o Gradle empacota `bin/resources` do submódulo (exceto shaders e `GameIndex.yaml`, que o upstream embute/usa à parte) e `NativeApp.initializeForDroidsx2` copia `resources/` para o DataRoot antes de inicializar a VM.
+- Estado de validação: os testes nativos host do Droidsx2 passaram no CI. O build Android Debug/Release com o núcleo upstream ainda está em validação; compilação não equivale a boot/compatibilidade em aparelho.
+
 ## Candidatos avaliados, ainda não importados
 
 | Origem PCSX2 | Licença | Avaliação |
