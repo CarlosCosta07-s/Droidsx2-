@@ -9,15 +9,18 @@ plugins {
 val armsx2ShadercDirectory = rootProject.layout.projectDirectory.dir(
     "external/ARMSX2/platforms/android/app/src/main/cpp/3rdparty/shaderc"
 )
-val armsx2ShadercDependencyFiles = listOf(
-    armsx2ShadercDirectory.file("third_party/abseil_cpp/CMakeLists.txt"),
-    armsx2ShadercDirectory.file("third_party/effcee/CMakeLists.txt"),
-    armsx2ShadercDirectory.file("third_party/glslang/CMakeLists.txt"),
-    armsx2ShadercDirectory.file("third_party/googletest/CMakeLists.txt"),
-    armsx2ShadercDirectory.file("third_party/re2/CMakeLists.txt"),
-    armsx2ShadercDirectory.file("third_party/spirv-headers/CMakeLists.txt"),
-    armsx2ShadercDirectory.file("third_party/spirv-tools/CMakeLists.txt")
+val armsx2ShadercDependencyDirectories = listOf(
+    armsx2ShadercDirectory.dir("third_party/abseil_cpp"),
+    armsx2ShadercDirectory.dir("third_party/effcee"),
+    armsx2ShadercDirectory.dir("third_party/glslang"),
+    armsx2ShadercDirectory.dir("third_party/googletest"),
+    armsx2ShadercDirectory.dir("third_party/re2"),
+    armsx2ShadercDirectory.dir("third_party/spirv-headers"),
+    armsx2ShadercDirectory.dir("third_party/spirv-tools")
 )
+val armsx2ShadercDependencyFiles = armsx2ShadercDependencyDirectories.map {
+    it.file("CMakeLists.txt")
+}
 
 val syncArmsx2ShadercDependencies by tasks.registering(Exec::class) {
     group = "build setup"
@@ -33,9 +36,16 @@ val syncArmsx2ShadercDependencies by tasks.registering(Exec::class) {
 
     inputs.file(armsx2ShadercDirectory.file("DEPS"))
     inputs.file(armsx2ShadercDirectory.file("utils/git-sync-deps"))
-    // Declare files rather than output directories: Gradle must not create empty
-    // dependency folders before git-sync-deps checks whether it needs to clone them.
-    outputs.files(armsx2ShadercDependencyFiles)
+
+    // git-sync-deps clones only when a dependency directory is absent. AGP/Gradle
+    // may materialize declared output parents before execution, so remove only
+    // these seven generated dependency checkouts before invoking the official script.
+    doFirst {
+        project.delete(armsx2ShadercDependencyDirectories.map { it.asFile })
+    }
+
+    // Dependency checkouts are prepared from pinned Git revisions on every build.
+    outputs.upToDateWhen { false }
 
     doLast {
         val missing = armsx2ShadercDependencyFiles.filterNot { it.asFile.isFile }
