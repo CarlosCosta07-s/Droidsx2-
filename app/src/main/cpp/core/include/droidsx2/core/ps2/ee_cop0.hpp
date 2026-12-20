@@ -27,6 +27,14 @@ enum class EeExceptionCode : std::uint8_t {
     Watch = 23
 };
 
+/** R5900 level-2 error causes stored in Cause.ErrorCode. */
+enum class EeErrorExceptionCode : std::uint8_t {
+    Reset = 0,
+    NonMaskableInterrupt = 1,
+    PerformanceCounter = 2,
+    Debug = 3
+};
+
 struct EeExceptionResult final {
     bool entered = false;
     bool nested = false;
@@ -57,6 +65,7 @@ public:
     static constexpr std::uint32_t kStatusExl = 1U << 1U;
     static constexpr std::uint32_t kStatusErl = 1U << 2U;
     static constexpr std::uint32_t kStatusBev = 1U << 22U;
+    static constexpr std::uint32_t kStatusDev = 1U << 23U;
     static constexpr std::uint32_t kStatusCoprocessor2Usable = 1U << 30U;
     static constexpr std::uint32_t kStatusInterruptEnable = 1U << 0U;
     static constexpr std::uint32_t kStatusIntcEnable = 1U << 10U;
@@ -64,7 +73,9 @@ public:
     static constexpr std::uint32_t kStatusExtendedInterruptEnable = 1U << 16U;
     static constexpr std::uint32_t kHardwareInterruptMask =
         kStatusIntcEnable | kStatusDmacEnable;
+    static constexpr std::uint32_t kCauseBranchDelay2 = 1U << 30U;
     static constexpr std::uint32_t kCauseBranchDelay = 1U << 31U;
+    static constexpr std::uint32_t kCauseErrorCodeMask = 0x00070000U;
     static constexpr std::uint32_t kCauseCoprocessorMask = 3U << 28U;
     static constexpr std::uint32_t kEeProcessorId = 0x00002E20U;
 
@@ -108,6 +119,12 @@ public:
         bool hasBadAddress = false,
         std::uint32_t badAddress = 0U,
         std::uint8_t coprocessorNumber = 0U) noexcept;
+
+    /** Enters the R5900 level-2 path, preserving level-1 EPC/BD state. */
+    EeExceptionResult enterErrorLevelException(
+        EeErrorExceptionCode code,
+        std::uint32_t currentPc,
+        bool inBranchDelaySlot) noexcept;
 
     EeEretResult returnFromException() noexcept;
 
