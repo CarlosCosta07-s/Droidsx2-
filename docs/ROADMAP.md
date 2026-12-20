@@ -7,7 +7,8 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [x] Configurar Kotlin, Compose, CMake e NDK.
 - [x] Definir ABI inicial arm64-v8a.
 - [x] Criar interface JNI própria do Droidsx2.
-- [x] Retirar ARMSX2 do build e do caminho de execução.
+- [x] Garantir que o ARMSX2 não seja carregado como uma segunda biblioteca/runtime independente (arquitetura anterior).
+- [x] Reintegrar a configuração CMake Android/ARM64 upstream sob o artefato único `droids2-core`; a sessão ainda precisa migrar para o `VMManager`.
 - [x] Gerar APK arm64-v8a no CI.
 - [ ] Instalar e abrir o APK em aparelho Android ARM64.
 
@@ -242,3 +243,18 @@ Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte 
 
 - [x] Cobrir ponta a ponta IOP DMA9 → FIFO SIF0 → EE D5 → RAM EE com descritor em RAM IOP, tag END, dois QWs de payload e IRQ DMA9.
 - [ ] Expandir o teste integrado para retomada por backpressure entre os processadores e validar arbitragem/ciclos reais.
+
+
+## M8 — Consolidação do núcleo upstream Android/ARM64
+- [x] Fixar o submódulo ARMSX2 em uma revisão upstream imutável e atualizada.
+- [x] Usar a configuração CMake Android/ARM64 upstream como base da compilação nativa.
+- [x] Configurar o único artefato selecionado pelo Gradle como `libdroids2-core.so`; não selecionar o target upstream `emucore`.
+- [x] Preservar o código original Droidsx2 no target interno `droids2-original` e manter os testes host ligados a ele.
+- [x] Preparar automaticamente as dependências ausentes do Shaderc usando o script oficial e as revisões do `DEPS`.
+- [ ] Confirmar build Android Debug/Release ARM64 com o núcleo upstream no CI.
+- [ ] Integrar o host Android upstream à biblioteca única e ligar superfície, callbacks e áudio.
+- [ ] Migrar `NativeSession` da execução diagnóstica local `Ps2System` para o worker `VMManager` upstream.
+- [ ] Iniciar a BIOS real sem mídia, apresentar o primeiro frame do GS e validar áudio/entrada em aparelho ARM64.
+- [ ] Executar testes de regressão do núcleo upstream e do código original preservado.
+
+Critério de saída: o Droidsx2 executa a VM upstream através da sua própria JNI e interface, sem uma segunda biblioteca de núcleo, mantendo o conjunto original de implementações e testes no repositório.
