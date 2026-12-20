@@ -73,6 +73,8 @@ Estado: memória, BIOS primária, TLB, COP0, barramento, exceções/ERET e o sub
 - [ ] Implementar a semântica real da hierarquia de cache; CACHE/PREF ainda são placeholders.
 - [x] Ligar MFC0/MTC0, TLBR/TLBWI/TLBWR/TLBP e ERET ao interpretador.
 - [x] Implementar primeira fatia COP1 do R5900: 32 FPRs single-precision, MFC1/MTC1/CFC1/CTC1, FCR0/FCR31, LWC1/SWC1, aritmética, acumulador, conversões, comparações e branches BC1 com exceções e flags FCR31 testados.
+- [x] Implementar a primeira fatia de transferência VU0/COP2: QMFC2/QMTC2, CFC2/CTC2 no banco VI0–VI15, LQC2/SQC2, VF00 constante {0,0,0,1} e VI00 constante zero; Cause.CE identifica COP2.
+- [ ] Completar os registradores de controle VU0, flags, BC2, operações vetoriais macro-mode e execução de microprogramas.
 - [ ] Completar COP1 com todas as variantes, validação diferencial, precisão/temporização e integração com o restante do EE.
 - [x] Integrar o interpretador ao ciclo de vida de `Ps2System`.
 - [x] Criar execução limitada por quantidade de instruções, com teto por chamada e parada em exceção.
