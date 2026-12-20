@@ -19,6 +19,42 @@ class AndroidGamepadInputMapperTest {
     }
 
     @Test
+    fun radialDeadzoneAndSensitivityAreAppliedToTheWholeStick() {
+        val defaults = AnalogStickSettings()
+        val insideDeadzone = AndroidGamepadInputMapper.normalizeStick(0.1f, 0.1f, defaults)
+        assertEquals(0f, insideDeadzone.x, 0.0001f)
+        assertEquals(0f, insideDeadzone.y, 0.0001f)
+
+        val normal = AndroidGamepadInputMapper.normalizeStick(0.59f, 0f, defaults)
+        assertEquals(0.5f, normal.x, 0.001f)
+
+        val boosted = AndroidGamepadInputMapper.normalizeStick(
+            0.59f,
+            0f,
+            defaults.copy(sensitivity = 1.5f)
+        )
+        assertEquals(0.75f, boosted.x, 0.001f)
+    }
+
+    @Test
+    fun centerCorrectionCanCalibrateDriftingStickAxes() {
+        val calibrated = AndroidGamepadInputMapper.normalizeStick(
+            0.10f,
+            -0.08f,
+            AnalogStickSettings(centerX = 0.10f, centerY = -0.08f)
+        )
+        assertEquals(0f, calibrated.x, 0.0001f)
+        assertEquals(0f, calibrated.y, 0.0001f)
+    }
+
+    @Test
+    fun diagonalInputIsCappedToTheCircularRange() {
+        val vector = AndroidGamepadInputMapper.normalizeStick(1f, 1f, AnalogStickSettings())
+        val magnitude = kotlin.math.hypot(vector.x, vector.y)
+        assertEquals(1f, magnitude, 0.001f)
+    }
+
+    @Test
     fun triggerRangesNormalizeFromDeviceMinimumToMaximum() {
         assertEquals(0f, AndroidGamepadInputMapper.normalizeTrigger(-1f, -1f, 1f), 0.0001f)
         assertEquals(0.5f, AndroidGamepadInputMapper.normalizeTrigger(0f, -1f, 1f), 0.0001f)

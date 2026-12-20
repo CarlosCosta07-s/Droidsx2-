@@ -34,9 +34,18 @@ data class VirtualControlPlacement(
     val visible: Boolean = true
 )
 
+data class AnalogStickSettings(
+    val deadzone: Float = 0.18f,
+    val sensitivity: Float = 1f,
+    val centerX: Float = 0f,
+    val centerY: Float = 0f
+)
+
 data class VirtualControlsSettings(
     val enabled: Boolean = true,
     val dpadGlideEnabled: Boolean = true,
+    val leftStick: AnalogStickSettings = AnalogStickSettings(),
+    val rightStick: AnalogStickSettings = AnalogStickSettings(),
     val profile: VirtualControlsProfile = VirtualControlsProfile.CLASSIC,
     val placements: Map<VirtualControlGroup, VirtualControlPlacement> =
         VirtualControlsDefaults.placements(VirtualControlsProfile.CLASSIC)
@@ -74,7 +83,9 @@ object VirtualControlsDefaults {
             VirtualControlsProfile.CUSTOM -> current.copy(profile = profile)
             else -> create(profile).copy(
                 enabled = current.enabled,
-                dpadGlideEnabled = current.dpadGlideEnabled
+                dpadGlideEnabled = current.dpadGlideEnabled,
+                leftStick = current.leftStick,
+                rightStick = current.rightStick
             )
         }
     }
@@ -87,6 +98,15 @@ object VirtualControlsDefaults {
         return current.copy(
             profile = VirtualControlsProfile.CUSTOM,
             placements = current.placements + (group to sanitize(placement))
+        )
+    }
+
+    fun sanitize(settings: AnalogStickSettings): AnalogStickSettings {
+        return settings.copy(
+            deadzone = settings.deadzone.takeIf { it.isFinite() }?.coerceIn(0.05f, 0.45f) ?: 0.18f,
+            sensitivity = settings.sensitivity.takeIf { it.isFinite() }?.coerceIn(0.5f, 2f) ?: 1f,
+            centerX = settings.centerX.takeIf { it.isFinite() }?.coerceIn(-0.20f, 0.20f) ?: 0f,
+            centerY = settings.centerY.takeIf { it.isFinite() }?.coerceIn(-0.20f, 0.20f) ?: 0f
         )
     }
 
@@ -133,6 +153,8 @@ class VirtualControlsSettingsStore(context: Context) {
             VirtualControlsSettings(
                 enabled = root.optBoolean("enabled", true),
                 dpadGlideEnabled = root.optBoolean("dpadGlideEnabled", true),
+                leftStick = readStickSettings(root.optJSONObject("leftStick")),
+                rightStick = readStickSettings(root.optJSONObject("rightStick")),
                 profile = profile,
                 placements = placements
             )
@@ -157,9 +179,32 @@ class VirtualControlsSettingsStore(context: Context) {
         val root = JSONObject()
             .put("enabled", settings.enabled)
             .put("dpadGlideEnabled", settings.dpadGlideEnabled)
+            .put("leftStick", writeStickSettings(settings.leftStick))
+            .put("rightStick", writeStickSettings(settings.rightStick))
             .put("profile", settings.profile.name)
             .put("placements", placements)
         preferences.edit().putString(KEY, root.toString()).apply()
+    }
+
+    private fun readStickSettings(value: JSONObject?): AnalogStickSettings {
+        if (value == null) return AnalogStickSettings()
+        return VirtualControlsDefaults.sanitize(
+            AnalogStickSettings(
+                deadzone = value.optDouble("deadzone", 0.18).toFloat(),
+                sensitivity = value.optDouble("sensitivity", 1.0).toFloat(),
+                centerX = value.optDouble("centerX", 0.0).toFloat(),
+                centerY = value.optDouble("centerY", 0.0).toFloat()
+            )
+        )
+    }
+
+    private fun writeStickSettings(settings: AnalogStickSettings): JSONObject {
+        val safe = VirtualControlsDefaults.sanitize(settings)
+        return JSONObject()
+            .put("deadzone", safe.deadzone)
+            .put("sensitivity", safe.sensitivity)
+            .put("centerX", safe.centerX)
+            .put("centerY", safe.centerY)
     }
 
     private companion object {

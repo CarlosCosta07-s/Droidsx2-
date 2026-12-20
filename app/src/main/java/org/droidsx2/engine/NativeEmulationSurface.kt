@@ -9,10 +9,15 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import org.droidsx2.data.AnalogStickSettings
 import kr.co.iefriends.pcsx2.NativeApp
 
 /** Android-owned presentation surface passed directly to the GS renderer. */
-class NativeEmulationSurface(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
+class NativeEmulationSurface(
+    context: Context,
+    private val leftStickSettings: AnalogStickSettings = AnalogStickSettings(),
+    private val rightStickSettings: AnalogStickSettings = AnalogStickSettings()
+) : SurfaceView(context), SurfaceHolder.Callback {
     private val displayManager =
         context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -94,8 +99,13 @@ class NativeEmulationSurface(context: Context) : SurfaceView(context), SurfaceHo
 
         // Standard Android mapping: X/Y are the left stick, Z/RZ are the right
         // stick. RX/RY are accepted as a fallback for controllers that expose them.
-        updateAxisPair(PAD_L_LEFT, PAD_L_RIGHT, event.getAxisValue(MotionEvent.AXIS_X))
-        updateAxisPair(PAD_L_UP, PAD_L_DOWN, event.getAxisValue(MotionEvent.AXIS_Y))
+        val leftStick = AndroidGamepadInputMapper.normalizeStick(
+            event.getAxisValue(MotionEvent.AXIS_X),
+            event.getAxisValue(MotionEvent.AXIS_Y),
+            leftStickSettings
+        )
+        updateAxisPair(PAD_L_LEFT, PAD_L_RIGHT, leftStick.x)
+        updateAxisPair(PAD_L_UP, PAD_L_DOWN, leftStick.y)
 
         val rightX = strongerAxis(
             event.getAxisValue(MotionEvent.AXIS_Z),
@@ -105,16 +115,21 @@ class NativeEmulationSurface(context: Context) : SurfaceView(context), SurfaceHo
             event.getAxisValue(MotionEvent.AXIS_RZ),
             event.getAxisValue(MotionEvent.AXIS_RY)
         )
-        updateAxisPair(PAD_R_LEFT, PAD_R_RIGHT, rightX)
-        updateAxisPair(PAD_R_UP, PAD_R_DOWN, rightY)
+        val rightStick = AndroidGamepadInputMapper.normalizeStick(
+            rightX,
+            rightY,
+            rightStickSettings
+        )
+        updateAxisPair(PAD_R_LEFT, PAD_R_RIGHT, rightStick.x)
+        updateAxisPair(PAD_R_UP, PAD_R_DOWN, rightStick.y)
 
         updateTrigger(event, MotionEvent.AXIS_LTRIGGER, KeyEvent.KEYCODE_BUTTON_L2)
         updateTrigger(event, MotionEvent.AXIS_RTRIGGER, KeyEvent.KEYCODE_BUTTON_R2)
         return true
     }
 
-    private fun updateAxisPair(negativeKey: Int, positiveKey: Int, rawValue: Float) {
-        val value = AndroidGamepadInputMapper.normalizeStickAxis(rawValue)
+    private fun updateAxisPair(negativeKey: Int, positiveKey: Int, normalizedValue: Float) {
+        val value = normalizedValue.takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
         if (value < 0f) {
             setAnalogInput(negativeKey, AndroidGamepadInputMapper.toPressure(-value))
             setAnalogInput(positiveKey, 0)

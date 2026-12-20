@@ -59,6 +59,25 @@ class VirtualControlsDefaultsTest {
     }
 
     @Test
+    fun analogSettingsAreClampedAndPreservedAcrossProfiles() {
+        val tuned = VirtualControlsDefaults.create().copy(
+            leftStick = AnalogStickSettings(
+                deadzone = 0.9f,
+                sensitivity = 4f,
+                centerX = -1f,
+                centerY = Float.NaN
+            )
+        )
+        val compact = VirtualControlsDefaults.withProfile(tuned, VirtualControlsProfile.COMPACT)
+        val left = compact.leftStick
+
+        assertEquals(0.45f, left.deadzone, 0.0001f)
+        assertEquals(2f, left.sensitivity, 0.0001f)
+        assertEquals(-0.20f, left.centerX, 0.0001f)
+        assertEquals(0f, left.centerY, 0.0001f)
+    }
+
+    @Test
     fun invalidPlacementValuesAreClampedToSafeLayoutBounds() {
         val sanitized = VirtualControlsDefaults.sanitize(
             VirtualControlPlacement(

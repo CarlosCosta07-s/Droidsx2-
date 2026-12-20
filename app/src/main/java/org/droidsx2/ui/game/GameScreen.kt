@@ -101,7 +101,13 @@ fun GameScreen(
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
-            factory = { NativeEmulationSurface(it) },
+            factory = {
+                NativeEmulationSurface(
+                    it,
+                    leftStickSettings = virtualControls.leftStick,
+                    rightStickSettings = virtualControls.rightStick
+                )
+            },
             modifier = Modifier.fillMaxSize()
         )
 

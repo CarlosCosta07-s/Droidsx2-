@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Slider
@@ -55,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import org.droidsx2.data.AnalogStickSettings
 import org.droidsx2.data.VirtualControlGroup
 import org.droidsx2.data.VirtualControlPlacement
 import org.droidsx2.data.VirtualDpadDirection
@@ -113,7 +116,14 @@ fun VirtualControlsOverlay(
                             modifier = Modifier.fillMaxSize(),
                             dpadGlideEnabled = settings.dpadGlideEnabled,
                             onPress = ::sendVirtualButton,
-                            onAxisMove = ::sendVirtualStick
+                            onAxisMove = { stick, x, y ->
+                                val stickSettings = if (stick == VirtualControlGroup.LEFT_STICK) {
+                                    settings.leftStick
+                                } else {
+                                    settings.rightStick
+                                }
+                                sendVirtualStick(stick, x, y, stickSettings)
+                            }
                         )
                     }
                 }
@@ -149,22 +159,37 @@ private fun sendVirtualButton(nativeKey: Int, pressed: Boolean) {
     NativeApp.setPadButton(nativeKey, if (pressed) MAX_PAD_PRESSURE else 0, pressed)
 }
 
-private fun sendVirtualStick(group: VirtualControlGroup, x: Float, y: Float) {
+private fun sendVirtualStick(
+    group: VirtualControlGroup,
+    x: Float,
+    y: Float,
+    settings: AnalogStickSettings
+) {
     when (group) {
         VirtualControlGroup.LEFT_STICK -> {
-            sendAxisPair(113, 111, x)
-            sendAxisPair(110, 112, y)
+            val mapped = if (x == 0f && y == 0f) {
+                AndroidGamepadInputMapper.StickVector(0f, 0f)
+            } else {
+                AndroidGamepadInputMapper.normalizeStick(x, y, settings)
+            }
+            sendAxisPair(113, 111, mapped.x)
+            sendAxisPair(110, 112, mapped.y)
         }
         VirtualControlGroup.RIGHT_STICK -> {
-            sendAxisPair(123, 121, x)
-            sendAxisPair(120, 122, y)
+            val mapped = if (x == 0f && y == 0f) {
+                AndroidGamepadInputMapper.StickVector(0f, 0f)
+            } else {
+                AndroidGamepadInputMapper.normalizeStick(x, y, settings)
+            }
+            sendAxisPair(123, 121, mapped.x)
+            sendAxisPair(120, 122, mapped.y)
         }
         else -> Unit
     }
 }
 
-private fun sendAxisPair(negativeKey: Int, positiveKey: Int, rawValue: Float) {
-    val value = AndroidGamepadInputMapper.normalizeStickAxis(rawValue)
+private fun sendAxisPair(negativeKey: Int, positiveKey: Int, normalizedValue: Float) {
+    val value = normalizedValue.takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
     val pressure = AndroidGamepadInputMapper.toPressure(abs(value))
     when {
         value < 0f -> {
@@ -522,6 +547,20 @@ fun VirtualControlsEditorScreen(
     val selectedGroup = VirtualControlGroup.valueOf(selectedName)
     val placement = settings.placements[selectedGroup]
         ?: VirtualControlsDefaults.placements(settings.profile).getValue(selectedGroup)
+    val selectedStickSettings = when (selectedGroup) {
+        VirtualControlGroup.LEFT_STICK -> settings.leftStick
+        VirtualControlGroup.RIGHT_STICK -> settings.rightStick
+        else -> null
+    }
+
+    fun updateSelectedStickSettings(value: AnalogStickSettings) {
+        val safe = VirtualControlsDefaults.sanitize(value)
+        when (selectedGroup) {
+            VirtualControlGroup.LEFT_STICK -> onSettingsChange(settings.copy(leftStick = safe))
+            VirtualControlGroup.RIGHT_STICK -> onSettingsChange(settings.copy(rightStick = safe))
+            else -> Unit
+        }
+    }
 
     Column(
         Modifier
@@ -625,7 +664,8 @@ fun VirtualControlsEditorScreen(
                     .clip(RoundedCornerShape(18.dp))
                     .background(Color(0xFF071127))
                     .border(1.dp, Ps2Colors.GlassBorder, RoundedCornerShape(18.dp))
-                    .padding(15.dp),
+                    .padding(15.dp)
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
@@ -757,12 +797,78 @@ fun VirtualControlsEditorScreen(
                     valueRange = 0.20f..1f
                 )
 
-                Spacer(Modifier.weight(1f))
+                selectedStickSettings?.let { stick ->
+                    Text(
+                        "ZONA MORTA  " + String.format("%.0f%%", stick.deadzone * 100f),
+                        style = TextStyle(
+                            fontFamily = Ps2Fonts.Ui,
+                            fontSize = 12.sp,
+                            color = Ps2Colors.TextSecondary
+                        )
+                    )
+                    Slider(
+                        value = stick.deadzone,
+                        onValueChange = { updateSelectedStickSettings(stick.copy(deadzone = it)) },
+                        valueRange = 0.05f..0.45f
+                    )
+
+                    Text(
+                        "SENSIBILIDADE  " + String.format("%.0f%%", stick.sensitivity * 100f),
+                        style = TextStyle(
+                            fontFamily = Ps2Fonts.Ui,
+                            fontSize = 12.sp,
+                            color = Ps2Colors.TextSecondary
+                        )
+                    )
+                    Slider(
+                        value = stick.sensitivity,
+                        onValueChange = { updateSelectedStickSettings(stick.copy(sensitivity = it)) },
+                        valueRange = 0.5f..2f
+                    )
+
+                    Text(
+                        "CORREÇÃO DO CENTRO X  " + String.format("%+.0f%%", stick.centerX * 100f),
+                        style = TextStyle(
+                            fontFamily = Ps2Fonts.Ui,
+                            fontSize = 12.sp,
+                            color = Ps2Colors.TextSecondary
+                        )
+                    )
+                    Slider(
+                        value = stick.centerX,
+                        onValueChange = { updateSelectedStickSettings(stick.copy(centerX = it)) },
+                        valueRange = -0.20f..0.20f
+                    )
+
+                    Text(
+                        "CORREÇÃO DO CENTRO Y  " + String.format("%+.0f%%", stick.centerY * 100f),
+                        style = TextStyle(
+                            fontFamily = Ps2Fonts.Ui,
+                            fontSize = 12.sp,
+                            color = Ps2Colors.TextSecondary
+                        )
+                    )
+                    Slider(
+                        value = stick.centerY,
+                        onValueChange = { updateSelectedStickSettings(stick.copy(centerY = it)) },
+                        valueRange = -0.20f..0.20f
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
 
                 Ps2PillButton(
                     "RESTAURAR LAYOUT",
                     onClick = {
-                        onSettingsChange(VirtualControlsDefaults.create(VirtualControlsProfile.CLASSIC))
+                        val defaults = VirtualControlsDefaults.create(VirtualControlsProfile.CLASSIC)
+                        onSettingsChange(
+                            defaults.copy(
+                                enabled = settings.enabled,
+                                dpadGlideEnabled = settings.dpadGlideEnabled,
+                                leftStick = settings.leftStick,
+                                rightStick = settings.rightStick
+                            )
+                        )
                     },
                     modifier = Modifier.fillMaxWidth(),
                     primary = false
