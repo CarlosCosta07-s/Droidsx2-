@@ -27,9 +27,10 @@ android {
             cmake {
                 arguments += listOf(
                     "-DANDROID=true",
-                    "-DANDROID_STL=c++_static"
+                    "-DANDROID_STL=c++_static",
+                    "-DCMAKE_PROJECT_INCLUDE=${rootProject.projectDir}/app/src/main/cpp/droids2_upstream_attach.cmake"
                 )
-                targets += "droids2-android"
+                targets += "droids2-core"
             }
         }
     }
@@ -40,7 +41,7 @@ android {
 
     externalNativeBuild {
         cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
+            path = file("../external/ARMSX2/platforms/android/app/src/main/cpp/CMakeLists.txt")
             version = "3.31.6"
         }
     }
