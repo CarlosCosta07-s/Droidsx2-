@@ -1,0 +1,745 @@
+package org.droidsx2.ui.game
+
+import android.view.KeyEvent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+import org.droidsx2.data.VirtualControlGroup
+import org.droidsx2.data.VirtualControlPlacement
+import org.droidsx2.data.VirtualControlsDefaults
+import org.droidsx2.data.VirtualControlsProfile
+import org.droidsx2.data.VirtualControlsSettings
+import org.droidsx2.engine.AndroidGamepadInputMapper
+import org.droidsx2.ui.components.Ps2PillButton
+import org.droidsx2.ui.theme.Ps2Colors
+import org.droidsx2.ui.theme.Ps2Fonts
+import kr.co.iefriends.pcsx2.NativeApp
+
+private const val MAX_PAD_PRESSURE = 32767
+
+@Composable
+fun VirtualControlsOverlay(
+    settings: VirtualControlsSettings,
+    visible: Boolean,
+    onVisibilityChange: (Boolean) -> Unit
+) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val availableWidth = with(density) { maxWidth.toPx() }
+        val availableHeight = with(density) { maxHeight.toPx() }
+
+        if (settings.enabled && visible) {
+            VirtualControlGroup.entries.forEach { group ->
+                val placement = settings.placements[group]
+                    ?: VirtualControlsDefaults.placements(settings.profile).getValue(group)
+                if (placement.visible) {
+                    val width = group.widthDp * placement.scale
+                    val height = group.heightDp * placement.scale
+                    val widthPx = with(density) { width.dp.toPx() }
+                    val heightPx = with(density) { height.dp.toPx() }
+                    val left = (availableWidth * placement.x - widthPx / 2f)
+                        .coerceIn(0f, (availableWidth - widthPx).coerceAtLeast(0f))
+                    val top = (availableHeight * placement.y - heightPx / 2f)
+                        .coerceIn(0f, (availableHeight - heightPx).coerceAtLeast(0f))
+
+                    Box(
+                        Modifier
+                            .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
+                            .size(width.dp, height.dp)
+                            .graphicsLayer { alpha = placement.opacity }
+                    ) {
+                        ControlGroupContent(
+                            group = group,
+                            interactive = true,
+                            modifier = Modifier.fillMaxSize(),
+                            onPress = ::sendVirtualButton,
+                            onAxisMove = ::sendVirtualStick
+                        )
+                    }
+                }
+            }
+        }
+
+        // This small tab remains available when the user temporarily hides the pad.
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(10.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color(0x99050B1F))
+                .border(1.dp, Ps2Colors.GlassBorder, RoundedCornerShape(50))
+                .clickable { onVisibilityChange(!visible) }
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                if (visible && settings.enabled) "OCULTAR PAD" else "CONTROLES",
+                style = TextStyle(
+                    fontFamily = Ps2Fonts.Display,
+                    fontSize = 8.sp,
+                    letterSpacing = 1.2.sp,
+                    color = Ps2Colors.TextPrimary
+                )
+            )
+        }
+    }
+}
+
+private fun sendVirtualButton(nativeKey: Int, pressed: Boolean) {
+    NativeApp.setPadButton(nativeKey, if (pressed) MAX_PAD_PRESSURE else 0, pressed)
+}
+
+private fun sendVirtualStick(group: VirtualControlGroup, x: Float, y: Float) {
+    when (group) {
+        VirtualControlGroup.LEFT_STICK -> {
+            sendAxisPair(113, 111, x)
+            sendAxisPair(110, 112, y)
+        }
+        VirtualControlGroup.RIGHT_STICK -> {
+            sendAxisPair(123, 121, x)
+            sendAxisPair(120, 122, y)
+        }
+        else -> Unit
+    }
+}
+
+private fun sendAxisPair(negativeKey: Int, positiveKey: Int, rawValue: Float) {
+    val value = AndroidGamepadInputMapper.normalizeStickAxis(rawValue)
+    val pressure = AndroidGamepadInputMapper.toPressure(abs(value))
+    when {
+        value < 0f -> {
+            NativeApp.setPadButton(negativeKey, pressure, true)
+            NativeApp.setPadButton(positiveKey, 0, false)
+        }
+        value > 0f -> {
+            NativeApp.setPadButton(negativeKey, 0, false)
+            NativeApp.setPadButton(positiveKey, pressure, true)
+        }
+        else -> {
+            NativeApp.setPadButton(negativeKey, 0, false)
+            NativeApp.setPadButton(positiveKey, 0, false)
+        }
+    }
+}
+
+@Composable
+private fun ControlGroupContent(
+    group: VirtualControlGroup,
+    interactive: Boolean,
+    modifier: Modifier = Modifier,
+    onPress: (Int, Boolean) -> Unit,
+    onAxisMove: (VirtualControlGroup, Float, Float) -> Unit
+) {
+    when (group) {
+        VirtualControlGroup.DPAD -> {
+            Box(modifier) {
+                ControlButton("▲", KeyEvent.KEYCODE_DPAD_UP, Modifier.align(Alignment.TopCenter).size(38.dp), interactive, onPress)
+                ControlButton("▼", KeyEvent.KEYCODE_DPAD_DOWN, Modifier.align(Alignment.BottomCenter).size(38.dp), interactive, onPress)
+                ControlButton("◀", KeyEvent.KEYCODE_DPAD_LEFT, Modifier.align(Alignment.CenterStart).size(38.dp), interactive, onPress)
+                ControlButton("▶", KeyEvent.KEYCODE_DPAD_RIGHT, Modifier.align(Alignment.CenterEnd).size(38.dp), interactive, onPress)
+                Box(
+                    Modifier.align(Alignment.Center).size(28.dp).clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .border(1.dp, Ps2Colors.GlassBorder, CircleShape)
+                )
+            }
+        }
+
+        VirtualControlGroup.LEFT_STICK,
+        VirtualControlGroup.RIGHT_STICK -> {
+            val clickCode = if (group == VirtualControlGroup.LEFT_STICK) {
+                KeyEvent.KEYCODE_BUTTON_THUMBL
+            } else {
+                KeyEvent.KEYCODE_BUTTON_THUMBR
+            }
+            Box(modifier) {
+                VirtualStick(
+                    group = group,
+                    interactive = interactive,
+                    modifier = Modifier.align(Alignment.TopCenter).size(92.dp),
+                    onAxisMove = onAxisMove
+                )
+                ControlButton(
+                    if (group == VirtualControlGroup.LEFT_STICK) "L3" else "R3",
+                    clickCode,
+                    Modifier.align(Alignment.BottomCenter).width(42.dp).height(26.dp),
+                    interactive,
+                    onPress,
+                    rounded = true
+                )
+            }
+        }
+
+        VirtualControlGroup.FACE_BUTTONS -> {
+            Box(modifier) {
+                ControlButton("△", KeyEvent.KEYCODE_BUTTON_Y, Modifier.align(Alignment.TopCenter).size(38.dp), interactive, onPress)
+                ControlButton("×", KeyEvent.KEYCODE_BUTTON_A, Modifier.align(Alignment.BottomCenter).size(38.dp), interactive, onPress)
+                ControlButton("□", KeyEvent.KEYCODE_BUTTON_X, Modifier.align(Alignment.CenterStart).size(38.dp), interactive, onPress)
+                ControlButton("○", KeyEvent.KEYCODE_BUTTON_B, Modifier.align(Alignment.CenterEnd).size(38.dp), interactive, onPress)
+            }
+        }
+
+        VirtualControlGroup.LEFT_SHOULDERS -> {
+            Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                ControlButton("L2", KeyEvent.KEYCODE_BUTTON_L2, Modifier.weight(1f).height(40.dp), interactive, onPress, rounded = true)
+                ControlButton("L1", KeyEvent.KEYCODE_BUTTON_L1, Modifier.weight(1f).height(40.dp), interactive, onPress, rounded = true)
+            }
+        }
+
+        VirtualControlGroup.RIGHT_SHOULDERS -> {
+            Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                ControlButton("R1", KeyEvent.KEYCODE_BUTTON_R1, Modifier.weight(1f).height(40.dp), interactive, onPress, rounded = true)
+                ControlButton("R2", KeyEvent.KEYCODE_BUTTON_R2, Modifier.weight(1f).height(40.dp), interactive, onPress, rounded = true)
+            }
+        }
+
+        VirtualControlGroup.SYSTEM -> {
+            Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                ControlButton("SELECT", KeyEvent.KEYCODE_BUTTON_SELECT, Modifier.weight(1f).height(36.dp), interactive, onPress, rounded = true)
+                ControlButton("START", KeyEvent.KEYCODE_BUTTON_START, Modifier.weight(1f).height(36.dp), interactive, onPress, rounded = true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ControlButton(
+    label: String,
+    nativeKey: Int,
+    modifier: Modifier,
+    interactive: Boolean,
+    onPress: (Int, Boolean) -> Unit,
+    rounded: Boolean = false
+) {
+    var pressed by remember(nativeKey) { mutableStateOf(false) }
+    val shape = if (rounded) RoundedCornerShape(12.dp) else CircleShape
+    val pressHandler by rememberUpdatedState(onPress)
+    val touchModifier = if (interactive) {
+        Modifier.pointerInput(nativeKey) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                down.consume()
+                pressed = true
+                pressHandler(nativeKey, true)
+                try {
+                    waitForUpOrCancellation()?.consume()
+                } finally {
+                    pressed = false
+                    pressHandler(nativeKey, false)
+                }
+            }
+        }
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = modifier
+            .then(touchModifier)
+            .clip(shape)
+            .background(
+                if (pressed) Color(0xAA6FD3FF) else Color(0xAA0A1636)
+            )
+            .border(
+                1.dp,
+                if (pressed) Ps2Colors.Ice.copy(alpha = 0.9f) else Ps2Colors.GlassBorder,
+                shape
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            label,
+            style = TextStyle(
+                fontFamily = Ps2Fonts.Ui,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = if (label.length > 2) 8.sp else 14.sp,
+                color = Ps2Colors.TextPrimary
+            )
+        )
+    }
+}
+
+@Composable
+private fun VirtualStick(
+    group: VirtualControlGroup,
+    interactive: Boolean,
+    modifier: Modifier,
+    onAxisMove: (VirtualControlGroup, Float, Float) -> Unit
+) {
+    var axisX by remember(group) { mutableFloatStateOf(0f) }
+    var axisY by remember(group) { mutableFloatStateOf(0f) }
+    val axisHandler by rememberUpdatedState(onAxisMove)
+    val touchModifier = if (interactive) {
+        Modifier.pointerInput(group) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                down.consume()
+                val radius = size.minDimension * 0.38f
+
+                fun publish(position: Offset) {
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    var x = ((position.x - center.x) / radius).coerceIn(-1f, 1f)
+                    var y = ((position.y - center.y) / radius).coerceIn(-1f, 1f)
+                    val magnitude = hypot(x, y)
+                    if (magnitude > 1f) {
+                        x /= magnitude
+                        y /= magnitude
+                    }
+                    axisX = x
+                    axisY = y
+                    axisHandler(group, x, y)
+                }
+
+                publish(down.position)
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            change.consume()
+                            break
+                        }
+                        publish(change.position)
+                        change.consume()
+                    }
+                } finally {
+                    axisX = 0f
+                    axisY = 0f
+                    axisHandler(group, 0f, 0f)
+                }
+            }
+        }
+    } else {
+        Modifier
+    }
+
+    Canvas(modifier.then(touchModifier)) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val radius = size.minDimension * 0.47f
+        drawCircle(Color(0xA50A1636), radius = radius, center = center)
+        drawCircle(
+            Ps2Colors.GlassBorder,
+            radius = radius,
+            center = center,
+            style = Stroke(width = 2.dp.toPx())
+        )
+        drawCircle(
+            Color(0xCC6FD3FF),
+            radius = size.minDimension * 0.19f,
+            center = Offset(
+                center.x + axisX * radius * 0.55f,
+                center.y + axisY * radius * 0.55f
+            )
+        )
+        drawCircle(
+            Ps2Colors.Ice.copy(alpha = 0.7f),
+            radius = size.minDimension * 0.19f,
+            center = Offset(
+                center.x + axisX * radius * 0.55f,
+                center.y + axisY * radius * 0.55f
+            ),
+            style = Stroke(width = 1.dp.toPx())
+        )
+    }
+}
+
+@Composable
+fun VirtualControlsEditorScreen(
+    settings: VirtualControlsSettings,
+    onSettingsChange: (VirtualControlsSettings) -> Unit,
+    onBack: () -> Unit
+) {
+    var selectedName by rememberSaveable { mutableStateOf(VirtualControlGroup.DPAD.name) }
+    val selectedGroup = VirtualControlGroup.valueOf(selectedName)
+    val placement = settings.placements[selectedGroup]
+        ?: VirtualControlsDefaults.placements(settings.profile).getValue(selectedGroup)
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Ps2Colors.Void)
+            .padding(16.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "CONTROLES VIRTUAIS",
+                    style = TextStyle(
+                        fontFamily = Ps2Fonts.Display,
+                        fontSize = 15.sp,
+                        letterSpacing = 2.2.sp,
+                        color = Ps2Colors.TextPrimary
+                    )
+                )
+                Text(
+                    "Monte o layout do seu jeito. As alterações ficam salvas no aparelho.",
+                    style = TextStyle(
+                        fontFamily = Ps2Fonts.Ui,
+                        fontSize = 12.sp,
+                        color = Ps2Colors.TextSecondary
+                    )
+                )
+            }
+            Ps2PillButton("SALVAR E VOLTAR", onClick = onBack)
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Row(
+            Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    VirtualProfileChip(
+                        "CLÁSSICO",
+                        settings.profile == VirtualControlsProfile.CLASSIC
+                    ) {
+                        onSettingsChange(VirtualControlsDefaults.withProfile(settings, VirtualControlsProfile.CLASSIC))
+                    }
+                    VirtualProfileChip(
+                        "COMPACTO",
+                        settings.profile == VirtualControlsProfile.COMPACT
+                    ) {
+                        onSettingsChange(VirtualControlsDefaults.withProfile(settings, VirtualControlsProfile.COMPACT))
+                    }
+                    VirtualProfileChip(
+                        "PERSONALIZADO",
+                        settings.profile == VirtualControlsProfile.CUSTOM
+                    ) {
+                        onSettingsChange(VirtualControlsDefaults.withProfile(settings, VirtualControlsProfile.CUSTOM))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        "PRÉVIA INTERATIVA",
+                        style = TextStyle(
+                            fontFamily = Ps2Fonts.Display,
+                            fontSize = 8.sp,
+                            letterSpacing = 1.1.sp,
+                            color = Ps2Colors.Cyan
+                        )
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                VirtualControlsEditorPreview(
+                    settings = settings,
+                    selectedGroup = selectedGroup,
+                    onSelectGroup = { selectedName = it.name },
+                    onPlacementChange = { group, value ->
+                        onSettingsChange(
+                            VirtualControlsDefaults.updatePlacement(settings, group, value)
+                        )
+                    },
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                )
+
+                Spacer(Modifier.height(7.dp))
+                Text(
+                    "Toque em um grupo para selecionar e arraste para reposicionar.",
+                    style = TextStyle(
+                        fontFamily = Ps2Fonts.Ui,
+                        fontSize = 11.sp,
+                        color = Ps2Colors.TextMuted
+                    )
+                )
+            }
+
+            Column(
+                Modifier
+                    .width(278.dp)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xFF071127))
+                    .border(1.dp, Ps2Colors.GlassBorder, RoundedCornerShape(18.dp))
+                    .padding(15.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    "AJUSTES DO GRUPO",
+                    style = TextStyle(
+                        fontFamily = Ps2Fonts.Display,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.5.sp,
+                        color = Ps2Colors.Cyan
+                    )
+                )
+                Text(
+                    selectedGroup.label,
+                    style = TextStyle(
+                        fontFamily = Ps2Fonts.Ui,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 18.sp,
+                        color = Ps2Colors.TextPrimary
+                    )
+                )
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Mostrar controles na partida",
+                        Modifier.weight(1f),
+                        style = TextStyle(
+                            fontFamily = Ps2Fonts.Ui,
+                            fontSize = 12.sp,
+                            color = Ps2Colors.TextSecondary
+                        )
+                    )
+                    Switch(
+                        checked = settings.enabled,
+                        onCheckedChange = { onSettingsChange(settings.copy(enabled = it)) },
+                        colors = SwitchDefaults.colors(
+                            checkedTrackColor = Ps2Colors.Cyan,
+                            checkedThumbColor = Ps2Colors.Void
+                        )
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Exibir este grupo",
+                        Modifier.weight(1f),
+                        style = TextStyle(
+                            fontFamily = Ps2Fonts.Ui,
+                            fontSize = 12.sp,
+                            color = Ps2Colors.TextSecondary
+                        )
+                    )
+                    Switch(
+                        checked = placement.visible,
+                        onCheckedChange = {
+                            onSettingsChange(
+                                VirtualControlsDefaults.updatePlacement(
+                                    settings, selectedGroup, placement.copy(visible = it)
+                                )
+                            )
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedTrackColor = Ps2Colors.Cyan,
+                            checkedThumbColor = Ps2Colors.Void
+                        )
+                    )
+                }
+
+                Text(
+                    "Tamanho  " + String.format("%.0f%%", placement.scale * 100f),
+                    style = TextStyle(
+                        fontFamily = Ps2Fonts.Ui,
+                        fontSize = 12.sp,
+                        color = Ps2Colors.TextSecondary
+                    )
+                )
+                Slider(
+                    value = placement.scale,
+                    onValueChange = {
+                        onSettingsChange(
+                            VirtualControlsDefaults.updatePlacement(
+                                settings, selectedGroup, placement.copy(scale = it)
+                            )
+                        )
+                    },
+                    valueRange = 0.65f..1.35f
+                )
+
+                Text(
+                    "Opacidade  " + String.format("%.0f%%", placement.opacity * 100f),
+                    style = TextStyle(
+                        fontFamily = Ps2Fonts.Ui,
+                        fontSize = 12.sp,
+                        color = Ps2Colors.TextSecondary
+                    )
+                )
+                Slider(
+                    value = placement.opacity,
+                    onValueChange = {
+                        onSettingsChange(
+                            VirtualControlsDefaults.updatePlacement(
+                                settings, selectedGroup, placement.copy(opacity = it)
+                            )
+                        )
+                    },
+                    valueRange = 0.20f..1f
+                )
+
+                Spacer(Modifier.weight(1f))
+
+                Ps2PillButton(
+                    "RESTAURAR LAYOUT",
+                    onClick = {
+                        onSettingsChange(VirtualControlsDefaults.create(VirtualControlsProfile.CLASSIC))
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    primary = false
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VirtualProfileChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(50)
+    Row(
+        Modifier
+            .clip(shape)
+            .background(if (selected) Ps2Colors.GlassStrong else Color.Transparent)
+            .border(1.dp, if (selected) Ps2Colors.Cyan else Ps2Colors.GlassBorder, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            label,
+            style = TextStyle(
+                fontFamily = Ps2Fonts.Display,
+                fontSize = 8.sp,
+                letterSpacing = 0.7.sp,
+                color = if (selected) Ps2Colors.TextPrimary else Ps2Colors.TextMuted
+            )
+        )
+    }
+}
+
+@Composable
+private fun VirtualControlsEditorPreview(
+    settings: VirtualControlsSettings,
+    selectedGroup: VirtualControlGroup,
+    onSelectGroup: (VirtualControlGroup) -> Unit,
+    onPlacementChange: (VirtualControlGroup, VirtualControlPlacement) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BoxWithConstraints(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF030916))
+            .border(1.dp, Ps2Colors.GlassBorder, RoundedCornerShape(16.dp))
+    ) {
+        val density = LocalDensity.current
+        val availableWidth = with(density) { maxWidth.toPx() }
+        val availableHeight = with(density) { maxHeight.toPx() }
+
+        Canvas(Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            drawCircle(
+                Color(0x120E5D98),
+                radius = size.minDimension * 0.65f,
+                center = center
+            )
+            drawLine(
+                Color.White.copy(alpha = 0.035f),
+                Offset(size.width / 2f, 0f),
+                Offset(size.width / 2f, size.height),
+                strokeWidth = 1.dp.toPx()
+            )
+        }
+
+        VirtualControlGroup.entries.forEach { group ->
+            val placement = settings.placements[group]
+                ?: VirtualControlsDefaults.placements(settings.profile).getValue(group)
+            val widthDp = group.widthDp * placement.scale
+            val heightDp = group.heightDp * placement.scale
+            val widthPx = with(density) { widthDp.dp.toPx() }
+            val heightPx = with(density) { heightDp.dp.toPx() }
+            val left = (availableWidth * placement.x - widthPx / 2f)
+                .coerceIn(0f, (availableWidth - widthPx).coerceAtLeast(0f))
+            val top = (availableHeight * placement.y - heightPx / 2f)
+                .coerceIn(0f, (availableHeight - heightPx).coerceAtLeast(0f))
+            val currentPlacement by rememberUpdatedState(placement)
+            val placementChange by rememberUpdatedState(onPlacementChange)
+
+            Box(
+                Modifier
+                    .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
+                    .size(widthDp.dp, heightDp.dp)
+                    .graphicsLayer { alpha = placement.opacity * if (placement.visible) 1f else 0.28f }
+                    .border(
+                        if (group == selectedGroup) 2.dp else 1.dp,
+                        if (group == selectedGroup) Ps2Colors.Cyan else Ps2Colors.GlassBorder,
+                        RoundedCornerShape(12.dp)
+                    )
+                    .clickable { onSelectGroup(group) }
+                    .pointerInput(group, availableWidth, availableHeight) {
+                        detectDragGestures(
+                            onDragStart = { onSelectGroup(group) },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                val current = currentPlacement.value
+                                placementChange.value(
+                                    group,
+                                    current.copy(
+                                        x = (current.x + dragAmount.x / availableWidth).coerceIn(0.04f, 0.96f),
+                                        y = (current.y + dragAmount.y / availableHeight).coerceIn(0.08f, 0.94f)
+                                    )
+                                )
+                            }
+                        )
+                    }
+            ) {
+                ControlGroupContent(
+                    group = group,
+                    interactive = false,
+                    modifier = Modifier.fillMaxSize(),
+                    onPress = { _, _ -> },
+                    onAxisMove = { _, _, _ -> }
+                )
+            }
+        }
+    }
+}

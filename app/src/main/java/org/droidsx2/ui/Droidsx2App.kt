@@ -18,25 +18,25 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
 import org.droidsx2.data.GameEntry
 import org.droidsx2.data.GameLibrary
+import org.droidsx2.data.VirtualControlsSettings
+import org.droidsx2.data.VirtualControlsSettingsStore
+import org.droidsx2.device.AndroidDeviceProfile
 import org.droidsx2.engine.BiosImporter
 import org.droidsx2.engine.NativeSession
-import org.droidsx2.device.AndroidDeviceProfile
 import org.droidsx2.ui.game.GameScreen
+import org.droidsx2.ui.game.VirtualControlsEditorScreen
 import org.droidsx2.ui.home.HomeScreen
 import org.droidsx2.ui.intro.Ps2BootIntro
 import java.io.File
 
-private enum class Screen { Intro, Home, Game }
+private enum class Screen { Intro, Home, Game, ControlsEditor }
 
 private const val PREFS = "droidsx2"
 private const val KEY_INTRO_SEEN = "intro_seen"
 private const val KEY_INTRO_SOUND = "intro_sound"
 private const val KEY_BIOS_PATH = "bios_path"
 
-/**
- * Raiz da interface: abertura (só na primeira execução), menu e tela de jogo.
- * A lógica de BIOS, imagens e sessão continua em [NativeSession].
- */
+/** Raiz da interface, biblioteca, configurações e sessão nativa. */
 @Composable
 fun Droidsx2App(
     engineStatus: String,
@@ -45,6 +45,7 @@ fun Droidsx2App(
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     val library = remember { GameLibrary(context) }
+    val controlsStore = remember { VirtualControlsSettingsStore(context) }
     val deviceProfileSummary = remember(context) { AndroidDeviceProfile.read(context).summary() }
 
     var screen by rememberSaveable {
@@ -54,12 +55,17 @@ fun Droidsx2App(
     var biosPath by rememberSaveable { mutableStateOf(prefs.getString(KEY_BIOS_PATH, null)) }
     var introSound by remember { mutableStateOf(prefs.getBoolean(KEY_INTRO_SOUND, true)) }
     var games by remember { mutableStateOf(library.load()) }
+    var virtualControls by remember { mutableStateOf(controlsStore.load()) }
     var notice by remember { mutableStateOf<String?>(null) }
 
     val sessionStatus by NativeSession.status
     val biosFile = biosPath?.let(::File)?.takeIf(BiosImporter::isRawBiosFile)
 
-    // Mensagens curtas somem sozinhas.
+    fun updateVirtualControls(value: VirtualControlsSettings) {
+        virtualControls = value
+        controlsStore.save(value)
+    }
+
     LaunchedEffect(notice) {
         if (notice != null) {
             delay(4000)
@@ -81,7 +87,7 @@ fun Droidsx2App(
                         "BIOS binária copiada para o armazenamento privado."
                     }
                 }.onFailure { error ->
-                    notice = "Falha ao importar BIOS: ${error.message}"
+                    notice = "Falha ao importar BIOS: " + (error.message ?: "erro desconhecido")
                 }
             }
         }
@@ -106,7 +112,7 @@ fun Droidsx2App(
             if (games.none { it.uri == entry.uri }) {
                 games = games + entry
                 library.save(games)
-                notice = "“${entry.title}” foi adicionado à biblioteca."
+                notice = "“" + entry.title + "” foi adicionado à biblioteca."
             } else {
                 notice = "Esse jogo já está na biblioteca."
             }
@@ -148,8 +154,9 @@ fun Droidsx2App(
                 onRemoveGame = { removed ->
                     games = games.filterNot { it.uri == removed.uri }
                     library.save(games)
-                    notice = "“${removed.title}” foi removido da biblioteca."
+                    notice = "“" + removed.title + "” foi removido da biblioteca."
                 },
+                onEditVirtualControls = { screen = Screen.ControlsEditor },
                 onLaunch = { uri ->
                     if (biosFile != null && nativeCoreAvailable) {
                         launchUri = uri
@@ -169,10 +176,17 @@ fun Droidsx2App(
                     GameScreen(
                         gameUri = launchUri,
                         biosFile = biosFile,
+                        virtualControls = virtualControls,
                         onExit = { screen = Screen.Home }
                     )
                 }
             }
+
+            Screen.ControlsEditor -> VirtualControlsEditorScreen(
+                settings = virtualControls,
+                onSettingsChange = ::updateVirtualControls,
+                onBack = { screen = Screen.Home }
+            )
         }
     }
 }

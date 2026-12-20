@@ -45,6 +45,7 @@ import java.io.File
 private enum class SettingsCategory(val label: String, val symbol: PsSymbol) {
     System("SISTEMA", PsSymbol.Square),
     Intro("ABERTURA", PsSymbol.Triangle),
+    Controls("CONTROLES", PsSymbol.Cross),
     About("SOBRE", PsSymbol.Circle)
 }
 
@@ -61,7 +62,8 @@ fun SettingsScreen(
     introSoundEnabled: Boolean,
     onToggleIntroSound: (Boolean) -> Unit,
     onReplayIntro: () -> Unit,
-    onImportBios: () -> Unit
+    onImportBios: () -> Unit,
+    onEditVirtualControls: () -> Unit
 ) {
     var category by rememberSaveable { mutableStateOf(SettingsCategory.System) }
 
@@ -134,6 +136,27 @@ fun SettingsScreen(
                         ) {
                             Ps2PillButton("ASSISTIR", onClick = onReplayIntro, primary = false)
                         }
+                    }
+                }
+
+                SettingsCategory.Controls -> {
+                    item {
+                        SettingCard(
+                            title = "Controles virtuais do PS2",
+                            value = "Edite posição, tamanho, opacidade e visibilidade de cada grupo. Salvo automaticamente no aparelho."
+                        ) {
+                            Ps2PillButton(
+                                "PERSONALIZAR",
+                                onClick = onEditVirtualControls,
+                                primary = true
+                            )
+                        }
+                    }
+                    item {
+                        SettingCard(
+                            title = "Perfis disponíveis",
+                            value = "Clássico, Compacto e Personalizado. Você pode mover os grupos na prévia e restaurar o layout quando quiser."
+                        )
                     }
                 }
 

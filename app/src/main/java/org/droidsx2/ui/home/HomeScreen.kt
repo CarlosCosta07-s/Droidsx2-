@@ -117,6 +117,7 @@ fun HomeScreen(
     onImportBios: () -> Unit,
     onAddGame: () -> Unit,
     onRemoveGame: (GameEntry) -> Unit,
+    onEditVirtualControls: () -> Unit,
     onLaunch: (gameUri: String?) -> Unit
 ) {
     var tab by rememberSaveable { mutableStateOf(HomeTab.Games) }
@@ -185,7 +186,8 @@ fun HomeScreen(
                         introSoundEnabled = introSoundEnabled,
                         onToggleIntroSound = onToggleIntroSound,
                         onReplayIntro = onReplayIntro,
-                        onImportBios = onImportBios
+                        onImportBios = onImportBios,
+                        onEditVirtualControls = onEditVirtualControls
                     )
                 }
             }

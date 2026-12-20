@@ -41,6 +41,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
 import org.droidsx2.engine.NativeEmulationSurface
 import org.droidsx2.engine.NativeSession
+import org.droidsx2.data.VirtualControlsSettings
 import org.droidsx2.ui.components.Ps2PillButton
 import org.droidsx2.ui.theme.Ps2Colors
 import org.droidsx2.ui.theme.Ps2Fonts
@@ -53,6 +54,7 @@ import kotlin.math.sin
 fun GameScreen(
     gameUri: String?,
     biosFile: File,
+    virtualControls: VirtualControlsSettings,
     onExit: () -> Unit
 ) {
     val context = LocalContext.current
@@ -63,6 +65,7 @@ fun GameScreen(
     var started by remember { mutableStateOf(false) }
     var ended by remember { mutableStateOf(false) }
     var exitWhenStopped by remember { mutableStateOf(false) }
+    var controlsVisible by remember(virtualControls.enabled) { mutableStateOf(virtualControls.enabled) }
 
     LaunchedEffect(isSurfaceReady) {
         if (isSurfaceReady && !started) {
@@ -112,6 +115,13 @@ fun GameScreen(
                 LoadingVeil(
                     status = status,
                     modifier = Modifier.graphicsLayer { alpha = veilAlpha }
+                )
+            }
+            if (isRunning) {
+                VirtualControlsOverlay(
+                    settings = virtualControls,
+                    visible = controlsVisible,
+                    onVisibilityChange = { controlsVisible = it }
                 )
             }
         } else {
