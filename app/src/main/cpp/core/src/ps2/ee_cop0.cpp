@@ -157,7 +157,8 @@ EeExceptionResult EeCop0::enterException(
     std::uint32_t currentPc,
     bool inBranchDelaySlot,
     bool hasBadAddress,
-    std::uint32_t badAddress) noexcept {
+    std::uint32_t badAddress,
+    std::uint8_t coprocessorNumber) noexcept {
     const auto exceptionCode = static_cast<std::uint32_t>(code) & 0x1FU;
     const std::uint32_t status = registers_[Status];
 
@@ -181,6 +182,10 @@ EeExceptionResult EeCop0::enterException(
     std::uint32_t cause = registers_[Cause];
     cause &= ~(kCauseExceptionCodeMask | kCauseBranchDelayMask);
     cause |= exceptionCode << 2U;
+    if (code == EeExceptionCode::CoprocessorUnusable) {
+        cause &= ~kCauseCoprocessorMask;
+        cause |= (static_cast<std::uint32_t>(coprocessorNumber) & 0x3U) << 28U;
+    }
 
     if (!nested) {
         registers_[Epc] = inBranchDelaySlot ? currentPc - 4U : currentPc;
