@@ -48,10 +48,7 @@ import java.io.File
 import kotlin.math.PI
 import kotlin.math.sin
 
-/**
- * Tela do diagnóstico atual do EE. A superfície Android está pronta para o
- * renderer futuro; nesta versão ela ainda não apresenta frames do GS.
- */
+/** Tela da sessão PS2. A superfície é entregue ao host Android upstream do GS. */
 @Composable
 fun GameScreen(
     gameUri: String?,
@@ -95,7 +92,7 @@ fun GameScreen(
             val veilAlpha by animateFloatAsState(
                 targetValue = if (isRunning) 0f else 1f,
                 animationSpec = tween(if (isRunning) 550 else 250),
-                label = "diagnostic-veil"
+                label = "vm-start-veil"
             )
             if (veilAlpha > 0.01f) {
                 LoadingVeil(
@@ -104,7 +101,7 @@ fun GameScreen(
                 )
             }
         } else {
-            DiagnosticResultPanel(
+            SessionResultPanel(
                 message = status,
                 failed = status.startsWith("Falha", ignoreCase = true),
                 onBack = onExit
@@ -169,7 +166,7 @@ private fun FloatingDots() {
 }
 
 @Composable
-private fun DiagnosticResultPanel(
+private fun SessionResultPanel(
     message: String,
     failed: Boolean,
     onBack: () -> Unit
@@ -193,7 +190,7 @@ private fun DiagnosticResultPanel(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
-                if (failed) "FALHA NO DIAGNÓSTICO" else "DIAGNÓSTICO PARCIAL",
+                if (failed) "FALHA NA SESSÃO" else "SESSÃO ENCERRADA",
                 style = TextStyle(
                     fontFamily = Ps2Fonts.Display,
                     fontSize = 13.sp,
@@ -216,7 +213,7 @@ private fun DiagnosticResultPanel(
                 )
             )
             Text(
-                "Ainda não há vídeo do GS, IOP, áudio, CD/DVD ou execução de jogos nesta build.",
+                "O boot real da BIOS, o primeiro frame GS e a saída de áudio ainda precisam de validação em aparelho. A imagem de jogo selecionada ainda não é montada nesta etapa.",
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center,
                 style = TextStyle(
