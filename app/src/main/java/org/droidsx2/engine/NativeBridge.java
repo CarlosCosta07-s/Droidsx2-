@@ -3,7 +3,7 @@ package org.droidsx2.engine;
 /** Stable, Droidsx2-owned JNI boundary. No upstream emulator JNI contract is exposed here. */
 public final class NativeBridge {
     static {
-        System.loadLibrary("droidsx2_core");
+        System.loadLibrary("droids2-android");
     }
 
     private NativeBridge() {}
