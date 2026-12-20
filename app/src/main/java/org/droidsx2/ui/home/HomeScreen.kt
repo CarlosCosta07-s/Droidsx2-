@@ -477,7 +477,7 @@ private fun Hero(
             subtitle = when {
                 !engineAvailable -> "O núcleo de emulação ainda não está compilado nesta instalação."
                 biosFile == null -> "Importe uma BIOS em Ajustes para ligar o console."
-                else -> "Executa um diagnóstico limitado de até 250 mil instruções do EE. Não é um boot completo."
+                else -> "Inicia a BIOS pela VM Android/ARM64 do núcleo integrado."
             }
         }
         is Tile.Game -> {
@@ -486,7 +486,7 @@ private fun Hero(
             subtitle = when {
                 !engineAvailable -> "O núcleo de emulação ainda não está compilado nesta instalação."
                 biosFile == null -> "Importe uma BIOS em Ajustes antes de jogar."
-                else -> "Imagem adicionada à biblioteca. CD/DVD e execução de jogos ainda estão em desenvolvimento."
+                else -> "A imagem será aberta pelo subsistema CD/DVD upstream usando o acesso seguro do Android."
             }
         }
         Tile.Add -> {
