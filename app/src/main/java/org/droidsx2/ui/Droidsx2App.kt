@@ -53,6 +53,7 @@ fun Droidsx2App(
         mutableStateOf(if (prefs.getBoolean(KEY_INTRO_SEEN, false)) Screen.Home else Screen.Intro)
     }
     var launchUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var launchFileName by rememberSaveable { mutableStateOf<String?>(null) }
     var biosPath by rememberSaveable { mutableStateOf(prefs.getString(KEY_BIOS_PATH, null)) }
     var introSound by remember { mutableStateOf(prefs.getBoolean(KEY_INTRO_SOUND, true)) }
     var games by remember { mutableStateOf(library.load()) }
@@ -184,9 +185,10 @@ fun Droidsx2App(
                     notice = "“" + removed.title + "” foi removido da biblioteca."
                 },
                 onEditVirtualControls = { screen = Screen.ControlsEditor },
-                onLaunch = { uri ->
+                onLaunch = { uri, fileName ->
                     if (biosFile != null && nativeCoreAvailable) {
                         launchUri = uri
+                        launchFileName = fileName
                         screen = Screen.Game
                     } else {
                         notice = if (!nativeCoreAvailable) {
@@ -202,6 +204,7 @@ fun Droidsx2App(
                 if (biosFile != null) {
                     GameScreen(
                         gameUri = launchUri,
+                        gameFileName = launchFileName,
                         biosFile = biosFile,
                         virtualControls = virtualControls,
                         onExit = { screen = Screen.Home }
