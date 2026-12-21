@@ -8,6 +8,12 @@ get_property(DROIDS2_ATTACH_SCHEDULED GLOBAL PROPERTY DROIDS2_ATTACH_SCHEDULED)
 if(NOT DROIDS2_ATTACH_SCHEDULED)
     set_property(GLOBAL PROPERTY DROIDS2_ATTACH_SCHEDULED TRUE)
     set(DROIDS2_CPP_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}")
+    # Patch the pinned upstream CPU dispatch before its source target is declared.
+    # The patch routes COP0 instructions to the Droidsx2 implementation while
+    # binding directly to the existing CPU register/performance/cycle storage.
+    get_filename_component(DROIDS2_ARMSX2_ROOT
+        "${CMAKE_SOURCE_DIR}/../../../../../.." ABSOLUTE)
+    include("${DROIDS2_CPP_SOURCE_DIR}/droids2_patch_upstream_cop0.cmake")
 
     # add_subdirectory() cannot run from CMake's deferred-call phase. Declare
     # the original Droidsx2 target now; it remains isolated from the APK link.
@@ -32,6 +38,7 @@ if(NOT DROIDS2_ATTACH_SCHEDULED)
             "${ARMSX2_ROOT}/platforms/android/app/src/main/cpp/remote_play.cpp"
             "${ARMSX2_ROOT}/platforms/android/app/src/main/cpp/remote_play_upnp.cpp"
             "${DROIDS2_CPP_SOURCE_DIR}/droidsx2_jni.cpp"
+            "${DROIDS2_CPP_SOURCE_DIR}/droidsx2_cop0_adapter.cpp"
         )
 
         target_include_directories(droids2-core PRIVATE
