@@ -547,6 +547,40 @@ void testGeneralVectorBranchDelayAndNestedException() {
           "ERET after nested exception returns to original EPC");
 }
 
+void testExtendedInterruptEnableUsesLiveBoundStatus() {
+    using namespace droidsx2::core::ps2;
+
+    std::array<std::uint32_t, EeCop0::kRegisterCount> cpuRegisters{};
+    std::array<std::uint32_t, 4> performanceRegisters{};
+    std::uint64_t eeCycles = 12U;
+    std::uint64_t lastCop0Cycle = 12U;
+    std::array<std::uint64_t, 2> lastPerformanceCycles{12U, 12U};
+
+    EeCop0 cop0;
+    check(cop0.bindExternalState(
+              cpuRegisters.data(), cpuRegisters.size(),
+              performanceRegisters.data(), performanceRegisters.size(),
+              &eeCycles, &lastCop0Cycle, lastPerformanceCycles.data()),
+          "bind EI/DI to the authoritative Android CPU register bank");
+
+    cpuRegisters[EeCop0::Status] = 0x00000018U;
+    check(!cop0.setExtendedInterruptEnable(true),
+          "bound EI remains blocked for unprivileged user mode");
+    check((cpuRegisters[EeCop0::Status] & (1U << 16U)) == 0U,
+          "blocked bound EI does not change the live Status.EIE bit");
+
+    cpuRegisters[EeCop0::Status] = 0x00020018U;
+    check(cop0.setExtendedInterruptEnable(true),
+          "bound EI accepts the live EDI privilege bit");
+    check((cpuRegisters[EeCop0::Status] & (1U << 16U)) != 0U,
+          "bound EI writes Status.EIE directly into the live CPU bank");
+
+    check(cop0.setExtendedInterruptEnable(false),
+          "bound DI accepts the same privileged live status");
+    check((cpuRegisters[EeCop0::Status] & (1U << 16U)) == 0U,
+          "bound DI clears Status.EIE in the live CPU bank");
+}
+
 void testExtendedInterruptEnablePrivilege() {
     using namespace droidsx2::core::ps2;
     EeCop0 cop0;
@@ -922,6 +956,7 @@ int main() {
     testTlbRefillExceptionAndEret();
     testGeneralVectorBranchDelayAndNestedException();
     testExtendedInterruptEnablePrivilege();
+    testExtendedInterruptEnableUsesLiveBoundStatus();
     testLevelTwoExceptionVectorsAndReturnPriority();
     testEretErrorLevelAndBlockedEntry();
 
