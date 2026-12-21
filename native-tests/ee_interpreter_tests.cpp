@@ -317,6 +317,35 @@ void testTlbMissDuringBranchDelay() {
 }
 
 
+void testCop0DebugRegisterAccessIsIgnored() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const std::uint32_t mfc0Debug =
+        (0x10U << 26U) | (0x00U << 21U) | (3U << 16U) | (24U << 11U);
+    const std::uint32_t mtc0Debug =
+        (0x10U << 26U) | (0x04U << 21U) | (1U << 16U) | (24U << 11U);
+    const std::uint32_t program[] = {mfc0Debug, mtc0Debug};
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[1].low = 0xDEADBEEFU;
+    interpreter.stateForTesting().gpr[3] = {0x123456789ABCDEF0ULL, 0x0FEDCBA987654321ULL};
+
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "MFC0 debug register executes as a compatibility no-op");
+    check(interpreter.state().gpr[3].low == 0x123456789ABCDEF0ULL &&
+              interpreter.state().gpr[3].high == 0x0FEDCBA987654321ULL,
+          "MFC0 debug register leaves the complete destination GPR unchanged");
+
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "MTC0 debug register executes as a compatibility no-op");
+    check(cop0.readRegister(24U) == 0U,
+          "MTC0 debug register does not create writable COP0 state");
+}
+
 void testCop0CountMfc0AndMtc0Instructions() {
     EeMemory memory;
     EeCop0 cop0;
@@ -2899,6 +2928,7 @@ void testVu0CoprocessorUnusableReportsCop2() {
 } // namespace
 
 int main() {
+    testCop0DebugRegisterAccessIsIgnored();
     testCop0CountMfc0AndMtc0Instructions();
     testCop0TimerInterruptIsSampledAtInstructionBoundary();
     testIntegerArithmeticAndZeroRegister();

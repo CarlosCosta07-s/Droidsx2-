@@ -1909,12 +1909,17 @@ EeStepResult EeInterpreter::step() noexcept {
     case 0x10U: { // COP0
         const std::uint8_t cop0Register = static_cast<std::uint8_t>(rd);
         if (rs == 0x00U) { // MFC0
+            // The reference breakpoint/debug register (rd=24) is a no-op:
+            // it neither exposes a value nor overwrites Rt.
+            if (cop0Register == 24U) break;
             std::uint32_t value = cop0_.readRegisterForCpu(cop0Register);
             if (cop0Register == EeCop0::Status) value &= 0xF0C79C1FU;
             writeGpr(state_, rt, signExtend32(value));
             break;
         }
         if (rs == 0x04U) { // MTC0
+            // Writes to the reference breakpoint/debug register are ignored.
+            if (cop0Register == 24U) break;
             cop0_.writeRegister(cop0Register, static_cast<std::uint32_t>(rtValue));
             break;
         }
