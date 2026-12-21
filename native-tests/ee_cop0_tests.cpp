@@ -615,6 +615,26 @@ void testDeviceAndTimerInterruptsFollowReferenceEventOrder() {
     check((timerOnly.readRegister(EeCop0::Cause) & 0xFFFFU) ==
               EeCop0::kCauseTimerInterrupt,
           "timer-only entry records IP7 without a masked INTC line");
+
+    EeCop0 errorLevelTimer;
+    errorLevelTimer.reset();
+    errorLevelTimer.writeRegister(EeCop0::Status,
+        EeCop0::kStatusErl | EeCop0::kStatusTimerInterruptEnable);
+    errorLevelTimer.writeRegister(EeCop0::Cause,
+        EeCop0::kCauseTimerInterrupt | (1U << 8U) | (1U << 9U));
+    check(errorLevelTimer.hardwareInterruptsEnabled(0U),
+          "pending IM7 timer remains observable while ERL is active");
+    const EeExceptionResult resetRequest = errorLevelTimer.enterHardwareInterrupt(
+        0U, currentPc, true);
+    check(resetRequest.entered && !resetRequest.nested &&
+              resetRequest.vectorAddress == 0xBFC00000U,
+          "timer event in ERL follows the reference reset/NMI vector");
+    check(errorLevelTimer.readRegister(EeCop0::Cause) ==
+              EeCop0::kCauseTimerInterrupt,
+          "ERL timer reset path replaces Cause with the timer event code");
+    check((errorLevelTimer.readRegister(EeCop0::Status) & EeCop0::kStatusErl) != 0U &&
+              errorLevelTimer.readRegister(EeCop0::ErrorEpc) == 0U,
+          "ERL timer reset path preserves ERL and does not synthesize ErrorEPC");
 }
 
 void testCompareTimerRaisesEeInterruptAtTheReferenceWindow() {

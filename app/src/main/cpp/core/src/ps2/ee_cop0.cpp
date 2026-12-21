@@ -440,11 +440,10 @@ bool EeCop0::hardwareInterruptsEnabled(
 
     // The pinned reference runs its EE timer event directly from the event
     // test: IM7 gates the timer, but global IE/EIE do not gate cpuException.
-    // EXL therefore permits a nested timer exception; ERL remains blocked by
-    // this level-0/1 entry path.
+    // EXL permits a nested timer exception; ERL routes the timer through the
+    // reference's reset/NMI entry path.
     const bool timerPending =
         (status & kStatusTimerInterruptEnable) != 0U &&
-        (status & kStatusErl) == 0U &&
         (registers_[Cause] & kCauseTimerInterrupt) != 0U;
     if (timerPending) {
         return true;
@@ -473,8 +472,15 @@ EeExceptionResult EeCop0::enterHardwareInterrupt(
         : 0U;
     const bool timerPending =
         (status & kStatusTimerInterruptEnable) != 0U &&
-        (status & kStatusErl) == 0U &&
         (registers_[Cause] & kCauseTimerInterrupt) != 0U;
+
+    if (timerPending && (status & kStatusErl) != 0U) {
+        // cpuException(0x808000, ...) sees Error Level 2 and classifies this
+        // code as Reset/NMI in the pinned reference. It replaces Cause and
+        // jumps to the fixed bootstrap reset vector without changing ERL/EPC.
+        registers_[Cause] = kCauseTimerInterrupt;
+        return {true, false, false, 0xBFC00000U};
+    }
 
     if (deviceMask == 0U && !timerPending) {
         return {false, false, false, currentPc};
