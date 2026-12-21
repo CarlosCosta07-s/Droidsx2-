@@ -10,7 +10,6 @@ constexpr std::uint32_t kEntryLo0ReadMask = ~0xFC000001U;
 constexpr std::uint32_t kEntryLo1ReadMask = ~0x7C000001U;
 constexpr std::uint32_t kConfigReadOnlyMask = 0x00000FC0U;
 constexpr std::uint32_t kConfigFixedBits = 0x00000440U;
-constexpr std::uint32_t kCauseExceptionCodeMask = 0x0000007CU;
 constexpr std::uint32_t kCauseBranchDelayMask = EeCop0::kCauseBranchDelay;
 constexpr std::uint32_t kContextBadVpnMask = 0xFF80000FU;
 constexpr std::uint32_t kContextBadVpnValueMask = 0x007FFFF0U;
