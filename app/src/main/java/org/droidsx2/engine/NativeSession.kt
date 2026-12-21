@@ -172,7 +172,12 @@ object NativeSession {
             }
 
             if (preparation.isFailure) return@execute
-            if (stopRequested.get()) {
+            if (
+                NativeSessionPolicy.shouldFinishCancelledStartup(
+                    preparationSucceeded = preparation.isSuccess,
+                    stopRequested = stopRequested.get()
+                )
+            ) {
                 finishSession("Inicialização cancelada.")
                 return@execute
             }
