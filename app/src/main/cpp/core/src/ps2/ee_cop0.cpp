@@ -261,8 +261,8 @@ bool EeCop0::writeRegister(std::uint8_t index, std::uint32_t value) noexcept {
 }
 
 bool EeCop0::tlbRead() noexcept {
-    const std::uint32_t index = registers_[Index] & kTlbIndexMask;
-    if (index >= EeTlb::kEntryCount) {
+    std::uint32_t index = 0U;
+    if (!selectTlbWriteIndex(false, index)) {
         return false;
     }
 
@@ -287,6 +287,13 @@ bool EeCop0::tlbRead(const EeTlbEntry& entry) noexcept {
     return true;
 }
 
+bool EeCop0::selectTlbWriteIndex(bool useRandom,
+                                     std::uint32_t& index) const noexcept {
+    const std::uint8_t registerIndex = useRandom ? Random : Index;
+    index = registers_[registerIndex] & kTlbIndexMask;
+    return index < EeTlb::kEntryCount;
+}
+
 bool EeCop0::tlbWriteIndexed() noexcept {
     const std::uint32_t index = registers_[Index] & kTlbIndexMask;
     if (index >= EeTlb::kEntryCount) {
@@ -302,8 +309,8 @@ bool EeCop0::tlbWriteIndexed() noexcept {
 }
 
 bool EeCop0::tlbWriteRandom() noexcept {
-    const std::uint32_t index = registers_[Random] & kTlbIndexMask;
-    if (index >= EeTlb::kEntryCount) {
+    std::uint32_t index = 0U;
+    if (!selectTlbWriteIndex(true, index)) {
         return false;
     }
 

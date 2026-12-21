@@ -115,6 +115,16 @@ extern "C" bool Droidsx2RuntimeBuildTlbMappingPlan(
     return true;
 }
 
+extern "C" bool Droidsx2RuntimeSelectTlbWriteIndex(
+    bool useRandom,
+    std::uint32_t* outputIndex) {
+    if (outputIndex == nullptr) {
+        return false;
+    }
+    *outputIndex = 0U;
+    return g_runtimeCop0.selectTlbWriteIndex(useRandom, *outputIndex);
+}
+
 extern "C" bool Droidsx2RuntimeBuildTlbCacheKey(
     std::uint32_t pageMask,
     std::uint32_t entryHi,

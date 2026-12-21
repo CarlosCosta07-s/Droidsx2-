@@ -10,7 +10,7 @@ if(NOT EXISTS "${_droids2_upstream_cop0}")
 endif()
 
 file(READ "${_droids2_upstream_cop0}" _droids2_cop0_source)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V9" _droids2_patch_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V10" _droids2_patch_marker)
 if(NOT _droids2_patch_marker EQUAL -1)
     message(STATUS "Droidsx2 COP0 migration patch already applied.")
     return()
@@ -23,6 +23,7 @@ string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V5" _droids2_prev
 string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V6" _droids2_previous_v6_marker)
 string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V7" _droids2_previous_v7_marker)
 string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V8" _droids2_previous_v8_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V9" _droids2_previous_v9_marker)
 if(NOT _droids2_previous_v1_marker EQUAL -1 OR
    NOT _droids2_previous_v2_marker EQUAL -1 OR
    NOT _droids2_previous_v3_marker EQUAL -1 OR
@@ -30,7 +31,8 @@ if(NOT _droids2_previous_v1_marker EQUAL -1 OR
    NOT _droids2_previous_v5_marker EQUAL -1 OR
    NOT _droids2_previous_v6_marker EQUAL -1 OR
    NOT _droids2_previous_v7_marker EQUAL -1 OR
-   NOT _droids2_previous_v8_marker EQUAL -1)
+   NOT _droids2_previous_v8_marker EQUAL -1 OR
+   NOT _droids2_previous_v9_marker EQUAL -1)
     set(_droids2_previous_patch_marker 0)
 else()
     set(_droids2_previous_patch_marker -1)
@@ -64,7 +66,7 @@ set(_droids2_new_includes [=[
 #include "Common.h"
 #include "COP0.h"
 
-// DROIDSX2_COP0_MIGRATION_V9
+// DROIDSX2_COP0_MIGRATION_V10
 extern "C" bool Droidsx2RuntimeBindCop0(
     u32* registers, u32* performanceRegisters,
     u64* eeCycles, u64* lastCop0Cycle, u64* lastPerformanceCycles);
@@ -83,6 +85,7 @@ extern "C" bool Droidsx2RuntimeBuildTlbCachePlan(
     u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);
 extern "C" bool Droidsx2RuntimeBuildTlbCacheKey(
     u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);
+extern "C" bool Droidsx2RuntimeSelectTlbWriteIndex(bool useRandom, u32* outputIndex);
 extern "C" u32 Droidsx2RuntimeReturnFromException();
 extern "C" bool Droidsx2RuntimeSetExtendedInterruptEnable(bool enable);
 
@@ -129,9 +132,9 @@ else()
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V1" "DROIDSX2_COP0_MIGRATION_V9"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V1" "DROIDSX2_COP0_MIGRATION_V10"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V2" "DROIDSX2_COP0_MIGRATION_V9"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V2" "DROIDSX2_COP0_MIGRATION_V10"
         _droids2_cop0_source "${_droids2_cop0_source}")
     string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeSetExtendedInterruptEnable" _ei_di_declaration)
     if(_ei_di_declaration EQUAL -1)
@@ -172,17 +175,27 @@ else()
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V5" "DROIDSX2_COP0_MIGRATION_V9"
+    string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeSelectTlbWriteIndex" _tlb_index_select_declaration)
+    if(_tlb_index_select_declaration EQUAL -1)
+        set(_droids2_cache_key_declaration "extern \"C\" bool Droidsx2RuntimeBuildTlbCacheKey(u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);")
+        string(REPLACE "${_droids2_cache_key_declaration}"
+            "${_droids2_cache_key_declaration}\nextern \"C\" bool Droidsx2RuntimeSelectTlbWriteIndex(bool useRandom, u32* outputIndex);"
+            _droids2_cop0_source "${_droids2_cop0_source}")
+    endif()
+
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V5" "DROIDSX2_COP0_MIGRATION_V10"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V6" "DROIDSX2_COP0_MIGRATION_V9"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V6" "DROIDSX2_COP0_MIGRATION_V10"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V7" "DROIDSX2_COP0_MIGRATION_V9"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V7" "DROIDSX2_COP0_MIGRATION_V10"
         _droids2_cop0_source "${_droids2_cop0_source}")
     string(REPLACE "DROIDSX2_COP0_MIGRATION_V8" "DROIDSX2_COP0_MIGRATION_V9"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V4" "DROIDSX2_COP0_MIGRATION_V9"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V9" "DROIDSX2_COP0_MIGRATION_V10"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V3" "DROIDSX2_COP0_MIGRATION_V9"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V4" "DROIDSX2_COP0_MIGRATION_V10"
+        _droids2_cop0_source "${_droids2_cop0_source}")
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V3" "DROIDSX2_COP0_MIGRATION_V10"
         _droids2_cop0_source "${_droids2_cop0_source}")
 endif()
 
@@ -480,6 +493,80 @@ if(_droids2_cache_match_position EQUAL -1)
 endif()
 string(REPLACE "${_droids2_old_cache_match}" "${_droids2_new_cache_match}"
     _droids2_cop0_source "${_droids2_cop0_source}")
+
+set(_droids2_new_tlbwi [=[
+	void TLBWI()
+	{
+		u32 j = 0U;
+		if (Droidsx2BindRuntimeCop0())
+		{
+			if (!Droidsx2RuntimeSelectTlbWriteIndex(false, &j))
+			{
+				Console.Warning("TLBWI with index > 47! (%d)", static_cast<int>(j));
+				return;
+			}
+		}
+		else
+		{
+			j = cpuRegs.CP0.n.Index & 0x3f;
+			if (j > 47)
+			{
+				Console.Warning("TLBWI with index > 47! (%d)", j);
+				return;
+			}
+		}
+
+		COP0_LOG("COP0_TLBWI %d:%x,%x,%x,%x",
+			cpuRegs.CP0.n.Index, cpuRegs.CP0.n.PageMask, cpuRegs.CP0.n.EntryHi,
+			cpuRegs.CP0.n.EntryLo0, cpuRegs.CP0.n.EntryLo1);
+
+		UnmapTLB(tlb[j], j);
+		WriteTLB(j);
+	}
+]=])
+_droids2_replace_between(
+    _droids2_cop0_source
+    "\tvoid TLBWI()\n\t{"
+    "\n\tvoid TLBWR()"
+    "${_droids2_new_tlbwi}"
+    "TLBWI")
+
+set(_droids2_new_tlbwr [=[
+	void TLBWR()
+	{
+		u32 j = 0U;
+		if (Droidsx2BindRuntimeCop0())
+		{
+			if (!Droidsx2RuntimeSelectTlbWriteIndex(true, &j))
+			{
+				Console.Warning("TLBWR with random > 47! (%d)", static_cast<int>(j));
+				return;
+			}
+		}
+		else
+		{
+			j = cpuRegs.CP0.n.Random & 0x3f;
+			if (j > 47)
+			{
+				Console.Warning("TLBWR with random > 47! (%d)", j);
+				return;
+			}
+		}
+
+		DevCon.Warning("COP0_TLBWR %d:%x,%x,%x,%x\n",
+			cpuRegs.CP0.n.Random, cpuRegs.CP0.n.PageMask, cpuRegs.CP0.n.EntryHi,
+			cpuRegs.CP0.n.EntryLo0, cpuRegs.CP0.n.EntryLo1);
+
+		UnmapTLB(tlb[j], j);
+		WriteTLB(j);
+	}
+]=])
+_droids2_replace_between(
+    _droids2_cop0_source
+    "\tvoid TLBWR()\n\t{"
+    "\n\tvoid TLBP()"
+    "${_droids2_new_tlbwr}"
+    "TLBWR")
 
 set(_droids2_new_tlbr [=[
 	void TLBR()

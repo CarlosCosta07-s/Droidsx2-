@@ -338,6 +338,30 @@ void testRuntimeTlbCacheModeNormalizationIsSideEffectFree() {
           "scratchpad TLB entries force both cache modes to cached");
 }
 
+void testCop0TlbWriteIndexSelection() {
+    using namespace droidsx2::core::ps2;
+
+    EeCop0 cop0;
+    cop0.reset();
+    std::uint32_t index = 0xFFFFFFFFU;
+
+    cop0.writeRegister(EeCop0::Index, 0xC000002FU);
+    check(cop0.selectTlbWriteIndex(false, index) && index == 47U,
+          "TLBWI selection masks high Index bits and accepts slot 47");
+
+    cop0.writeRegister(EeCop0::Index, 0x80000030U);
+    check(!cop0.selectTlbWriteIndex(false, index) && index == 48U,
+          "TLBWI selection rejects slot 48");
+
+    cop0.writeRegister(EeCop0::Random, 0xFFFFFF2FU);
+    check(cop0.selectTlbWriteIndex(true, index) && index == 47U,
+          "TLBWR selection reads Random and accepts slot 47");
+
+    cop0.writeRegister(EeCop0::Random, 0x12340030U);
+    check(!cop0.selectTlbWriteIndex(true, index) && index == 48U,
+          "TLBWR selection rejects slot 48");
+}
+
 void testCop0TlbInstructions() {
     using namespace droidsx2::core::ps2;
     EeCop0 cop0;
@@ -951,6 +975,7 @@ int main() {
     testCompareTimerHonorsMaskAndReferencePollingWindow();
     testCacheModeNormalization();
     testRuntimeTlbCacheModeNormalizationIsSideEffectFree();
+    testCop0TlbWriteIndexSelection();
     testCop0TlbInstructions();
     testCop0TlbrAndTlbpUseLiveRuntimeTlbSnapshot();
     testTlbRefillExceptionAndEret();
