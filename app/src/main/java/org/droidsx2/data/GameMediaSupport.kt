@@ -1,10 +1,13 @@
 package org.droidsx2.data
 
+import java.nio.charset.StandardCharsets
+import java.util.Base64
 import java.util.Locale
 
 /**
- * Formats that the current Android single-document flow can hand to the native
- * CD/DVD reader without guessing the reader from an opaque provider URI.
+ * Formats that the Android single-document flow can pass to the native CD/DVD
+ * reader. Compressed images use a bridge URI when a SAF provider hides the
+ * original extension behind an opaque document ID.
  */
 object GameMediaSupport {
     private val flatImageExtensions = setOf("iso", "bin", "img", "mdf", "nrg")
@@ -12,13 +15,26 @@ object GameMediaSupport {
 
     fun isLaunchable(fileName: String, uri: String): Boolean {
         val extension = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
-        if (extension in flatImageExtensions) return true
-        if (extension !in extensionSelectedReader) return false
+        if (uri.isBlank()) return false
+        return extension in flatImageExtensions || extension in extensionSelectedReader
+    }
 
-        // PCSX2 chooses the compressed reader using Path::GetExtension(uri).
-        // Keep these formats disabled when a SAF provider replaces the file name
-        // with an opaque document ID: the native reader would treat it as a flat ISO.
-        val nativePath = uri.substringBefore('#').substringBefore('?')
-        return nativePath.endsWith(".$extension", ignoreCase = true)
+    /**
+     * PCSX2 selects CHD/CSO/ZSO readers from the path extension. Some Android
+     * document providers expose only opaque IDs, so preserve the source URI in
+     * a URL-safe token and put the real extension at the end of the native path.
+     * NativeApp resolves this private bridge URI back to the original SAF URI.
+     */
+    fun nativeLaunchUri(fileName: String, sourceUri: String): String {
+        val extension = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        if (extension !in extensionSelectedReader) return sourceUri
+
+        val nativePath = sourceUri.substringBefore('#').substringBefore('?')
+        if (nativePath.endsWith(".$extension", ignoreCase = true)) return sourceUri
+
+        val token = Base64.getUrlEncoder()
+            .withoutPadding()
+            .encodeToString(sourceUri.toByteArray(StandardCharsets.UTF_8))
+        return "content://media.droidsx2/$token/disc.$extension"
     }
 }
