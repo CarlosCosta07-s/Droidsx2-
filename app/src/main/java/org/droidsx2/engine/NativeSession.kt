@@ -171,7 +171,11 @@ object NativeSession {
                 )
             }
 
-            if (preparation.isFailure || stopRequested.get()) return@execute
+            if (preparation.isFailure) return@execute
+            if (stopRequested.get()) {
+                finishSession("Inicialização cancelada.")
+                return@execute
+            }
 
             mainHandler.post {
                 status.value = if (gameUri.isNullOrBlank()) {
