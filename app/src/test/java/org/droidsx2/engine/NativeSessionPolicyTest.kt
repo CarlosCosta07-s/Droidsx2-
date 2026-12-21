@@ -34,4 +34,14 @@ class NativeSessionPolicyTest {
             )
         )
     }
+
+    @Test
+    fun explicitStartupCancellationIsNotReportedAsAnInitializationFailure() {
+        assertTrue(NativeSessionPolicy.isStartupCancellation(NativeStartupCancelledException()))
+    }
+
+    @Test
+    fun realStartupFailuresAreNotMisclassifiedAsCancellation() {
+        assertFalse(NativeSessionPolicy.isStartupCancellation(IllegalStateException("surface failed")))
+    }
 }
