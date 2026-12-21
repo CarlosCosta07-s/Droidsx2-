@@ -158,7 +158,7 @@ object NativeSession {
                     Thread.sleep(50)
                 }
                 if (stopRequested.get()) {
-                    throw IOException("Inicialização cancelada.")
+                    throw NativeStartupCancelledException()
                 }
 
                 // PCSX2/ARMSX2 accepts Android content:// URIs through the
@@ -170,10 +170,15 @@ object NativeSession {
             }
 
             preparation.onFailure { error ->
-                Log.e(TAG, "Falha ao preparar o host upstream.", error)
-                finishSession(
-                    "Falha ao preparar o núcleo: ${error.message ?: error.javaClass.simpleName}"
-                )
+                if (NativeSessionPolicy.isStartupCancellation(error)) {
+                    Log.i(TAG, "Inicialização cancelada antes de iniciar a VM.")
+                    finishSession("Inicialização cancelada.")
+                } else {
+                    Log.e(TAG, "Falha ao preparar o host upstream.", error)
+                    finishSession(
+                        "Falha ao preparar o núcleo: ${error.message ?: error.javaClass.simpleName}"
+                    )
+                }
             }
 
             if (preparation.isFailure) return@execute
