@@ -184,6 +184,12 @@ fun SettingsScreen(
                     }
                     item {
                         SettingCard(
+                            title = "Motor de emulação",
+                            value = "Backend PCSX2/ARMSX2 (GPL-3.0-or-later), integrado à interface Android do Droidsx2. Os avisos, créditos e licenças do código original são preservados."
+                        )
+                    }
+                    item {
+                        SettingCard(
                             title = "Fontes",
                             value = "Michroma e Rajdhani, sob a SIL Open Font License."
                         )
