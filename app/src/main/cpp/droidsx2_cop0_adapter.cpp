@@ -1,4 +1,5 @@
 #include "droidsx2/core/ps2/ee_cop0.hpp"
+#include "droidsx2/core/ps2/ee_tlb.hpp"
 
 #include <array>
 #include <cstdint>
@@ -74,6 +75,44 @@ extern "C" bool Droidsx2RuntimeReadTlbEntry(
     }
     return g_runtimeCop0.tlbRead(
         droidsx2::core::ps2::EeTlbEntry{pageMask, entryHi, entryLo0, entryLo1});
+}
+
+extern "C" bool Droidsx2RuntimeBuildTlbMappingPlan(
+    std::uint32_t pageMask,
+    std::uint32_t entryHi,
+    std::uint32_t entryLo0,
+    std::uint32_t entryLo1,
+    std::uint32_t* outputWords) {
+    constexpr std::uint32_t kOutputWordCount = 10U;
+    if (outputWords == nullptr) {
+        return false;
+    }
+    for (std::uint32_t index = 0; index < kOutputWordCount; ++index) {
+        outputWords[index] = 0U;
+    }
+
+    droidsx2::core::ps2::EeTlbMappingPlan plan{};
+    const droidsx2::core::ps2::EeTlbEntry entry{
+        pageMask, entryHi, entryLo0, entryLo1
+    };
+    if (!droidsx2::core::ps2::EeTlb::buildMappingPlan(entry, plan)) {
+        return false;
+    }
+
+    // Stable C ABI layout consumed by the patched host COP0.cpp:
+    // [0]=scratchpad flag, [1]=virtual base, [2]=SPR bytes, [3]=range count,
+    // followed by two groups of [virtual start, physical start, page count].
+    outputWords[0] = plan.scratchpad ? 1U : 0U;
+    outputWords[1] = plan.virtualAddress;
+    outputWords[2] = plan.scratchpadSizeBytes;
+    outputWords[3] = plan.rangeCount;
+    for (std::uint32_t index = 0; index < plan.rangeCount; ++index) {
+        const std::uint32_t outputOffset = 4U + index * 3U;
+        outputWords[outputOffset] = plan.ranges[index].virtualAddress;
+        outputWords[outputOffset + 1U] = plan.ranges[index].physicalAddress;
+        outputWords[outputOffset + 2U] = plan.ranges[index].pageCount;
+    }
+    return true;
 }
 
 extern "C" void Droidsx2RuntimeProbeTlb(

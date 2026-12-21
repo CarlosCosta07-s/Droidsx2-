@@ -70,8 +70,8 @@ Prioridade inicial: estado da CPU, decodificação/execução, memória, TLB, CO
 - [x] Migrar `EI/DI` do runtime Android para o `EeCop0`, mantendo a regra de privilégio e a ordem de rechecagem: `EI` só chama `cpuTestIntsAfterStatusChange` quando a instrução é autorizada; `DI` não agenda uma checagem adicional.
 - [ ] Validar no APK Android e em aparelho ARM64 o caminho de `ERET` migrado.
 - [ ] Validar no APK Android e em aparelho ARM64 os caminhos `EI/DI` migrados.
-- [x] Implementar no `EeTlb` um gerador puro de plano para `MapTLB/UnmapTLB`: faixas contíguas de páginas de 4 KiB por EntryLo válido e mapeamento único de 16 KiB para SPR; sem publicar páginas ou invalidar JIT.
-- [ ] Substituir o remapeamento de TLBWI/TLBWR somente depois de reproduzir os efeitos de UnmapTLB/MapTLB, invalidação do código recompilado, mapas de páginas virtuais, aliases e tratamento da scratchpad.
+- [x] Implementar no `EeTlb` o plano de mapeamento e consumi-lo no runtime Android em `MapTLB/UnmapTLB`: faixas de 4 KiB por EntryLo válido e SPR contíguo de 16 KiB; publicação VTLB e invalidação JIT continuam nos callbacks do host.
+- [ ] Substituir os publicadores `memSetPageAddr/memClearPageAddr`, o mapeamento VTLB/fastmem e a invalidação JIT por infraestrutura própria; remover callbacks do host apenas após paridade de aliases, scratchpad e caches de tradução.
 - [x] Implementar `Count/Compare` no COP0 próprio: leitura MFC0 sincroniza ciclos, escrita MTC0 Count reposiciona a base, IP7 é reconhecido na fronteira de instrução e o timer preserva a janela observada de 1000 ciclos do backend de referência; o relógio global ainda avança provisoriamente um ciclo por passo do interpretador.
 - [x] Avançar `Count` no ciclo de eventos mesmo com IE/EIE desabilitados ou EXL/ERL ativos. Na revisão fixada, IM7 controla o evento do timer e seu `cpuException` não é bloqueado por IE/EIE (EXL gera entrada aninhada; ERL segue o vetor de reset/NMI `0xBFC00000`); INTC/DMAC continuam sujeitos às máscaras globais.
 - [x] RAM, scratchpad, BIOS principal, TLB de 48 entradas e primeiro banco COP0.

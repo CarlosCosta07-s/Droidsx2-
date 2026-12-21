@@ -10,7 +10,7 @@ if(NOT EXISTS "${_droids2_upstream_cop0}")
 endif()
 
 file(READ "${_droids2_upstream_cop0}" _droids2_cop0_source)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V5" _droids2_patch_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V6" _droids2_patch_marker)
 if(NOT _droids2_patch_marker EQUAL -1)
     message(STATUS "Droidsx2 COP0 migration patch already applied.")
     return()
@@ -19,10 +19,12 @@ string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V1" _droids2_prev
 string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V2" _droids2_previous_v2_marker)
 string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V3" _droids2_previous_v3_marker)
 string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V4" _droids2_previous_v4_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V5" _droids2_previous_v5_marker)
 if(NOT _droids2_previous_v1_marker EQUAL -1 OR
    NOT _droids2_previous_v2_marker EQUAL -1 OR
    NOT _droids2_previous_v3_marker EQUAL -1 OR
-   NOT _droids2_previous_v4_marker EQUAL -1)
+   NOT _droids2_previous_v4_marker EQUAL -1 OR
+   NOT _droids2_previous_v5_marker EQUAL -1)
     set(_droids2_previous_patch_marker 0)
 else()
     set(_droids2_previous_patch_marker -1)
@@ -56,7 +58,7 @@ set(_droids2_new_includes [=[
 #include "Common.h"
 #include "COP0.h"
 
-// DROIDSX2_COP0_MIGRATION_V5
+// DROIDSX2_COP0_MIGRATION_V6
 extern "C" bool Droidsx2RuntimeBindCop0(
     u32* registers, u32* performanceRegisters,
     u64* eeCycles, u64* lastCop0Cycle, u64* lastPerformanceCycles);
@@ -69,6 +71,8 @@ extern "C" bool Droidsx2RuntimeReadTlbEntry(
     u32 index, u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1);
 extern "C" void Droidsx2RuntimeProbeTlb(const u32* entryWords, u32 entryCount);
 extern "C" void Droidsx2RuntimeNormalizeTlbEntry(u32* entryLo0, u32* entryLo1);
+extern "C" bool Droidsx2RuntimeBuildTlbMappingPlan(
+    u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);
 extern "C" u32 Droidsx2RuntimeReturnFromException();
 extern "C" bool Droidsx2RuntimeSetExtendedInterruptEnable(bool enable);
 
@@ -115,9 +119,9 @@ else()
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V1" "DROIDSX2_COP0_MIGRATION_V5"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V1" "DROIDSX2_COP0_MIGRATION_V6"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V2" "DROIDSX2_COP0_MIGRATION_V5"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V2" "DROIDSX2_COP0_MIGRATION_V6"
         _droids2_cop0_source "${_droids2_cop0_source}")
     string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeSetExtendedInterruptEnable" _ei_di_declaration)
     if(_ei_di_declaration EQUAL -1)
@@ -126,9 +130,18 @@ else()
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V4" "DROIDSX2_COP0_MIGRATION_V5"
+    string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeBuildTlbMappingPlan" _tlb_mapping_plan_declaration)
+    if(_tlb_mapping_plan_declaration EQUAL -1)
+        string(REPLACE "${decl}"
+            "${decl}\nextern \"C\" bool Droidsx2RuntimeBuildTlbMappingPlan(u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);"
+            _droids2_cop0_source "${_droids2_cop0_source}")
+    endif()
+
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V5" "DROIDSX2_COP0_MIGRATION_V6"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V3" "DROIDSX2_COP0_MIGRATION_V5"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V4" "DROIDSX2_COP0_MIGRATION_V6"
+        _droids2_cop0_source "${_droids2_cop0_source}")
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V3" "DROIDSX2_COP0_MIGRATION_V6"
         _droids2_cop0_source "${_droids2_cop0_source}")
 endif()
 
@@ -198,6 +211,174 @@ _droids2_replace_between(
     "\n\nnamespace R5900"
     "${_droids2_new_write_tlb}"
     "WriteTLB")
+
+set(_droids2_new_map_tlb [=[
+void MapTLB(const tlbs& t, int i)
+{
+    u32 mask, addr;
+    u32 saddr, eaddr;
+
+    COP0_LOG("MAP TLB %d: 0x%08X-> [0x%08X 0x%08X] S=%d G=%d ASID=%d Mask=0x%03X EntryLo0 PFN=%x EntryLo0 Cache=%x EntryLo1 PFN=%x EntryLo1 Cache=%x VPN2=%x",
+        i, t.VPN2(), t.PFN0(), t.PFN1(), t.isSPR() >> 31, t.isGlobal(), t.EntryHi.ASID,
+        t.Mask(), t.EntryLo0.PFN, t.EntryLo0.C, t.EntryLo1.PFN, t.EntryLo1.C, t.VPN2());
+
+    u32 mappingPlan[10] = {};
+    if (Droidsx2RuntimeBuildTlbMappingPlan(
+            t.PageMask.UL, t.EntryHi.UL, t.EntryLo0.UL, t.EntryLo1.UL,
+            mappingPlan) && mappingPlan[3] <= 2U)
+    {
+        if (mappingPlan[0] != 0U)
+        {
+            vtlb_VMapBuffer(
+                mappingPlan[1], eeMem->Scratch, mappingPlan[2]);
+        }
+        else
+        {
+            for (u32 rangeIndex = 0; rangeIndex < mappingPlan[3]; ++rangeIndex)
+            {
+                const u32 offset = 4U + rangeIndex * 3U;
+                const u32 virtualStart = mappingPlan[offset];
+                const u32 physicalStart = mappingPlan[offset + 1U];
+                const u32 pageCount = mappingPlan[offset + 2U];
+                for (u32 pageIndex = 0; pageIndex < pageCount; ++pageIndex)
+                {
+                    const u32 pageOffset = pageIndex << 12U;
+                    const u32 virtualAddress = virtualStart + pageOffset;
+                    memSetPageAddr(virtualAddress, physicalStart + pageOffset);
+                    Cpu->Clear(virtualAddress, 0x400);
+                }
+            }
+        }
+        return;
+    }
+
+    // Unsupported PageMask encodings retain the exact reference fallback.
+    if (t.isSPR())
+    {
+        if (t.VPN2() != 0x70000000)
+            Console.Warning("COP0: Mapping Scratchpad to non-default address 0x%08X", t.VPN2());
+        vtlb_VMapBuffer(t.VPN2(), eeMem->Scratch, Ps2MemSize::Scratch);
+    }
+    else
+    {
+        if (t.EntryLo0.V)
+        {
+            mask = ((~t.Mask()) << 1) & 0xfffff;
+            saddr = t.VPN2() >> 12;
+            eaddr = saddr + t.Mask() + 1;
+            for (addr = saddr; addr < eaddr; addr++)
+            {
+                if ((addr & mask) == ((t.VPN2() >> 12) & mask))
+                {
+                    memSetPageAddr(addr << 12, t.PFN0() + ((addr - saddr) << 12));
+                    Cpu->Clear(addr << 12, 0x400);
+                }
+            }
+        }
+
+        if (t.EntryLo1.V)
+        {
+            mask = ((~t.Mask()) << 1) & 0xfffff;
+            saddr = (t.VPN2() >> 12) + t.Mask() + 1;
+            eaddr = saddr + t.Mask() + 1;
+            for (addr = saddr; addr < eaddr; addr++)
+            {
+                if ((addr & mask) == ((t.VPN2() >> 12) & mask))
+                {
+                    memSetPageAddr(addr << 12, t.PFN1() + ((addr - saddr) << 12));
+                    Cpu->Clear(addr << 12, 0x400);
+                }
+            }
+        }
+    }
+}
+]=])
+_droids2_replace_between(
+    _droids2_cop0_source
+    "void MapTLB(const tlbs& t, int i)\n{"
+    "\n\n__inline u32 ConvertPageMask"
+    "${_droids2_new_map_tlb}"
+    "MapTLB")
+
+set(_droids2_new_unmap_tlb [=[
+void UnmapTLB(const tlbs& t, int i)
+{
+    (void)i;
+
+    u32 mappingPlan[10] = {};
+    if (Droidsx2RuntimeBuildTlbMappingPlan(
+            t.PageMask.UL, t.EntryHi.UL, t.EntryLo0.UL, t.EntryLo1.UL,
+            mappingPlan) && mappingPlan[3] <= 2U)
+    {
+        if (mappingPlan[0] != 0U)
+        {
+            vtlb_VMapUnmap(mappingPlan[1], mappingPlan[2]);
+            return;
+        }
+
+        for (u32 rangeIndex = 0; rangeIndex < mappingPlan[3]; ++rangeIndex)
+        {
+            const u32 offset = 4U + rangeIndex * 3U;
+            const u32 virtualStart = mappingPlan[offset];
+            const u32 pageCount = mappingPlan[offset + 2U];
+            for (u32 pageIndex = 0; pageIndex < pageCount; ++pageIndex)
+            {
+                const u32 virtualAddress = virtualStart + (pageIndex << 12U);
+                memClearPageAddr(virtualAddress);
+                Cpu->Clear(virtualAddress, 0x400);
+            }
+        }
+    }
+    else
+    {
+        // Unsupported PageMask encodings retain the exact reference fallback.
+        u32 mask, addr;
+        u32 saddr, eaddr;
+
+        if (t.isSPR())
+        {
+            vtlb_VMapUnmap(t.VPN2(), 0x4000);
+            return;
+        }
+
+        if (t.EntryLo0.V)
+        {
+            mask = ((~t.Mask()) << 1) & 0xfffff;
+            saddr = t.VPN2() >> 12;
+            eaddr = saddr + t.Mask() + 1;
+            for (addr = saddr; addr < eaddr; addr++)
+            {
+                if ((addr & mask) == ((t.VPN2() >> 12) & mask))
+                {
+                    memClearPageAddr(addr << 12);
+                    Cpu->Clear(addr << 12, 0x400);
+                }
+            }
+        }
+
+        if (t.EntryLo1.V)
+        {
+            mask = ((~t.Mask()) << 1) & 0xfffff;
+            saddr = (t.VPN2() >> 12) + t.Mask() + 1;
+            eaddr = saddr + t.Mask() + 1;
+            for (addr = saddr; addr < eaddr; addr++)
+            {
+                if ((addr & mask) == ((t.VPN2() >> 12) & mask))
+                {
+                    memClearPageAddr(addr << 12);
+                    Cpu->Clear(addr << 12, 0x400);
+                }
+            }
+        }
+    }
+}
+]=])
+_droids2_replace_between(
+    _droids2_cop0_source
+    "void UnmapTLB(const tlbs& t, int i)\n{"
+    "\n\tfor (size_t i = 0; i < cachedTlbs.count; i++)"
+    "${_droids2_new_unmap_tlb}"
+    "UnmapTLB")
 
 set(_droids2_new_tlbr [=[
 	void TLBR()
