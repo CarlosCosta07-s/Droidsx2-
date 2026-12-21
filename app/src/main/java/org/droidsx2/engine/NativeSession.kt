@@ -234,18 +234,25 @@ object NativeSession {
         }
     }
 
+    /** Receives the actual pause state from the upstream VM callback. */
+    fun onNativePausedChanged(paused: Boolean) {
+        mainHandler.post {
+            if (operationActive.get()) {
+                isPaused.value = paused
+            }
+        }
+    }
+
     fun pause() {
         if (!operationActive.get()) return
         runCatching { NativeApp.pause() }
             .onFailure { Log.w(TAG, "Falha ao pausar a VM upstream.", it) }
-        mainHandler.post { isPaused.value = true }
     }
 
     fun resume() {
         if (!operationActive.get()) return
         runCatching { NativeApp.resume() }
             .onFailure { Log.w(TAG, "Falha ao retomar a VM upstream.", it) }
-        mainHandler.post { isPaused.value = false }
     }
 
     /**
