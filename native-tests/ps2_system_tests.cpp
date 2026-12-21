@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <stdexcept>
 #include <vector>
 
 namespace {
@@ -61,7 +62,7 @@ public:
         std::filesystem::remove(path_, ignored);
     }
 
-    const std::string path() const { return path_.string(); }
+    std::string path() const { return path_.string(); }
 
 private:
     std::filesystem::path path_;
@@ -73,8 +74,10 @@ void testPs2SystemBootsSyntheticBiosAndRunsEeCop0Sequence() {
     Ps2System system;
     std::string error;
 
-    check(system.initialize(bios.path(), &error),
+    const bool initialized = system.initialize(bios.path(), &error);
+    check(initialized,
           "Ps2System initializes its EE/IOP resources from a valid BIOS image");
+    if (!initialized) return;
     check(error.empty(), "successful Ps2System initialization clears the error string");
     check(system.isInitialized() && system.hasBios(),
           "initialized system owns one BIOS-backed machine state");
