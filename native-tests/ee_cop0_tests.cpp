@@ -448,6 +448,41 @@ void testCountRegisterCycleAccountingAndWraparound() {
           "Count wraps naturally at 32 bits after its baseline is reset");
 }
 
+void testHardwareInterruptCauseTracksCurrentDeviceLines() {
+    using namespace droidsx2::core::ps2;
+    EeCop0 cop0;
+    cop0.reset();
+    constexpr std::uint32_t kEnabledStatus =
+        EeCop0::kStatusInterruptEnable |
+        EeCop0::kStatusExtendedInterruptEnable |
+        EeCop0::kStatusIntcEnable |
+        EeCop0::kStatusDmacEnable;
+    constexpr std::uint32_t kSoftwareInterrupts = (1U << 8U) | (1U << 9U);
+    cop0.writeRegister(EeCop0::Status, kEnabledStatus);
+    cop0.writeRegister(EeCop0::Cause, kSoftwareInterrupts);
+
+    const EeExceptionResult intc = cop0.enterHardwareInterrupt(
+        EeCop0::kStatusIntcEnable, 0x80002000U, false);
+    check(intc.entered, "INTC line enters an EE hardware interrupt");
+    check((cop0.readRegister(EeCop0::Cause) & EeCop0::kHardwareInterruptMask) ==
+              EeCop0::kStatusIntcEnable,
+          "Cause records the currently asserted INTC line only");
+
+    const EeEretResult returned = cop0.returnFromException();
+    check(returned.returned && !returned.returnedFromErrorLevel,
+          "ERET returns before the next independent device interrupt");
+
+    const EeExceptionResult dmac = cop0.enterHardwareInterrupt(
+        EeCop0::kStatusDmacEnable, 0x80003000U, false);
+    check(dmac.entered, "DMAC line enters an EE hardware interrupt");
+    check((cop0.readRegister(EeCop0::Cause) & EeCop0::kHardwareInterruptMask) ==
+              EeCop0::kStatusDmacEnable,
+          "a later DMAC interrupt replaces the stale INTC Cause.IP line");
+    check((cop0.readRegister(EeCop0::Cause) & kSoftwareInterrupts) ==
+              kSoftwareInterrupts,
+          "updating device lines preserves independent software IP0/IP1 requests");
+}
+
 void testCompareTimerRaisesEeInterruptAtTheReferenceWindow() {
     using namespace droidsx2::core::ps2;
     EeCop0 cop0;
@@ -520,6 +555,7 @@ void testCompareTimerHonorsMaskAndReferencePollingWindow() {
 }
 
 int main() {
+    testHardwareInterruptCauseTracksCurrentDeviceLines();
     testPerformanceRegisterSelectorsAndWrites();
     testPerformanceCountersCountReferenceEventModesAndWrap();
     testPerformanceCountersHonorKsuExlAndErl();

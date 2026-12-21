@@ -492,9 +492,13 @@ EeExceptionResult EeCop0::enterHardwareInterrupt(
         return {false, false, false, currentPc};
     }
 
-    // INTC, DMAC and the EE timer occupy separate Cause.IP lines.
-    // Preserve the software interrupt request bits when updating device lines.
-    registers_[Cause] |= causeMask;
+    // INTC and DMAC Cause.IP lines reflect the currently asserted device
+    // lines, not a history of every device that previously interrupted.
+    // Preserve the independent software IP0/IP1 and latched timer IP7 bits.
+    registers_[Cause] =
+        (registers_[Cause] & ~kHardwareInterruptMask) |
+        (pendingMask & kHardwareInterruptMask) |
+        (timerPending ? kCauseTimerInterrupt : 0U);
     return enterException(
         EeExceptionCode::Interrupt, currentPc, inBranchDelaySlot);
 }
