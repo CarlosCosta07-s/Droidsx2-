@@ -113,10 +113,15 @@ object NativeSession {
     fun boot(context: Context, biosFile: File, gameUri: String?, gameFileName: String?) {
         if (!operationActive.compareAndSet(false, true)) return
         stopRequested.set(false)
-        mainHandler.post {
+        val markSessionStarting = {
             status.value = "Preparando o núcleo Android/ARM64..."
             isRunning.value = true
             isPaused.value = false
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            markSessionStarting()
+        } else {
+            mainHandler.post { markSessionStarting() }
         }
 
         val app = context.applicationContext
