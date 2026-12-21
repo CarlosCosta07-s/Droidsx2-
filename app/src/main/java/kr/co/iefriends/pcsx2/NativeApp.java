@@ -124,6 +124,7 @@ public final class NativeApp {
 
     public static native void pause();
     public static native void resume();
+    public static native void setAppBackgrounded(boolean backgrounded);
     public static native void shutdown();
     public static native boolean hasActiveVM();
     public static native String getLastBootError();
