@@ -49,7 +49,7 @@ O carregador local original lê a ROM principal de uma imagem fornecida pelo usu
 ## Referências técnicas
 
 - **PCSX2:** referência primária para estudar o desenho e o comportamento do hardware, incluindo o mapa de memória, os componentes EE/IOP/VU/GS e os critérios de compatibilidade. A interface Qt e os serviços desktop não fazem parte do produto Android.
-- **ARMSX2:** o submódulo `external/ARMSX2` fornece a configuração CMake Android/ARM64, a VM, o renderer GS e o host Android compilados sob `droids2-core`. `NativeSession` inicia a VM pelo `VMManager` e envia a `Surface` Android ao host. A build integrada, o primeiro frame do GS e o caminho de áudio ainda precisam de validação em CI/aparelho; callbacks opcionais de áudio/rumble permanecem sem ligação à UI.
+- **ARMSX2:** o submódulo `external/ARMSX2` fornece a configuração CMake Android/ARM64, a VM, o renderer GS e o host Android compilados sob `droids2-core`. `NativeSession` inicia a VM pelo `VMManager` e envia a `Surface` Android ao host. A build Android integrada (testes automatizados e APKs Debug/Release) já foi aprovada no CI; o primeiro frame do GS, a inicialização completa da BIOS e o caminho de áudio ainda precisam de validação em aparelho real. Callbacks opcionais de áudio/rumble permanecem sem ligação completa à UI.
 
 As referências não substituem testes próprios. Toda implementação no motor deve ter testes unitários e, quando alcançar hardware real, testes de integração no Android.
 
