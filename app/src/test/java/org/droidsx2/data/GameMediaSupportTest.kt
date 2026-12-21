@@ -48,6 +48,19 @@ class GameMediaSupportTest {
     }
 
     @Test
+    fun compressedUriWithQueryUsesBridgeAndKeepsOriginalQuery() {
+        val original = "content://provider/document/game.chd?token=read"
+        val bridge = GameMediaSupport.nativeLaunchUri("game.chd", original)
+        val token = bridge.removePrefix("content://media.droidsx2/").substringBefore('/')
+
+        assertEquals(
+            original,
+            String(Base64.getUrlDecoder().decode(token), StandardCharsets.UTF_8)
+        )
+        assertTrue(bridge.endsWith("/disc.chd"))
+    }
+
+    @Test
     fun flatImagesKeepTheirOriginalUri() {
         val original = "content://provider/document/opaque-id"
         assertEquals(original, GameMediaSupport.nativeLaunchUri("game.iso", original))
