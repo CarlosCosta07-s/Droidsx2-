@@ -530,7 +530,6 @@ void testDma2SharesIopCycleBudgetFairlyWithDma9AndDma10() {
     IopMemoryBus bus(memory);
     constexpr std::uint32_t dma9Tag = 0x1000U;
     constexpr std::uint32_t dma9Source = 0x2000U;
-    constexpr std::uint32_t dma9TagPayload = 0x3000U;
     constexpr std::uint32_t dma10Destination = 0x4000U;
     constexpr std::uint32_t dma2Source = 0x5000U;
 
