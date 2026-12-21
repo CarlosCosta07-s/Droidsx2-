@@ -178,7 +178,6 @@ void EeCop0::advanceCycles(std::uint64_t cycles) noexcept {
         return;
     }
     eeCycles_ += cycles;
-    updatePerformanceCounters();
 
     const std::uint32_t status = registers_[Status];
     // Match the currently used reference's timer event gate:
@@ -361,6 +360,7 @@ EeExceptionResult EeCop0::enterException(
         return {false, false, true, currentPc};
     }
 
+    updatePerformanceCounters();
     const bool nested = (status & kStatusExl) != 0U;
     std::uint32_t cause = registers_[Cause];
     cause &= ~(kCauseExceptionCodeMask | kCauseBranchDelayMask);
@@ -405,6 +405,7 @@ EeExceptionResult EeCop0::enterErrorLevelException(
         return {false, false, true, currentPc};
     }
 
+    updatePerformanceCounters();
     constexpr std::uint32_t kErrorCodeShift = 16U;
     constexpr std::uint32_t kResetNmiVector = 0xBFC00000U;
     constexpr std::uint32_t kErrorNormalBase = 0x80000000U;
@@ -450,6 +451,7 @@ EeExceptionResult EeCop0::enterErrorLevelException(
 }
 
 EeEretResult EeCop0::returnFromException() noexcept {
+    updatePerformanceCounters();
     std::uint32_t status = registers_[Status];
     if ((status & kStatusErl) != 0U) {
         status &= ~kStatusErl;

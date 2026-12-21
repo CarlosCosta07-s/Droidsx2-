@@ -56,6 +56,7 @@ Prioridade inicial: estado da CPU, decodificação/execução, memória, TLB, CO
 - [x] Estado inicial R5900, interpretador parcial e barramento EE próprio.
 - [x] Preservar a regra de destino nulo de MFC0: leituras para `$zero` não atualizam registradores normais/PCRs, mas `MFC0 Count` ainda materializa o contador.
 - [x] Tratar `MFC0/MTC0 rd=24` como no-op de compatibilidade: preservar Rt e não criar estado gravável para o registrador de depuração.
+- [x] Materializar os contadores de desempenho por diferença de ciclos em leituras/escritas arquiteturais e nas transições EXL/ERL; aplicar o incremento mínimo somente quando a diferença real for zero, sem somar um ciclo extra a cada tick do scheduler.
 - [x] Implementar `PCCR/PCR0/PCR1` do EE: seletores MFC0/MTC0, CTE, filtros KSU/EXL/ERL, eventos que a referência contabiliza como ciclos, atualização mínima de um ciclo e wrap de 32 bits. Os demais eventos continuam sem contagem e overflow não gera exceção, conforme o comportamento efetivamente implementado pela referência fixada; o relógio continua provisório (um ciclo por passo).
 - [x] Atualizar as linhas INTC/DMAC de `Cause.IP` com o estado atual dos dispositivos na entrada da interrupção, removendo linhas externas obsoletas e preservando IP0/IP1 de software e o IP7 do timer.
 - [x] Implementar escrita de `MTC0 Config` no COP0 próprio: preservar os bits graváveis, limpar a faixa somente-leitura `0xFC0` e forçar o padrão fixo `0x440`, com testes para valores de entrada extremos e arbitrários.

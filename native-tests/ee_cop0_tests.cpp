@@ -54,8 +54,8 @@ void testPerformanceCountersCountReferenceEventModesAndWrap() {
             kCte | kKernelPcr0 | (event << kEvent0Shift);
         cop0.writePerformanceRegister(0U, pccr);
         cop0.advanceCycles(2U);
-        check(cop0.readPerformanceRegister(1U) == 3U,
-              "supported reference event modes count cycles with a minimum one-cycle read update");
+        check(cop0.readPerformanceRegister(1U) == 2U,
+              "supported reference event modes count the elapsed cycles without an extra read cycle");
     }
 
     constexpr std::uint32_t unsupportedEvents[] = {
@@ -80,8 +80,68 @@ void testPerformanceCountersCountReferenceEventModesAndWrap() {
         0U, kCte | kKernelPcr0 | (1U << kEvent0Shift));
     wrapping.writePerformanceRegister(1U, 0xFFFFFFFEU);
     wrapping.advanceCycles(3U);
-    check(wrapping.readPerformanceRegister(1U) == 2U,
-          "PCR0 wraps at 32 bits and retains the reference minimum increment on read");
+    check(wrapping.readPerformanceRegister(1U) == 1U,
+          "PCR0 wraps at 32 bits after exactly three elapsed cycles");
+}
+
+void testPerformanceCountersApplyMinimumOnlyForZeroElapsedCycles() {
+    using namespace droidsx2::core::ps2;
+    constexpr std::uint32_t kPccr =
+        (1U << 31U) | (1U << 2U) | (1U << 5U); // CTE, K0, event 1.
+
+    EeCop0 cop0;
+    cop0.reset();
+    cop0.writeRegister(EeCop0::Status, 0U);
+    cop0.writePerformanceRegister(0U, kPccr);
+
+    check(cop0.readPerformanceRegister(1U) == 1U,
+          "PCR0 advances by the reference minimum when no cycle elapsed");
+    check(cop0.readPerformanceRegister(1U) == 2U,
+          "a second same-cycle PCR0 read advances by one, not by a scheduler tick");
+    cop0.advanceCycles(3U);
+    check(cop0.readPerformanceRegister(1U) == 5U,
+          "PCR0 adds only the three actual cycles after the two minimum updates");
+}
+
+void testPerformanceCountersCloseIntervalsBeforeExceptionLevelChanges() {
+    using namespace droidsx2::core::ps2;
+    constexpr std::uint32_t kCte = 1U << 31U;
+    constexpr std::uint32_t kKernelPcr0 = 1U << 2U;
+    constexpr std::uint32_t kExlPcr0 = 1U << 1U;
+    constexpr std::uint32_t kEvent1 = 1U << 5U;
+
+    EeCop0 normal;
+    normal.reset();
+    normal.writeRegister(EeCop0::Status, 0U);
+    normal.writePerformanceRegister(0U, kCte | kKernelPcr0 | kEvent1);
+    normal.advanceCycles(5U);
+    const EeExceptionResult entered = normal.enterException(
+        EeExceptionCode::Syscall, 0x80001000U, false);
+    check(entered.entered, "normal EE exception changes the current counter mode");
+    check(normal.readPerformanceRegister(1U) == 5U,
+          "cycles before EXL entry are counted using the pre-exception Kernel mode");
+
+    EeCop0 exceptionLevel;
+    exceptionLevel.reset();
+    exceptionLevel.writeRegister(EeCop0::Status, EeCop0::kStatusExl);
+    exceptionLevel.writePerformanceRegister(0U, kCte | kExlPcr0 | kEvent1);
+    exceptionLevel.advanceCycles(4U);
+    const EeEretResult returned = exceptionLevel.returnFromException();
+    check(returned.returned && !returned.returnedFromErrorLevel,
+          "ERET leaves EXL after closing the counter interval");
+    check(exceptionLevel.readPerformanceRegister(1U) == 4U,
+          "cycles in EXL are counted before ERET changes the privilege gate");
+
+    EeCop0 errorLevel;
+    errorLevel.reset();
+    errorLevel.writeRegister(EeCop0::Status, 0U);
+    errorLevel.writePerformanceRegister(0U, kCte | kKernelPcr0 | kEvent1);
+    errorLevel.advanceCycles(6U);
+    const EeExceptionResult errorEntered = errorLevel.enterErrorLevelException(
+        EeErrorExceptionCode::PerformanceCounter, 0x80002000U, false);
+    check(errorEntered.entered, "performance error entry changes the counter to ERL");
+    check(errorLevel.readPerformanceRegister(1U) == 6U,
+          "cycles before ERL entry are counted using the pre-error Kernel mode");
 }
 
 void testPerformanceCountersHonorKsuExlAndErl() {
@@ -94,8 +154,8 @@ void testPerformanceCountersHonorKsuExlAndErl() {
     user.writeRegister(EeCop0::Status, 2U << 3U); // User mode.
     user.writePerformanceRegister(0U, kCte | (1U << 4U) | kEvent0);
     user.advanceCycles(4U);
-    check(user.readPerformanceRegister(1U) == 5U,
-          "PCCR U0 enables PCR0 during User mode");
+    check(user.readPerformanceRegister(1U) == 4U,
+          "PCCR U0 counts the four elapsed User-mode cycles");
 
     EeCop0 wrongMode;
     wrongMode.reset();
@@ -117,8 +177,8 @@ void testPerformanceCountersHonorKsuExlAndErl() {
     exl.writeRegister(EeCop0::Status, EeCop0::kStatusExl);
     exl.writePerformanceRegister(0U, kCte | (1U << 1U) | kEvent0);
     exl.advanceCycles(4U);
-    check(exl.readPerformanceRegister(1U) == 5U,
-          "PCCR EXL0 enables PCR0 during Level 1 exception handling");
+    check(exl.readPerformanceRegister(1U) == 4U,
+          "PCCR EXL0 counts the four elapsed exception-level cycles");
 }
 
 void testConfigWritePreservesFixedHardwareFields() {
@@ -555,6 +615,8 @@ void testCompareTimerHonorsMaskAndReferencePollingWindow() {
 }
 
 int main() {
+    testPerformanceCountersApplyMinimumOnlyForZeroElapsedCycles();
+    testPerformanceCountersCloseIntervalsBeforeExceptionLevelChanges();
     testHardwareInterruptCauseTracksCurrentDeviceLines();
     testPerformanceRegisterSelectorsAndWrites();
     testPerformanceCountersCountReferenceEventModesAndWrap();
