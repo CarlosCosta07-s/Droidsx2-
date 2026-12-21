@@ -9,6 +9,7 @@ import android.view.Surface;
 
 import org.droidsx2.engine.AndroidRumbleFeedback;
 import org.droidsx2.engine.NativeBridge;
+import org.libsdl.app.Droidsx2SDLBridge;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -56,6 +57,10 @@ public final class NativeApp {
             throw new IllegalStateException("Não foi possível preparar os recursos Android do núcleo.", error);
         }
         initialize(dataPath, biosFolder, Build.VERSION.SDK_INT);
+
+        // Match the working ARMSX2 Android host: after NativeApp.initialize(),
+        // bind SDL3's Java controller callbacks and create its Android handlers.
+        Droidsx2SDLBridge.initializeControllerRuntime();
         initialized = true;
     }
 

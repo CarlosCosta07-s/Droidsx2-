@@ -1,5 +1,6 @@
 import org.gradle.api.GradleException
 import org.gradle.api.tasks.Exec
+import org.gradle.api.tasks.compile.JavaCompile
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -86,6 +87,21 @@ tasks.configureEach {
 
 
 val armsx2Root = rootProject.layout.projectDirectory.dir("external/ARMSX2")
+
+// SDL3 is part of the integrated ARMSX2 native runtime. Its Android JNI_OnLoad
+// registers callbacks against these Java classes; compiling only libSDL3.so/.a
+// without the matching Java host leaves those registrations unresolved.
+val armsx2SdlJavaSources = fileTree(
+    armsx2Root.dir("platforms/android/app/src/main/java").asFile
+) {
+    include("org/libsdl/app/**/*.java")
+}
+tasks.withType<JavaCompile>().configureEach {
+    if (!name.contains("UnitTest") && !name.contains("AndroidTest")) {
+        source(armsx2SdlJavaSources)
+    }
+}
+
 val generateArmsx2SharedResources by tasks.registering(Sync::class) {
     from(armsx2Root.dir("bin/resources")) {
         exclude("shaders/**")
