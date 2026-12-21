@@ -160,7 +160,7 @@ std::uint32_t EeCop0::readPerformanceRegister(std::uint8_t selector) noexcept {
     // An even selector reads PCCR. Bit 1 and the remaining selector bits are
     // ignored by the reference for this read path.
     if ((selector & 1U) == 0U) {
-        return performanceControl_;
+        return performanceRegisters_[0];
     }
 
     updatePerformanceCounters();

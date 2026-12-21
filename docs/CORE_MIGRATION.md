@@ -62,6 +62,7 @@ Prioridade inicial: estado da CPU, decodificação/execução, memória, TLB, CO
 - [x] Implementar `PCCR/PCR0/PCR1` do EE: seletores MFC0/MTC0, CTE, filtros KSU/EXL/ERL, eventos que a referência contabiliza como ciclos, atualização mínima de um ciclo e wrap de 32 bits. Os demais eventos continuam sem contagem e overflow não gera exceção, conforme o comportamento efetivamente implementado pela referência fixada; o relógio continua provisório (um ciclo por passo).
 - [x] Ao entrar em uma exceção normal, substituir `Cause` pelo novo código; na entrada de interrupção, gravar somente as linhas IP fornecidas pelo evento atual (INTC/DMAC ou timer), sem carregar bits IP antigos. A mesma atribuição de 16 bits baixos limpa `Cause.CE` na exceção Coprocessor Unusable, como na revisão fixada. A arbitragem também respeita a ordem observada: INTC/DMAC primeiro e timer depois, com entrada aninhada se ambos vencerem no mesmo teste de evento.
 - [x] Implementar escrita de `MTC0 Config` no COP0 próprio: preservar os bits graváveis, limpar a faixa somente-leitura `0xFC0` e forçar o padrão fixo `0x440`, com testes para valores de entrada extremos e arbitrários.
+- [x] Preparar o COP0 próprio para usar os bancos de registradores/performance e os ciclos pertencentes à CPU hospedeira, sem criar um segundo estado; teste nativo confirma leitura/escrita diretamente sobre o mesmo armazenamento.
 - [x] Implementar `Count/Compare` no COP0 próprio: leitura MFC0 sincroniza ciclos, escrita MTC0 Count reposiciona a base, IP7 é reconhecido na fronteira de instrução e o timer preserva a janela observada de 1000 ciclos do backend de referência; o relógio global ainda avança provisoriamente um ciclo por passo do interpretador.
 - [x] Avançar `Count` no ciclo de eventos mesmo com IE/EIE desabilitados ou EXL/ERL ativos. Na revisão fixada, IM7 controla o evento do timer e seu `cpuException` não é bloqueado por IE/EIE (EXL gera entrada aninhada; ERL segue o vetor de reset/NMI `0xBFC00000`); INTC/DMAC continuam sujeitos às máscaras globais.
 - [x] RAM, scratchpad, BIOS principal, TLB de 48 entradas e primeiro banco COP0.
@@ -75,7 +76,6 @@ Prioridade inicial: estado da CPU, decodificação/execução, memória, TLB, CO
 ### Etapa 2 — IOP/R3000A
 
 - [x] Memória IOP e primeira fatia do interpretador próprio.
-- [x] Criar uma ligação de COP0 sem banco duplicado: `EeCop0` pode operar diretamente sobre os arrays de registradores/performance e os contadores de ciclo pertencentes ao runtime ativo; teste nativo confirma que leituras/escritas alteram a mesma memória do host.
 - [ ] Completar ISA, exceções, timers, IRQs, hardware page e DMA IOP.
 - [ ] Integrar o IOP próprio com SIF/DMA e EE sem manter estados paralelos.
 - [ ] Substituir o R3000A upstream no caminho ativo.

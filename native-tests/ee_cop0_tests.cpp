@@ -1,6 +1,7 @@
 #include "droidsx2/core/ps2/ee_cop0.hpp"
 #include "droidsx2/core/ps2/ee_tlb.hpp"
 
+#include <array>
 #include <cstdint>
 #include <iostream>
 
