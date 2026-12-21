@@ -183,9 +183,15 @@ android {
 
     sourceSets {
         named("main") {
-            java.srcDir(layout.buildDirectory.dir("generated/armsx2SdlJava").get().asFile)
-            assets.srcDir(layout.buildDirectory.dir("generated/armsx2SharedResources").get().asFile)
-            assets.srcDir(layout.buildDirectory.dir("generated/armsx2LicenseDocs").get().asFile)
+            java.directories.add(
+                layout.buildDirectory.dir("generated/armsx2SdlJava").get().asFile.absolutePath
+            )
+            assets.directories.add(
+                layout.buildDirectory.dir("generated/armsx2SharedResources").get().asFile.absolutePath
+            )
+            assets.directories.add(
+                layout.buildDirectory.dir("generated/armsx2LicenseDocs").get().asFile.absolutePath
+            )
         }
     }
 
