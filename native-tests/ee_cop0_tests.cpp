@@ -117,9 +117,10 @@ void testPerformanceCountersCloseIntervalsBeforeExceptionLevelChanges() {
     normal.advanceCycles(5U);
     const EeExceptionResult entered = normal.enterException(
         EeExceptionCode::Syscall, 0x80001000U, false);
-    check(entered.entered, "normal EE exception changes the current counter mode");
-    check(normal.readPerformanceRegister(1U) == 5U,
-          "cycles before EXL entry are counted using the pre-exception Kernel mode");
+    check(entered.entered, "normal EE exception changes the exception level");
+    normal.advanceCycles(1U); // Account for the exception-entry instruction step.
+    check(normal.readPerformanceRegister(1U) == 6U,
+          "K0 remains enabled during EXL and the exception-entry cycle is counted");
 
     EeCop0 exceptionLevel;
     exceptionLevel.reset();
