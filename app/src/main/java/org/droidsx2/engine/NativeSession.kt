@@ -226,6 +226,10 @@ object NativeSession {
 
     private fun finishSession(message: String) {
         mainHandler.post {
+            // Native rumble uses a repeating Android waveform. Always stop it when
+            // the VM exits, including boot failures where no final zero-motor event
+            // is guaranteed to reach the frontend.
+            AndroidRumbleFeedback.stop()
             status.value = message
             isRunning.value = false
             isPaused.value = false
