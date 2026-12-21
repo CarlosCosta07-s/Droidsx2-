@@ -94,7 +94,7 @@ void testLargestSupportedPageMask() {
     EeTlbEntry entry{};
     entry.pageMask = 0x01FFE000U; // Mask=0xFFF: 4096 pages per half.
     entry.entryHi = 0x20000000U;
-    entry.entryLo0 = (0xABCDEU << 6U) | (1U << 1U);
+    entry.entryLo0 = (0xABC00U << 6U) | (1U << 1U);
     EeTlbMappingPlan plan{};
 
     check(EeTlb::buildMappingPlan(entry, plan),
