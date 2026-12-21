@@ -128,6 +128,72 @@ void testScratchpadUsesSingleSixteenKiBMapping() {
           "scratchpad is not split into ordinary EntryLo page ranges");
 }
 
+void testCachePlanMatchesCacheEntryContract() {
+    using namespace droidsx2::core::ps2;
+
+    EeTlbEntry entry{};
+    entry.pageMask = 0x00006000U;
+    entry.entryHi = 0x0123402AU;
+    entry.entryLo0 = (0x00123U << 6U) | (3U << 3U) | (1U << 1U);
+    entry.entryLo1 = (0x00456U << 6U) | (2U << 3U) | (1U << 1U);
+
+    EeTlbCachePlan plan{};
+    check(EeTlb::buildCachePlan(entry, plan) && plan.enabled,
+          "valid C=3 half inserts a fastmem record");
+    check(plan.cacheEnabled0 == 0xFFFFFFFFU && plan.cacheEnabled1 == 0U,
+          "cache masks reflect each EntryLo C field");
+    check(plan.physicalBase0 == 0x00120000U &&
+              plan.physicalBase1 == 0x00454000U,
+          "cache PFNs are aligned by PageMask");
+    check(plan.pageMaskBytes == 0x00003FFFU,
+          "PageMask expands to the reference byte mask");
+}
+
+void testCachePlanPreservesCBitWithoutValidityMasking() {
+    using namespace droidsx2::core::ps2;
+
+    EeTlbEntry entry{};
+    entry.entryLo0 = (0x00011U << 6U) | (3U << 3U); // C=3, V=0.
+    entry.entryLo1 = (0x00022U << 6U) | (3U << 3U) | (1U << 1U);
+
+    EeTlbCachePlan plan{};
+    check(EeTlb::buildCachePlan(entry, plan) && plan.enabled,
+          "one valid cached half enables insertion");
+    check(plan.cacheEnabled0 == 0xFFFFFFFFU &&
+              plan.cacheEnabled1 == 0xFFFFFFFFU,
+          "both masks preserve C bits even when one V bit is clear");
+}
+
+void testCachePlanEarlyExitAndScratchpad() {
+    using namespace droidsx2::core::ps2;
+
+    EeTlbEntry entry{};
+    entry.pageMask = 0x00002000U; // Invalid, but no valid cached half.
+    entry.entryLo0 = (3U << 3U); // C=3, V=0.
+    EeTlbCachePlan plan{};
+    check(EeTlb::buildCachePlan(entry, plan) && !plan.enabled,
+          "no eligible half exits before PageMask conversion");
+
+    entry.entryLo1 = (3U << 3U) | (1U << 1U);
+    entry.entryLo0 |= (1U << 31U);
+    check(EeTlb::buildCachePlan(entry, plan) && !plan.enabled,
+          "scratchpad entries do not enter the fastmem cache table");
+}
+
+void testCachePlanLargestPageMask() {
+    using namespace droidsx2::core::ps2;
+
+    EeTlbEntry entry{};
+    entry.pageMask = 0x01FFE000U;
+    entry.entryLo0 = (0xABCDEU << 6U) | (3U << 3U) | (1U << 1U);
+    EeTlbCachePlan plan{};
+    check(EeTlb::buildCachePlan(entry, plan) && plan.enabled,
+          "largest supported cached PageMask is accepted");
+    check(plan.pageMaskBytes == 0x00FFFFFFU &&
+              plan.physicalBase0 == 0xAB000000U,
+          "large cached pages preserve byte-mask and PFN alignment");
+}
+
 void testInvalidPageMaskClearsPlanAndFails() {
     using namespace droidsx2::core::ps2;
 
@@ -153,6 +219,10 @@ int main() {
     testBasePageMaskAndEmptyEntry();
     testLargestSupportedPageMask();
     testScratchpadUsesSingleSixteenKiBMapping();
+    testCachePlanMatchesCacheEntryContract();
+    testCachePlanPreservesCBitWithoutValidityMasking();
+    testCachePlanEarlyExitAndScratchpad();
+    testCachePlanLargestPageMask();
     testInvalidPageMaskClearsPlanAndFails();
 
     if (failures != 0) {

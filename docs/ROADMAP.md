@@ -45,6 +45,7 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [ ] Validar no APK Android e em aparelho ARM64 o caminho de `ERET` migrado.
 - [ ] Validar no APK Android e em aparelho ARM64 os caminhos `EI/DI` migrados.
 - [x] Migrar o cálculo de `MapTLB/UnmapTLB` para o plano Droidsx2 consumido pelo runtime Android; preservar publicação VTLB, buffer SPR, fastmem e invalidação de blocos como callbacks host até a substituição própria da memória.
+- [x] Migrar o cálculo de `CacheTLBEntry` para o plano próprio, mantendo host apenas a inserção/remoção da tabela fastmem.
 - [ ] Substituir a publicação de páginas VTLB/fastmem e a invalidação JIT por caminhos próprios testados, incluindo aliases e scratchpad de 16 KiB.
 - [x] Converter falhas do barramento em exceções TLB, AdEL/AdES e IBE/DBE.
 - [x] Implementar entrada em exceções de nível 0/1: BadVAddr, Context, EntryHi, Cause, EPC, EXL, BEV, delay slot e vetores refill/general.

@@ -152,6 +152,43 @@ bool EeTlb::buildMappingPlan(const EeTlbEntry& entry,
     return true;
 }
 
+bool EeTlb::buildCachePlan(const EeTlbEntry& entry,
+                            EeTlbCachePlan& plan) noexcept {
+    plan = {};
+
+    // Match CacheTLBEntry's early exits: SPR is never cached and PageMask
+    // conversion is skipped unless one valid half has C==3.
+    if ((entry.entryLo0 & kEntryLoScratchpad) != 0U) {
+        return true;
+    }
+
+    const bool valid0 = (entry.entryLo0 & kEntryLoValid) != 0U;
+    const bool valid1 = (entry.entryLo1 & kEntryLoValid) != 0U;
+    const bool cached0 = entryLoCacheMode(entry.entryLo0) == kCacheCached;
+    const bool cached1 = entryLoCacheMode(entry.entryLo1) == kCacheCached;
+    if (!((valid0 && cached0) || (valid1 && cached1))) {
+        return true;
+    }
+
+    std::uint32_t pageMask = 0;
+    std::uint32_t pageShift = 0;
+    if (!decodePageMask(entry.pageMask, pageMask, pageShift)) {
+        return false;
+    }
+
+    plan.enabled = true;
+    // Once an entry qualifies, the upstream stores the two C bits
+    // independently; it does not mask them by their respective V bits.
+    plan.cacheEnabled0 = cached0 ? ~std::uint32_t{0} : 0U;
+    plan.cacheEnabled1 = cached1 ? ~std::uint32_t{0} : 0U;
+    plan.physicalBase0 =
+        (entryLoPfn(entry.entryLo0) & ~pageMask) << 12U;
+    plan.physicalBase1 =
+        (entryLoPfn(entry.entryLo1) & ~pageMask) << 12U;
+    plan.pageMaskBytes = (1U << pageShift) - 1U;
+    return true;
+}
+
 bool EeTlb::writeIndexed(std::uint32_t index, const EeTlbEntry& entry) noexcept {
     if (index >= kEntryCount) {
         return false;

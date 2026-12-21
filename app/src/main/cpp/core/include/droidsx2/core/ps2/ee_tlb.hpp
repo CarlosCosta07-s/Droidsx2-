@@ -63,6 +63,20 @@ struct EeTlbMappingPlan final {
     std::uint8_t rangeCount = 0;
 };
 
+/**
+ * Data consumed by the host fastmem/cache lookup table for one TLB slot.
+ * The masks intentionally mirror the reference: each C bit is recorded even
+ * if its V bit is clear, once the other half qualifies the entry for insertion.
+ */
+struct EeTlbCachePlan final {
+    bool enabled = false;
+    std::uint32_t cacheEnabled0 = 0;
+    std::uint32_t cacheEnabled1 = 0;
+    std::uint32_t physicalBase0 = 0;
+    std::uint32_t physicalBase1 = 0;
+    std::uint32_t pageMaskBytes = 0;
+};
+
 /** Owns the 48 architecturally visible R5900 TLB entries. */
 class EeTlb final {
 public:
@@ -84,6 +98,13 @@ public:
      */
     static bool buildMappingPlan(const EeTlbEntry& entry,
                                  EeTlbMappingPlan& plan) noexcept;
+
+    /**
+     * Build the fastmem cache record. Unsupported PageMask on a cached entry
+     * returns false so the runtime can retain the original fallback.
+     */
+    static bool buildCachePlan(const EeTlbEntry& entry,
+                               EeTlbCachePlan& plan) noexcept;
 
     /** Rejects invalid PageMask encodings and out-of-range indices. */
     bool writeIndexed(std::uint32_t index, const EeTlbEntry& entry) noexcept;

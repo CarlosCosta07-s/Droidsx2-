@@ -115,6 +115,38 @@ extern "C" bool Droidsx2RuntimeBuildTlbMappingPlan(
     return true;
 }
 
+extern "C" bool Droidsx2RuntimeBuildTlbCachePlan(
+    std::uint32_t pageMask,
+    std::uint32_t entryHi,
+    std::uint32_t entryLo0,
+    std::uint32_t entryLo1,
+    std::uint32_t* outputWords) {
+    constexpr std::uint32_t kOutputWordCount = 6U;
+    if (outputWords == nullptr) {
+        return false;
+    }
+    for (std::uint32_t index = 0; index < kOutputWordCount; ++index) {
+        outputWords[index] = 0U;
+    }
+
+    droidsx2::core::ps2::EeTlbCachePlan plan{};
+    const droidsx2::core::ps2::EeTlbEntry entry{
+        pageMask, entryHi, entryLo0, entryLo1
+    };
+    if (!droidsx2::core::ps2::EeTlb::buildCachePlan(entry, plan)) {
+        return false;
+    }
+
+    // [enabled, cacheMask0, cacheMask1, PFN0, PFN1, PageMask-in-bytes].
+    outputWords[0] = plan.enabled ? 1U : 0U;
+    outputWords[1] = plan.cacheEnabled0;
+    outputWords[2] = plan.cacheEnabled1;
+    outputWords[3] = plan.physicalBase0;
+    outputWords[4] = plan.physicalBase1;
+    outputWords[5] = plan.pageMaskBytes;
+    return true;
+}
+
 extern "C" void Droidsx2RuntimeProbeTlb(
     const std::uint32_t* entryWords,
     std::uint32_t entryCount) {
