@@ -10,7 +10,7 @@ if(NOT EXISTS "${_droids2_upstream_cop0}")
 endif()
 
 file(READ "${_droids2_upstream_cop0}" _droids2_cop0_source)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V6" _droids2_patch_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V7" _droids2_patch_marker)
 if(NOT _droids2_patch_marker EQUAL -1)
     message(STATUS "Droidsx2 COP0 migration patch already applied.")
     return()
@@ -20,11 +20,13 @@ string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V2" _droids2_prev
 string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V3" _droids2_previous_v3_marker)
 string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V4" _droids2_previous_v4_marker)
 string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V5" _droids2_previous_v5_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V6" _droids2_previous_v6_marker)
 if(NOT _droids2_previous_v1_marker EQUAL -1 OR
    NOT _droids2_previous_v2_marker EQUAL -1 OR
    NOT _droids2_previous_v3_marker EQUAL -1 OR
    NOT _droids2_previous_v4_marker EQUAL -1 OR
-   NOT _droids2_previous_v5_marker EQUAL -1)
+   NOT _droids2_previous_v5_marker EQUAL -1 OR
+   NOT _droids2_previous_v6_marker EQUAL -1)
     set(_droids2_previous_patch_marker 0)
 else()
     set(_droids2_previous_patch_marker -1)
@@ -58,7 +60,7 @@ set(_droids2_new_includes [=[
 #include "Common.h"
 #include "COP0.h"
 
-// DROIDSX2_COP0_MIGRATION_V6
+// DROIDSX2_COP0_MIGRATION_V7
 extern "C" bool Droidsx2RuntimeBindCop0(
     u32* registers, u32* performanceRegisters,
     u64* eeCycles, u64* lastCop0Cycle, u64* lastPerformanceCycles);
@@ -119,9 +121,9 @@ else()
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V1" "DROIDSX2_COP0_MIGRATION_V6"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V1" "DROIDSX2_COP0_MIGRATION_V7"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V2" "DROIDSX2_COP0_MIGRATION_V6"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V2" "DROIDSX2_COP0_MIGRATION_V7"
         _droids2_cop0_source "${_droids2_cop0_source}")
     string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeSetExtendedInterruptEnable" _ei_di_declaration)
     if(_ei_di_declaration EQUAL -1)
@@ -132,16 +134,19 @@ else()
 
     string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeBuildTlbMappingPlan" _tlb_mapping_plan_declaration)
     if(_tlb_mapping_plan_declaration EQUAL -1)
-        string(REPLACE "${decl}"
-            "${decl}\nextern \"C\" bool Droidsx2RuntimeBuildTlbMappingPlan(u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);"
+        set(_droids2_normalize_declaration "extern \"C\" void Droidsx2RuntimeNormalizeTlbEntry(u32* entryLo0, u32* entryLo1);")
+        string(REPLACE "${_droids2_normalize_declaration}"
+            "${_droids2_normalize_declaration}\nextern \"C\" bool Droidsx2RuntimeBuildTlbMappingPlan(u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);"
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V5" "DROIDSX2_COP0_MIGRATION_V6"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V5" "DROIDSX2_COP0_MIGRATION_V7"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V4" "DROIDSX2_COP0_MIGRATION_V6"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V6" "DROIDSX2_COP0_MIGRATION_V7"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V3" "DROIDSX2_COP0_MIGRATION_V6"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V4" "DROIDSX2_COP0_MIGRATION_V7"
+        _droids2_cop0_source "${_droids2_cop0_source}")
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V3" "DROIDSX2_COP0_MIGRATION_V7"
         _droids2_cop0_source "${_droids2_cop0_source}")
 endif()
 
@@ -229,6 +234,8 @@ void MapTLB(const tlbs& t, int i)
     {
         if (mappingPlan[0] != 0U)
         {
+            if (mappingPlan[1] != 0x70000000U)
+                Console.Warning("COP0: Mapping Scratchpad to non-default address 0x%08X", mappingPlan[1]);
             vtlb_VMapBuffer(
                 mappingPlan[1], eeMem->Scratch, mappingPlan[2]);
         }
@@ -371,7 +378,6 @@ void UnmapTLB(const tlbs& t, int i)
             }
         }
     }
-}
 ]=])
 _droids2_replace_between(
     _droids2_cop0_source
