@@ -316,6 +316,66 @@ void testTlbMissDuringBranchDelay() {
           "delay-slot TLB miss enters bootstrap refill vector");
 }
 
+
+void testCop0CountMfc0AndMtc0Instructions() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const std::uint32_t mtc0Count =
+        (0x10U << 26U) | (0x04U << 21U) | (1U << 16U) |
+        (static_cast<std::uint32_t>(EeCop0::Count) << 11U);
+    const std::uint32_t mfc0Count =
+        (0x10U << 26U) | (0x00U << 21U) | (2U << 16U) |
+        (static_cast<std::uint32_t>(EeCop0::Count) << 11U);
+    const std::uint32_t program[] = {mtc0Count, mfc0Count};
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[1].low = 100U;
+
+    cop0.advanceCycles(10U);
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "MTC0 Count executes through the EE interpreter");
+    check(cop0.readRegister(EeCop0::Count) == 100U,
+          "MTC0 Count resets the Count cycle baseline");
+    cop0.advanceCycles(1U);
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "MFC0 Count executes through the EE interpreter");
+    check(interpreter.state().gpr[2].low == 101U,
+          "MFC0 Count returns elapsed EE cycles with the reference minimum increment");
+}
+
+void testCop0TimerInterruptIsSampledAtInstructionBoundary() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const std::uint32_t program[] = {
+        0x2401002AU, // ADDIU r1,r0,42; should not retire when timer IRQ is pending
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    cop0.writeRegister(
+        EeCop0::Status,
+        EeCop0::kStatusInterruptEnable |
+        EeCop0::kStatusExtendedInterruptEnable |
+        EeCop0::kStatusTimerInterruptEnable);
+    cop0.writeRegister(EeCop0::Compare, 1U);
+    cop0.advanceCycles(1U);
+
+    const EeStepResult result = interpreter.step();
+    check(result.status == EeStepStatus::Exception &&
+              result.pcAfter == 0x80000200U,
+          "pending Count/Compare timer is taken before the next EE instruction");
+    check(interpreter.state().gpr[1].low == 0U &&
+              cop0.readRegister(EeCop0::Epc) == 0x80000000U,
+          "timer interrupt prevents the next instruction from retiring");
+}
+
 void testCop0MovesAndEret() {
     EeMemory memory;
     EeCop0 cop0;
@@ -2839,6 +2899,8 @@ void testVu0CoprocessorUnusableReportsCop2() {
 } // namespace
 
 int main() {
+    testCop0CountMfc0AndMtc0Instructions();
+    testCop0TimerInterruptIsSampledAtInstructionBoundary();
     testIntegerArithmeticAndZeroRegister();
     testRealResetProbeUsesEeProcessorId();
     testBiosUsedPadduwMmi1Instruction();

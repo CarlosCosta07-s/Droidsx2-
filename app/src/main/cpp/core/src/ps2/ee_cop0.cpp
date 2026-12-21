@@ -25,6 +25,8 @@ constexpr std::uint32_t kBootstrapExceptionBase = 0xBFC00200U;
 
 void EeCop0::reset() noexcept {
     registers_.fill(0U);
+    eeCycles_ = 0U;
+    lastCop0Cycle_ = 0U;
     registers_[Random] = kLastTlbIndex;
     registers_[Wired] = 0U;
     registers_[Status] = 0x70400004U;
@@ -40,12 +42,66 @@ std::uint32_t EeCop0::readRegister(std::uint8_t index) const noexcept {
     return registers_[index];
 }
 
+void EeCop0::updateCount(bool forceMinimumOneCycle) noexcept {
+    std::uint64_t elapsed = eeCycles_ - lastCop0Cycle_;
+    if (elapsed == 0U && forceMinimumOneCycle) {
+        // The Android/PCSX2 reference advances Count by at least one on MFC0,
+        // even when two reads occur within the same published CPU cycle.
+        elapsed = 1U;
+    }
+    registers_[Count] += static_cast<std::uint32_t>(elapsed);
+    lastCop0Cycle_ = eeCycles_;
+}
+
+std::uint32_t EeCop0::readRegisterForCpu(std::uint8_t index) noexcept {
+    if (index == Count) {
+        updateCount(true);
+    }
+    return readRegister(index);
+}
+
+void EeCop0::advanceCycles(std::uint64_t cycles) noexcept {
+    if (cycles == 0U) {
+        return;
+    }
+    eeCycles_ += cycles;
+
+    const std::uint32_t status = registers_[Status];
+    // Match the currently used reference's timer event gate:
+    // IE=1, EIE=1, EXL=0 and ERL=0.
+    constexpr std::uint32_t kTimerEventGate =
+        kStatusInterruptEnable | kStatusExtendedInterruptEnable |
+        kStatusExl | kStatusErl;
+    if ((status & kTimerEventGate) !=
+            (kStatusInterruptEnable | kStatusExtendedInterruptEnable)) {
+        return;
+    }
+
+    updateCount(false);
+    if ((status & kStatusTimerInterruptEnable) == 0U) {
+        return;
+    }
+
+    const std::uint32_t count = registers_[Count];
+    const std::uint32_t compare = registers_[Compare];
+    // Keep the observed reference window for its timer poll. The general EE
+    // cycle model is still provisional (one cycle per interpreter step).
+    if (count >= compare &&
+        count < compare + kTimerCompareWindowCycles) {
+        registers_[Cause] |= kCauseTimerInterrupt;
+    }
+}
+
 bool EeCop0::writeRegister(std::uint8_t index, std::uint32_t value) noexcept {
     if (index >= kRegisterCount || index == Random || index == Prid) {
         return false;
     }
 
     switch (index) {
+    case Count:
+        registers_[Count] = value;
+        lastCop0Cycle_ = eeCycles_;
+        return true;
     case Index:
         registers_[Index] = (value & kTlbIndexMask) | (value & kIndexProbeFailure);
         return true;
@@ -287,22 +343,31 @@ bool EeCop0::hardwareInterruptsEnabled(
         (status & (kStatusExl | kStatusErl)) != 0U) {
         return false;
     }
-    return (status & pendingMask & kHardwareInterruptMask) != 0U;
+    const bool timerPending =
+        (status & kStatusTimerInterruptEnable) != 0U &&
+        (registers_[Cause] & kCauseTimerInterrupt) != 0U;
+    const bool devicePending =
+        (status & pendingMask & kHardwareInterruptMask) != 0U;
+    return timerPending || devicePending;
 }
 
 EeExceptionResult EeCop0::enterHardwareInterrupt(
     std::uint32_t pendingMask,
     std::uint32_t currentPc,
     bool inBranchDelaySlot) noexcept {
-    const std::uint32_t causeMask = pendingMask & kHardwareInterruptMask;
+    const bool timerPending =
+        (registers_[Status] & kStatusTimerInterruptEnable) != 0U &&
+        (registers_[Cause] & kCauseTimerInterrupt) != 0U;
+    const std::uint32_t causeMask =
+        (pendingMask & kHardwareInterruptMask) |
+        (timerPending ? kCauseTimerInterrupt : 0U);
     if (causeMask == 0U) {
         return {false, false, false, currentPc};
     }
 
-    // INTC and DMAC are distinct EE interrupt inputs. The selected source
-    // appears in Cause.IP while ExcCode remains the architectural interrupt
-    // exception code (zero).
-    registers_[Cause] = causeMask;
+    // INTC, DMAC and the EE timer occupy separate Cause.IP lines.
+    // Preserve the software interrupt request bits when updating device lines.
+    registers_[Cause] |= causeMask;
     return enterException(
         EeExceptionCode::Interrupt, currentPc, inBranchDelaySlot);
 }

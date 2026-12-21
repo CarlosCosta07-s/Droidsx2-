@@ -54,6 +54,7 @@ Uma função só conta como **substituída** quando é chamada pelo caminho de j
 Prioridade inicial: estado da CPU, decodificação/execução, memória, TLB, COP0, exceções, interrupções e relógio. O Droidsx2 já possui uma base própria, mas o interpretador ainda é parcial e não executa a sessão real do APK.
 
 - [x] Estado inicial R5900, interpretador parcial e barramento EE próprio.
+- [x] Implementar `Count/Compare` no COP0 próprio: leitura MFC0 sincroniza ciclos, escrita MTC0 Count reposiciona a base, IP7 é reconhecido na fronteira de instrução e o timer preserva a janela observada de 1000 ciclos do backend de referência; o relógio global ainda avança provisoriamente um ciclo por passo do interpretador.
 - [x] RAM, scratchpad, BIOS principal, TLB de 48 entradas e primeiro banco COP0.
 - [x] Subconjuntos inteiros, MMI, COP1/COP2 e exceções iniciais cobertos por testes próprios.
 - [ ] Completar a cobertura restante de instruções e os comportamentos de cache/temporização.

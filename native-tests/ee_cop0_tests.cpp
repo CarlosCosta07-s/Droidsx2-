@@ -299,7 +299,100 @@ void testEretErrorLevelAndBlockedEntry() {
 }
 } // namespace
 
+
+void testCountRegisterCycleAccountingAndWraparound() {
+    using namespace droidsx2::core::ps2;
+    EeCop0 cop0;
+    cop0.reset();
+
+    cop0.advanceCycles(10U);
+    check(cop0.readRegisterForCpu(EeCop0::Count) == 10U,
+          "MFC0 Count materializes elapsed EE cycles");
+    check(cop0.readRegisterForCpu(EeCop0::Count) == 11U,
+          "MFC0 Count advances by at least one when read in the same cycle");
+
+    check(cop0.writeRegister(EeCop0::Count, 0xFFFFFFFEU),
+          "MTC0 Count writes the 32-bit count and resets its cycle baseline");
+    cop0.advanceCycles(3U);
+    check(cop0.readRegisterForCpu(EeCop0::Count) == 1U,
+          "Count wraps naturally at 32 bits after its baseline is reset");
+}
+
+void testCompareTimerRaisesEeInterruptAtTheReferenceWindow() {
+    using namespace droidsx2::core::ps2;
+    EeCop0 cop0;
+    cop0.reset();
+    constexpr std::uint32_t kTimerEnabledStatus =
+        EeCop0::kStatusInterruptEnable |
+        EeCop0::kStatusExtendedInterruptEnable |
+        EeCop0::kStatusTimerInterruptEnable;
+    cop0.writeRegister(EeCop0::Status, kTimerEnabledStatus);
+    cop0.writeRegister(EeCop0::Compare, 3U);
+
+    cop0.advanceCycles(2U);
+    check(cop0.readRegister(EeCop0::Count) == 2U &&
+              (cop0.readRegister(EeCop0::Cause) &
+                   EeCop0::kCauseTimerInterrupt) == 0U,
+          "Count advances without an early Compare interrupt");
+
+    cop0.advanceCycles(1U);
+    check(cop0.readRegister(EeCop0::Count) == 3U &&
+              (cop0.readRegister(EeCop0::Cause) &
+                   EeCop0::kCauseTimerInterrupt) != 0U,
+          "Compare match raises the EE IP7 timer request");
+    check(cop0.hardwareInterruptsEnabled(0U),
+          "an enabled Count/Compare request is visible without INTC or DMAC");
+
+    constexpr std::uint32_t branchPc = 0x80001004U;
+    const EeExceptionResult interrupt =
+        cop0.enterHardwareInterrupt(0U, branchPc, true);
+    check(interrupt.entered && interrupt.vectorAddress == 0x80000200U,
+          "timer request enters the normal interrupt vector");
+    check(cop0.readRegister(EeCop0::Epc) == branchPc - 4U &&
+              (cop0.readRegister(EeCop0::Cause) &
+                   EeCop0::kCauseBranchDelay) != 0U,
+          "timer interrupt preserves branch-delay EPC semantics");
+    check((cop0.readRegister(EeCop0::Cause) &
+               EeCop0::kCauseTimerInterrupt) != 0U,
+          "timer IP7 remains visible in Cause after exception entry");
+}
+
+void testCompareTimerHonorsMaskAndReferencePollingWindow() {
+    using namespace droidsx2::core::ps2;
+    EeCop0 cop0;
+    cop0.reset();
+    constexpr std::uint32_t kTimerGateWithoutMask =
+        EeCop0::kStatusInterruptEnable |
+        EeCop0::kStatusExtendedInterruptEnable;
+    cop0.writeRegister(EeCop0::Status, kTimerGateWithoutMask);
+    cop0.writeRegister(EeCop0::Compare, 2U);
+    cop0.advanceCycles(2U);
+    check((cop0.readRegister(EeCop0::Cause) &
+               EeCop0::kCauseTimerInterrupt) == 0U,
+          "Compare does not request a timer interrupt when Status.IM7 is clear");
+
+    cop0.writeRegister(EeCop0::Status,
+        kTimerGateWithoutMask | EeCop0::kStatusTimerInterruptEnable);
+    cop0.advanceCycles(1U);
+    check((cop0.readRegister(EeCop0::Cause) &
+               EeCop0::kCauseTimerInterrupt) != 0U,
+          "enabling IM7 within the reference polling window exposes the pending compare");
+
+    EeCop0 expired;
+    expired.reset();
+    expired.writeRegister(EeCop0::Status,
+        kTimerGateWithoutMask | EeCop0::kStatusTimerInterruptEnable);
+    expired.writeRegister(EeCop0::Compare, 2U);
+    expired.advanceCycles(1002U);
+    check((expired.readRegister(EeCop0::Cause) &
+               EeCop0::kCauseTimerInterrupt) == 0U,
+          "the reference timer poll window does not raise after Compare plus 1000 cycles");
+}
+
 int main() {
+    testCountRegisterCycleAccountingAndWraparound();
+    testCompareTimerRaisesEeInterruptAtTheReferenceWindow();
+    testCompareTimerHonorsMaskAndReferencePollingWindow();
     testCacheModeNormalization();
     testCop0TlbInstructions();
     testTlbRefillExceptionAndEret();

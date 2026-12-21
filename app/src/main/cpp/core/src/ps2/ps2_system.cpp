@@ -126,6 +126,7 @@ EeRunResult Ps2System::runInstructions(std::uint32_t maximumInstructions) noexce
         // Until instruction-specific timing exists, the reference interpreter
         // advances the EE bus clock by one cycle per instruction step.
         memoryBus_->advanceCycles(1U);
+        cop0_->advanceCycles(1U);
         const std::uint64_t iopCycles =
             iopClockDivider_.advanceEeCycles(1U);
         for (std::uint64_t cycle = 0U; cycle < iopCycles; ++cycle) {

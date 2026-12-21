@@ -68,6 +68,9 @@ public:
     static constexpr std::uint32_t kStatusDev = 1U << 23U;
     static constexpr std::uint32_t kStatusCoprocessor2Usable = 1U << 30U;
     static constexpr std::uint32_t kStatusInterruptEnable = 1U << 0U;
+    static constexpr std::uint32_t kStatusTimerInterruptEnable = 1U << 15U;
+    static constexpr std::uint32_t kCauseTimerInterrupt = 1U << 15U;
+    static constexpr std::uint32_t kTimerCompareWindowCycles = 1000U;
     static constexpr std::uint32_t kStatusIntcEnable = 1U << 10U;
     static constexpr std::uint32_t kStatusDmacEnable = 1U << 11U;
     static constexpr std::uint32_t kStatusExtendedInterruptEnable = 1U << 16U;
@@ -103,7 +106,11 @@ public:
 
     void reset() noexcept;
     std::uint32_t readRegister(std::uint8_t index) const noexcept;
+    /** CPU MFC0 read; Count is materialized using the current EE cycle baseline. */
+    std::uint32_t readRegisterForCpu(std::uint8_t index) noexcept;
     bool writeRegister(std::uint8_t index, std::uint32_t value) noexcept;
+    /** Advances the provisional EE clock and evaluates the reference Count/Compare timer rule. */
+    void advanceCycles(std::uint64_t cycles) noexcept;
 
     bool tlbRead() noexcept;
     bool tlbWriteIndexed() noexcept;
@@ -138,7 +145,11 @@ public:
     const EeTlb& tlb() const noexcept { return tlb_; }
 
 private:
+    void updateCount(bool forceMinimumOneCycle) noexcept;
+
     std::array<std::uint32_t, kRegisterCount> registers_{};
+    std::uint64_t eeCycles_ = 0U;
+    std::uint64_t lastCop0Cycle_ = 0U;
     EeTlb tlb_{};
 };
 

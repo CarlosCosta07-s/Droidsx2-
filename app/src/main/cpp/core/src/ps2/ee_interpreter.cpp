@@ -1909,7 +1909,7 @@ EeStepResult EeInterpreter::step() noexcept {
     case 0x10U: { // COP0
         const std::uint8_t cop0Register = static_cast<std::uint8_t>(rd);
         if (rs == 0x00U) { // MFC0
-            std::uint32_t value = cop0_.readRegister(cop0Register);
+            std::uint32_t value = cop0_.readRegisterForCpu(cop0Register);
             if (cop0Register == EeCop0::Status) value &= 0xF0C79C1FU;
             writeGpr(state_, rt, signExtend32(value));
             break;
