@@ -338,7 +338,7 @@ EeExceptionResult EeCop0::enterException(
     // The pinned reference assigns only code & 0xffff to Cause. It does
     // not report the coprocessor number in Cause.CE for this exception.
     (void)coprocessorNumber;
-    const std::uint32_t cause = exceptionCode << 2U;
+    std::uint32_t cause = exceptionCode << 2U;
 
     if (!nested) {
         registers_[Epc] = inBranchDelaySlot ? currentPc - 4U : currentPc;
