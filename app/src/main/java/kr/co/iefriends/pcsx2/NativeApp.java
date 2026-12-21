@@ -241,10 +241,12 @@ public final class NativeApp {
             return new String[0];
         }
         try {
+            Uri sourceUri = resolveNativeMediaUri(uriString);
+            if (sourceUri == null) return new String[0];
             return ContentChdFiles.findSiblings(
                     app.getContentResolver(),
                     Uri.parse(treeUri),
-                    resolveNativeMediaUri(uriString)
+                    sourceUri
             );
         } catch (RuntimeException error) {
             android.util.Log.w("Droidsx2Media", "Não foi possível localizar CHDs irmãos.", error);
