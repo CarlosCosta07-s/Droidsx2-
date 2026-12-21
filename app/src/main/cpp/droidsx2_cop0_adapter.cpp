@@ -27,6 +27,10 @@ extern "C" std::uint32_t Droidsx2RuntimeReturnFromException() {
     return g_runtimeCop0.returnFromException().targetAddress;
 }
 
+extern "C" bool Droidsx2RuntimeSetExtendedInterruptEnable(bool enable) {
+    return g_runtimeCop0.setExtendedInterruptEnable(enable);
+}
+
 extern "C" std::uint32_t Droidsx2RuntimeReadCop0(std::uint32_t index) {
     if (index >= droidsx2::core::ps2::EeCop0::kRegisterCount) {
         return 0U;
