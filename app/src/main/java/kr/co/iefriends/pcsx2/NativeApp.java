@@ -130,6 +130,11 @@ public final class NativeApp {
     public static native String getLastBootError();
     public static native int getLastBootResult();
 
+    /** Actual rendered frames per second reported by the native performance monitor. */
+    public static native float getFPS();
+    /** Nominal emulated PS2 frame cadence in Hz, not the Android panel refresh rate. */
+    public static native float getNominalFrameRate();
+
     public static native void onNativeSurfaceCreated();
     public static native void onNativeSurfaceChanged(Surface surface, int width, int height);
     public static native void onNativeSurfaceDestroyed();
