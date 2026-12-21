@@ -52,8 +52,8 @@ struct EeEretResult final {
  * R5900 COP0 register bank, TLB-management operations and the first
  * architecturally documented exception/ERET transitions.
  *
- * Count/Compare interrupts, debug/error-level exception sources and CPU
- * privilege enforcement are kept outside this first implementation.
+ * Count/Compare timing and the two EE performance counters use the provisional
+ * EE cycle source; complete privilege/cache behavior remains outside this component.
  */
 class EeCop0 final {
 public:
@@ -99,6 +99,7 @@ public:
         Epc = 14,
         Prid = 15,
         Config = 16,
+        PerfCnt = 25,
         ErrorEpc = 30
     };
 
@@ -108,6 +109,10 @@ public:
     std::uint32_t readRegister(std::uint8_t index) const noexcept;
     /** CPU MFC0 read; Count is materialized using the current EE cycle baseline. */
     std::uint32_t readRegisterForCpu(std::uint8_t index) noexcept;
+    /** MFC0 rd=25 selectors: 0/2 -> PCCR, 1/5 -> PCR0, 3/7 -> PCR1. */
+    std::uint32_t readPerformanceRegister(std::uint8_t selector) noexcept;
+    /** MTC0 rd=25 selectors, including the reference's ignored PCCR aliases. */
+    bool writePerformanceRegister(std::uint8_t selector, std::uint32_t value) noexcept;
     bool writeRegister(std::uint8_t index, std::uint32_t value) noexcept;
     /** Advances the provisional EE clock and evaluates the reference Count/Compare timer rule. */
     void advanceCycles(std::uint64_t cycles) noexcept;
@@ -146,10 +151,14 @@ public:
 
 private:
     void updateCount(bool forceMinimumOneCycle) noexcept;
+    void updatePerformanceCounters() noexcept;
 
     std::array<std::uint32_t, kRegisterCount> registers_{};
     std::uint64_t eeCycles_ = 0U;
     std::uint64_t lastCop0Cycle_ = 0U;
+    std::uint32_t performanceControl_ = 0U;
+    std::array<std::uint32_t, 2> performanceCounters_{};
+    std::array<std::uint64_t, 2> lastPerformanceCycle_{};
     EeTlb tlb_{};
 };
 

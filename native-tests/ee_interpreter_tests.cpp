@@ -317,6 +317,51 @@ void testTlbMissDuringBranchDelay() {
 }
 
 
+void testCop0PerformanceCounterMfc0Mtc0Selectors() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    cop0.writeRegister(EeCop0::Status, 0U);
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const auto encodeCop0Move = [](std::uint32_t rs, std::uint32_t rt,
+                                   std::uint32_t selector) noexcept {
+        return (0x10U << 26U) | (rs << 21U) | (rt << 16U) |
+               (static_cast<std::uint32_t>(EeCop0::PerfCnt) << 11U) |
+               (selector << 6U);
+    };
+    const std::uint32_t program[] = {
+        encodeCop0Move(0x04U, 1U, 0U), // MTC0 PCCR
+        encodeCop0Move(0x04U, 2U, 2U), // Ignored reserved even selector
+        encodeCop0Move(0x04U, 3U, 1U), // MTC0 PCR0
+        encodeCop0Move(0x04U, 4U, 3U), // MTC0 PCR1
+        encodeCop0Move(0x00U, 5U, 2U), // MFC0 PCCR through an even alias
+        encodeCop0Move(0x00U, 6U, 5U), // MFC0 PCR0
+        encodeCop0Move(0x00U, 7U, 7U)  // MFC0 PCR1
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[1].low = 0x00002468U;
+    interpreter.stateForTesting().gpr[2].low = 0xFFFFFFFFU;
+    interpreter.stateForTesting().gpr[3].low = 0x11223344U;
+    interpreter.stateForTesting().gpr[4].low = 0x55667788U;
+
+    for (std::size_t index = 0; index < sizeof(program) / sizeof(program[0]); ++index) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "MFC0/MTC0 performance counter selector instruction executes");
+    }
+
+    check(interpreter.state().gpr[5].low == 0x00002468U,
+          "MFC0 rd=25 even selector returns PCCR");
+    check(interpreter.state().gpr[6].low == 0x11223344U,
+          "MFC0 rd=25 selector five returns PCR0");
+    check(interpreter.state().gpr[7].low == 0x55667788U,
+          "MFC0 rd=25 selector seven returns PCR1");
+    check(cop0.readRegister(EeCop0::PerfCnt) == 0x00002468U,
+          "MTC0 rd=25 reserved selector does not overwrite PCCR");
+}
+
 void testCop0DebugRegisterAccessIsIgnored() {
     EeMemory memory;
     EeCop0 cop0;
@@ -2928,6 +2973,7 @@ void testVu0CoprocessorUnusableReportsCop2() {
 } // namespace
 
 int main() {
+    testCop0PerformanceCounterMfc0Mtc0Selectors();
     testCop0DebugRegisterAccessIsIgnored();
     testCop0CountMfc0AndMtc0Instructions();
     testCop0TimerInterruptIsSampledAtInstructionBoundary();

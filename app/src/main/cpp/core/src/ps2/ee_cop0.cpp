@@ -23,12 +23,27 @@ constexpr std::uint32_t kInterruptExceptionOffset = 0x200U;
 constexpr std::uint32_t kTlbRefillOffset = 0x000U;
 constexpr std::uint32_t kNormalExceptionBase = 0x80000000U;
 constexpr std::uint32_t kBootstrapExceptionBase = 0xBFC00200U;
+constexpr std::uint32_t kPerformanceCounterEnable = 1U << 31U;
+constexpr std::uint32_t kPerformanceCounter0ModeShift = 2U;
+constexpr std::uint32_t kPerformanceCounter1ModeShift = 12U;
+constexpr std::uint32_t kPerformanceCounter0EventShift = 5U;
+constexpr std::uint32_t kPerformanceCounter1EventShift = 15U;
+constexpr std::uint32_t kPerformanceEventMask = 0x1FU;
+constexpr std::uint32_t kPerformanceReadOnlySelectorMask = 0x3EU;
+
+bool performanceEventCountsCycles(std::uint32_t event) noexcept {
+    return event == 1U || event == 2U || event == 3U ||
+           (event >= 12U && event <= 15U);
+}
 }
 
 void EeCop0::reset() noexcept {
     registers_.fill(0U);
     eeCycles_ = 0U;
     lastCop0Cycle_ = 0U;
+    performanceControl_ = 0U;
+    performanceCounters_.fill(0U);
+    lastPerformanceCycle_.fill(0U);
     registers_[Random] = kLastTlbIndex;
     registers_[Wired] = 0U;
     registers_[Status] = 0x70400004U;
@@ -40,6 +55,9 @@ void EeCop0::reset() noexcept {
 std::uint32_t EeCop0::readRegister(std::uint8_t index) const noexcept {
     if (index >= kRegisterCount) {
         return 0U;
+    }
+    if (index == PerfCnt) {
+        return performanceControl_;
     }
     return registers_[index];
 }
@@ -55,6 +73,99 @@ void EeCop0::updateCount(bool forceMinimumOneCycle) noexcept {
     lastCop0Cycle_ = eeCycles_;
 }
 
+void EeCop0::updatePerformanceCounters() noexcept {
+    const std::uint32_t status = registers_[Status];
+    if ((status & kStatusErl) != 0U ||
+        (performanceControl_ & kPerformanceCounterEnable) == 0U) {
+        lastPerformanceCycle_.fill(eeCycles_);
+        return;
+    }
+
+    // PCCR enables each counter independently for EXL and the current KSU
+    // privilege mode. KSU is encoded as Kernel=0, Supervisor=1, User=2.
+    const std::uint32_t ksu = (status >> 3U) & 0x3U;
+    const bool exl = (status & kStatusExl) != 0U;
+    const std::uint32_t counter0ModeMask =
+        (1U << (ksu + kPerformanceCounter0ModeShift)) |
+        (exl ? (1U << 1U) : 0U);
+    const std::uint32_t counter1ModeMask =
+        (1U << (ksu + kPerformanceCounter1ModeShift)) |
+        (exl ? (1U << 11U) : 0U);
+
+    const std::uint32_t event0 =
+        (performanceControl_ >> kPerformanceCounter0EventShift) &
+        kPerformanceEventMask;
+    const std::uint32_t event1 =
+        (performanceControl_ >> kPerformanceCounter1EventShift) &
+        kPerformanceEventMask;
+
+    if ((performanceControl_ & counter0ModeMask) != 0U &&
+        performanceEventCountsCycles(event0)) {
+        std::uint32_t elapsed =
+            static_cast<std::uint32_t>(eeCycles_ - lastPerformanceCycle_[0]);
+        // The reference guarantees a non-zero increment on an MFC0/MTC0
+        // update even when no scheduler cycle has elapsed.
+        if (elapsed == 0U) {
+            elapsed = 1U;
+        }
+        performanceCounters_[0] += elapsed;
+    }
+
+    if ((performanceControl_ & counter1ModeMask) != 0U &&
+        performanceEventCountsCycles(event1)) {
+        std::uint32_t elapsed =
+            static_cast<std::uint32_t>(eeCycles_ - lastPerformanceCycle_[1]);
+        if (elapsed == 0U) {
+            elapsed = 1U;
+        }
+        performanceCounters_[1] += elapsed;
+    }
+
+    lastPerformanceCycle_.fill(eeCycles_);
+}
+
+std::uint32_t EeCop0::readPerformanceRegister(std::uint8_t selector) noexcept {
+    if (selector >= 32U) {
+        return 0U;
+    }
+
+    // An even selector reads PCCR. Bit 1 and the remaining selector bits are
+    // ignored by the reference for this read path.
+    if ((selector & 1U) == 0U) {
+        return performanceControl_;
+    }
+
+    updatePerformanceCounters();
+    return (selector & 2U) == 0U ? performanceCounters_[0]
+                                : performanceCounters_[1];
+}
+
+bool EeCop0::writePerformanceRegister(
+    std::uint8_t selector, std::uint32_t value) noexcept {
+    if (selector >= 32U) {
+        return false;
+    }
+
+    if ((selector & 1U) == 0U) {
+        // Only selector zero writes PCCR. Other even selectors are ignored.
+        if ((selector & kPerformanceReadOnlySelectorMask) != 0U) {
+            return true;
+        }
+        updatePerformanceCounters();
+        performanceControl_ = value;
+        return true;
+    }
+
+    if ((selector & 2U) == 0U) {
+        performanceCounters_[0] = value;
+        lastPerformanceCycle_[0] = eeCycles_;
+    } else {
+        performanceCounters_[1] = value;
+        lastPerformanceCycle_[1] = eeCycles_;
+    }
+    return true;
+}
+
 std::uint32_t EeCop0::readRegisterForCpu(std::uint8_t index) noexcept {
     if (index == Count) {
         updateCount(true);
@@ -67,6 +178,7 @@ void EeCop0::advanceCycles(std::uint64_t cycles) noexcept {
         return;
     }
     eeCycles_ += cycles;
+    updatePerformanceCounters();
 
     const std::uint32_t status = registers_[Status];
     // Match the currently used reference's timer event gate:
@@ -104,6 +216,14 @@ bool EeCop0::writeRegister(std::uint8_t index, std::uint32_t value) noexcept {
         registers_[Count] = value;
         lastCop0Cycle_ = eeCycles_;
         return true;
+    case Status:
+        // Close the current interval using the old privilege/EXL state before
+        // changing the mode gates that control PCCR.
+        updatePerformanceCounters();
+        registers_[Status] = value;
+        return true;
+    case PerfCnt:
+        return writePerformanceRegister(0U, value);
     case Index:
         registers_[Index] = (value & kTlbIndexMask) | (value & kIndexProbeFailure);
         return true;

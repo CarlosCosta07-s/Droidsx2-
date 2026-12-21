@@ -13,7 +13,7 @@ A compatibilidade é definida pelo comportamento visível ao software de PS2: me
 - Núcleo próprio: app/src/main/cpp/core é compilado como droids2-original para a suíte de testes host; ele não substitui a sessão de jogo do APK.
 - Módulos próprios existentes incluem memória EE/IOP, TLB/COP0, barramentos, interpretadores EE/IOP, timers, INTC, DMAC/SIF, GIF, GS local memory e CLUT.
 - hardware_data.hpp centraliza dados factuais de hardware. docs/ARMSX2_DATA_CATALOG.md mantém referências e proveniência das tabelas.
-- Revisão fixada do backend em uso: ARMSX2/ARMSX2 commit e101b7feae6c0b0b55b8ef7121986691591e66af. Essa revisão é uma referência de comportamento e histórico, não o destino final do produto.
+- Revisão fixada do backend em uso: ARMSX2/ARMSX2 commit e101b7feae6c0b0b55b8ef7121986691591e66af. O comportamento PCCR/PCR é consultado em `pcsx2/COP0.cpp` (`PERF_ShouldCountEvent`, `COP0_UpdatePCCR`) e nos campos de `PERFregs` de `pcsx2/R5900.h`. Essa revisão é uma referência de comportamento e histórico, não o destino final do produto.
 - A função de memória de profundidade do GS adicionada em f45c65f permanece no motor próprio e nos testes host; ainda não está ligada ao renderer ativo.
 
 ## Invariantes de compatibilidade
@@ -55,6 +55,7 @@ Prioridade inicial: estado da CPU, decodificação/execução, memória, TLB, CO
 
 - [x] Estado inicial R5900, interpretador parcial e barramento EE próprio.
 - [x] Tratar `MFC0/MTC0 rd=24` como no-op de compatibilidade: preservar Rt e não criar estado gravável para o registrador de depuração.
+- [x] Implementar `PCCR/PCR0/PCR1` do EE: seletores MFC0/MTC0, CTE, filtros KSU/EXL/ERL, eventos que a referência contabiliza como ciclos, atualização mínima de um ciclo e wrap de 32 bits. Os demais eventos continuam sem contagem e overflow não gera exceção, conforme o comportamento efetivamente implementado pela referência fixada; o relógio continua provisório (um ciclo por passo).
 - [x] Implementar escrita de `MTC0 Config` no COP0 próprio: preservar os bits graváveis, limpar a faixa somente-leitura `0xFC0` e forçar o padrão fixo `0x440`, com testes para valores de entrada extremos e arbitrários.
 - [x] Implementar `Count/Compare` no COP0 próprio: leitura MFC0 sincroniza ciclos, escrita MTC0 Count reposiciona a base, IP7 é reconhecido na fronteira de instrução e o timer preserva a janela observada de 1000 ciclos do backend de referência; o relógio global ainda avança provisoriamente um ciclo por passo do interpretador.
 - [x] RAM, scratchpad, BIOS principal, TLB de 48 entradas e primeiro banco COP0.

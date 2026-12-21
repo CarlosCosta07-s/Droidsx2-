@@ -14,6 +14,113 @@ void check(bool condition, const char* message) {
     }
 }
 
+void testPerformanceRegisterSelectorsAndWrites() {
+    using namespace droidsx2::core::ps2;
+    EeCop0 cop0;
+    cop0.reset();
+
+    check(cop0.readRegister(EeCop0::PerfCnt) == 0U,
+          "PCCR resets to zero and is exposed as COP0 register 25");
+    check(cop0.writePerformanceRegister(0U, 0x01234567U),
+          "MTC0 selector zero writes PCCR");
+    check(cop0.writePerformanceRegister(2U, 0xFFFFFFFFU),
+          "reserved even MTC0 selector is accepted as an ignored operation");
+    check(cop0.readPerformanceRegister(0U) == 0x01234567U &&
+              cop0.readPerformanceRegister(2U) == 0x01234567U,
+          "even MFC0 selectors expose PCCR and reserved even writes do not change it");
+
+    check(cop0.writePerformanceRegister(1U, 0x11223344U),
+          "MTC0 selector one writes PCR0");
+    check(cop0.writePerformanceRegister(3U, 0x55667788U),
+          "MTC0 selector three writes PCR1");
+    check(cop0.readPerformanceRegister(5U) == 0x11223344U,
+          "odd selector with bit one clear reads PCR0");
+    check(cop0.readPerformanceRegister(7U) == 0x55667788U,
+          "odd selector with bit one set reads PCR1");
+}
+
+void testPerformanceCountersCountReferenceEventModesAndWrap() {
+    using namespace droidsx2::core::ps2;
+    constexpr std::uint32_t kCte = 1U << 31U;
+    constexpr std::uint32_t kKernelPcr0 = 1U << 2U;
+    constexpr std::uint32_t kEvent0Shift = 5U;
+
+    constexpr std::uint32_t supportedEvents[] = {1U, 2U, 3U, 12U, 13U, 14U, 15U};
+    for (const std::uint32_t event : supportedEvents) {
+        EeCop0 cop0;
+        cop0.reset();
+        cop0.writeRegister(EeCop0::Status, 0U); // Kernel mode, EXL=ERL=0.
+        const std::uint32_t pccr =
+            kCte | kKernelPcr0 | (event << kEvent0Shift);
+        cop0.writePerformanceRegister(0U, pccr);
+        cop0.advanceCycles(2U);
+        check(cop0.readPerformanceRegister(1U) == 3U,
+              "supported reference event modes count cycles with a minimum one-cycle read update");
+    }
+
+    constexpr std::uint32_t unsupportedEvents[] = {
+        0U, 4U, 5U, 6U, 7U, 8U, 9U, 10U, 11U, 16U, 17U, 31U
+    };
+    for (const std::uint32_t event : unsupportedEvents) {
+        EeCop0 cop0;
+        cop0.reset();
+        cop0.writeRegister(EeCop0::Status, 0U);
+        const std::uint32_t pccr =
+            kCte | kKernelPcr0 | (event << kEvent0Shift);
+        cop0.writePerformanceRegister(0U, pccr);
+        cop0.advanceCycles(2U);
+        check(cop0.readPerformanceRegister(1U) == 0U,
+              "unsupported reference event modes leave PCR0 unchanged");
+    }
+
+    EeCop0 wrapping;
+    wrapping.reset();
+    wrapping.writeRegister(EeCop0::Status, 0U);
+    wrapping.writePerformanceRegister(
+        0U, kCte | kKernelPcr0 | (1U << kEvent0Shift));
+    wrapping.writePerformanceRegister(1U, 0xFFFFFFFEU);
+    wrapping.advanceCycles(3U);
+    check(wrapping.readPerformanceRegister(1U) == 2U,
+          "PCR0 wraps at 32 bits and retains the reference minimum increment on read");
+}
+
+void testPerformanceCountersHonorKsuExlAndErl() {
+    using namespace droidsx2::core::ps2;
+    constexpr std::uint32_t kCte = 1U << 31U;
+    constexpr std::uint32_t kEvent0 = 1U << 5U;
+
+    EeCop0 user;
+    user.reset();
+    user.writeRegister(EeCop0::Status, 2U << 3U); // User mode.
+    user.writePerformanceRegister(0U, kCte | (1U << 4U) | kEvent0);
+    user.advanceCycles(4U);
+    check(user.readPerformanceRegister(1U) == 5U,
+          "PCCR U0 enables PCR0 during User mode");
+
+    EeCop0 wrongMode;
+    wrongMode.reset();
+    wrongMode.writeRegister(EeCop0::Status, 2U << 3U);
+    wrongMode.writePerformanceRegister(0U, kCte | (1U << 2U) | kEvent0);
+    wrongMode.advanceCycles(4U);
+    check(wrongMode.readPerformanceRegister(1U) == 0U,
+          "PCCR K0 does not count while the EE is in User mode");
+
+    EeCop0 errorLevel;
+    errorLevel.reset(); // Reset Status has ERL set.
+    errorLevel.writePerformanceRegister(0U, kCte | (1U << 2U) | kEvent0);
+    errorLevel.advanceCycles(4U);
+    check(errorLevel.readPerformanceRegister(1U) == 0U,
+          "performance counters remain disabled while Status.ERL is set");
+
+    EeCop0 exl;
+    exl.reset();
+    exl.writeRegister(EeCop0::Status, kStatusExl);
+    exl.writePerformanceRegister(0U, kCte | (1U << 1U) | kEvent0);
+    exl.advanceCycles(4U);
+    check(exl.readPerformanceRegister(1U) == 5U,
+          "PCCR EXL0 enables PCR0 during Level 1 exception handling");
+}
+
 void testConfigWritePreservesFixedHardwareFields() {
     using namespace droidsx2::core::ps2;
     EeCop0 cop0;
@@ -413,6 +520,9 @@ void testCompareTimerHonorsMaskAndReferencePollingWindow() {
 }
 
 int main() {
+    testPerformanceRegisterSelectorsAndWrites();
+    testPerformanceCountersCountReferenceEventModesAndWrap();
+    testPerformanceCountersHonorKsuExlAndErl();
     testConfigWritePreservesFixedHardwareFields();
     testCountRegisterCycleAccountingAndWraparound();
     testCompareTimerRaisesEeInterruptAtTheReferenceWindow();

@@ -1912,7 +1912,9 @@ EeStepResult EeInterpreter::step() noexcept {
             // The reference breakpoint/debug register (rd=24) is a no-op:
             // it neither exposes a value nor overwrites Rt.
             if (cop0Register == 24U) break;
-            std::uint32_t value = cop0_.readRegisterForCpu(cop0Register);
+            std::uint32_t value = cop0Register == EeCop0::PerfCnt
+                ? cop0_.readPerformanceRegister(static_cast<std::uint8_t>(shift))
+                : cop0_.readRegisterForCpu(cop0Register);
             if (cop0Register == EeCop0::Status) value &= 0xF0C79C1FU;
             writeGpr(state_, rt, signExtend32(value));
             break;
@@ -1920,7 +1922,13 @@ EeStepResult EeInterpreter::step() noexcept {
         if (rs == 0x04U) { // MTC0
             // Writes to the reference breakpoint/debug register are ignored.
             if (cop0Register == 24U) break;
-            cop0_.writeRegister(cop0Register, static_cast<std::uint32_t>(rtValue));
+            if (cop0Register == EeCop0::PerfCnt) {
+                cop0_.writePerformanceRegister(
+                    static_cast<std::uint8_t>(shift),
+                    static_cast<std::uint32_t>(rtValue));
+            } else {
+                cop0_.writeRegister(cop0Register, static_cast<std::uint32_t>(rtValue));
+            }
             break;
         }
         if (rs == 0x08U) { // BC0F/T/FL/TL: EE DMAC completion condition
