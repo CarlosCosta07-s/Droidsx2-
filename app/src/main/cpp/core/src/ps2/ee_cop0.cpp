@@ -294,6 +294,15 @@ bool EeCop0::selectTlbWriteIndex(bool useRandom,
     return index < EeTlb::kEntryCount;
 }
 
+EeTlbEntry EeCop0::prepareTlbWriteEntry() const noexcept {
+    EeTlbEntry entry{};
+    entry.pageMask = registers_[PageMask];
+    entry.entryHi = registers_[EntryHi];
+    entry.entryLo0 = registers_[EntryLo0];
+    entry.entryLo1 = registers_[EntryLo1];
+    return EeTlb::normalizeCacheModes(entry);
+}
+
 bool EeCop0::tlbWriteIndexed() noexcept {
     std::uint32_t index = 0U;
     if (!selectTlbWriteIndex(false, index)) {

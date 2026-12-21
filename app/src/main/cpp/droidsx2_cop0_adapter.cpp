@@ -115,6 +115,21 @@ extern "C" bool Droidsx2RuntimeBuildTlbMappingPlan(
     return true;
 }
 
+extern "C" bool Droidsx2RuntimeReadTlbWriteEntry(
+    std::uint32_t* outputWords) {
+    if (outputWords == nullptr) {
+        return false;
+    }
+
+    const droidsx2::core::ps2::EeTlbEntry entry =
+        g_runtimeCop0.prepareTlbWriteEntry();
+    outputWords[0] = entry.pageMask;
+    outputWords[1] = entry.entryHi;
+    outputWords[2] = entry.entryLo0;
+    outputWords[3] = entry.entryLo1;
+    return true;
+}
+
 extern "C" bool Droidsx2RuntimeSelectTlbWriteIndex(
     bool useRandom,
     std::uint32_t* outputIndex) {

@@ -338,6 +338,49 @@ void testRuntimeTlbCacheModeNormalizationIsSideEffectFree() {
           "scratchpad TLB entries force both cache modes to cached");
 }
 
+void testPrepareTlbWriteEntryUsesLiveRegistersAndNormalizesModes() {
+    using namespace droidsx2::core::ps2;
+
+    std::array<std::uint32_t, EeCop0::kRegisterCount> cpuRegisters{};
+    std::array<std::uint32_t, 4> performanceRegisters{};
+    std::uint64_t eeCycles = 0U;
+    std::uint64_t lastCop0Cycle = 0U;
+    std::array<std::uint64_t, 2> lastPerformanceCycles{};
+
+    EeCop0 cop0;
+    check(cop0.bindExternalState(
+              cpuRegisters.data(), cpuRegisters.size(),
+              performanceRegisters.data(), performanceRegisters.size(),
+              &eeCycles, &lastCop0Cycle, lastPerformanceCycles.data()),
+          "bind TLB write snapshot to the host's authoritative COP0 registers");
+
+    cpuRegisters[EeCop0::PageMask] = 0xA5A56000U;
+    cpuRegisters[EeCop0::EntryHi] = 0x00407A2AU;
+    cpuRegisters[EeCop0::EntryLo0] = (0x00123U << 6U) | (1U << 3U) | 0x6U;
+    cpuRegisters[EeCop0::EntryLo1] = (0x00456U << 6U) | (7U << 3U) | 0x6U;
+
+    const EeTlbEntry ordinary = cop0.prepareTlbWriteEntry();
+    check(ordinary.pageMask == cpuRegisters[EeCop0::PageMask] &&
+              ordinary.entryHi == cpuRegisters[EeCop0::EntryHi],
+          "TLB write snapshot preserves raw PageMask and EntryHi values");
+    check(ordinary.entryLo0 == cpuRegisters[EeCop0::EntryLo0] &&
+              ((ordinary.entryLo0 >> 3U) & 0x7U) == 2U,
+          "ordinary reserved EntryLo0 cache mode is normalized to uncached");
+    check(((ordinary.entryLo1 >> 3U) & 0x7U) == 2U,
+          "ordinary reserved EntryLo1 cache mode is normalized to uncached");
+
+    cpuRegisters[EeCop0::EntryLo0] |= (1U << 31U);
+    cpuRegisters[EeCop0::EntryLo0] &= ~(0x7U << 3U);
+    cpuRegisters[EeCop0::EntryLo1] &= ~(0x7U << 3U);
+    const EeTlbEntry scratch = cop0.prepareTlbWriteEntry();
+    check(((scratch.entryLo0 >> 3U) & 0x7U) == 3U &&
+              ((scratch.entryLo1 >> 3U) & 0x7U) == 3U,
+          "scratchpad snapshot forces both cache modes to cached");
+    check(scratch.entryHi == cpuRegisters[EeCop0::EntryHi] &&
+              scratch.pageMask == cpuRegisters[EeCop0::PageMask],
+          "scratchpad preparation keeps the other live TLB fields unchanged");
+}
+
 void testCop0TlbWriteIndexSelection() {
     using namespace droidsx2::core::ps2;
 
@@ -976,6 +1019,7 @@ int main() {
     testCacheModeNormalization();
     testRuntimeTlbCacheModeNormalizationIsSideEffectFree();
     testCop0TlbWriteIndexSelection();
+    testPrepareTlbWriteEntryUsesLiveRegistersAndNormalizesModes();
     testCop0TlbInstructions();
     testCop0TlbrAndTlbpUseLiveRuntimeTlbSnapshot();
     testTlbRefillExceptionAndEret();

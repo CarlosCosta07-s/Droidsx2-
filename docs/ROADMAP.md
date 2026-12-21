@@ -46,6 +46,7 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [ ] Validar no APK Android e em aparelho ARM64 os caminhos `EI/DI` migrados.
 - [x] Migrar o cálculo de `MapTLB/UnmapTLB` para o plano Droidsx2 consumido pelo runtime Android; preservar publicação VTLB, buffer SPR, fastmem e invalidação de blocos como callbacks host até a substituição própria da memória.
 - [x] Migrar o cálculo de `CacheTLBEntry` para o plano próprio, mantendo host apenas a inserção/remoção da tabela fastmem.
+- [x] Mover a captura e preparação dos quatro registradores de `WriteTLB` para o COP0 próprio; manter no host somente a publicação e a invalidação.
 - [x] Migrar a geração da chave de remoção fastmem (PFN0, PFN1 e PageMask expandido) para o Droidsx2; array e compactação continuam no host.
 - [x] Ligar a seleção e o limite de índice de `TLBWI/TLBWR` ao COP0 próprio, mantendo as operações de mapeamento VTLB no runtime.
 - [ ] Substituir a publicação de páginas VTLB/fastmem e a invalidação JIT por caminhos próprios testados, incluindo aliases e scratchpad de 16 KiB.

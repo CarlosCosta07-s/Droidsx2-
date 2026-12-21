@@ -66,6 +66,7 @@ Prioridade inicial: estado da CPU, decodificação/execução, memória, TLB, CO
 - [x] Ligar MFC0/MTC0 do runtime Android ao `EeCop0` por uma ponte de estado externo; `COP0_UpdatePCCR` também passa pela implementação Droidsx2, sem manter uma cópia de registradores ou contadores. Esta substituição fica condicionada à CI Android e a testes no caminho de jogo.
 - [x] Migrar TLBR/TLBP do runtime Android para o EeCop0. A leitura/probe recebe as 48 entradas efetivas do backend a cada instrução, sem usar o array interno de testes nem manter um segundo banco permanente de TLB.
 - [x] Migrar a normalização dos modos C de EntryLo para o Droidsx2 na fronteira WriteTLB; a publicação das entradas, CacheTLBEntry, MapTLB, UnmapTLB e invalidação de código seguem no host.
+- [x] Migrar também a captura do snapshot PageMask/EntryHi/EntryLo e a normalização em `EeCop0::prepareTlbWriteEntry`; o host continua publicando a entrada e invalidando o JIT.
 - [x] Migrar a transição de estado do `ERET` no runtime Android para `EeCop0::returnFromException`, preservando no host `cpuUpdateOperationMode`, `cpuTestIntsAfterStatusChange` e `intSetBranch`.
 - [x] Migrar `EI/DI` do runtime Android para o `EeCop0`, mantendo a regra de privilégio e a ordem de rechecagem: `EI` só chama `cpuTestIntsAfterStatusChange` quando a instrução é autorizada; `DI` não agenda uma checagem adicional.
 - [ ] Validar no APK Android e em aparelho ARM64 o caminho de `ERET` migrado.

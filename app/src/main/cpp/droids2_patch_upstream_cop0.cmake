@@ -10,7 +10,7 @@ if(NOT EXISTS "${_droids2_upstream_cop0}")
 endif()
 
 file(READ "${_droids2_upstream_cop0}" _droids2_cop0_source)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V10" _droids2_patch_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V11" _droids2_patch_marker)
 if(NOT _droids2_patch_marker EQUAL -1)
     message(STATUS "Droidsx2 COP0 migration patch already applied.")
     return()
@@ -24,6 +24,7 @@ string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V6" _droids2_prev
 string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V7" _droids2_previous_v7_marker)
 string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V8" _droids2_previous_v8_marker)
 string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V9" _droids2_previous_v9_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V10" _droids2_previous_v10_marker)
 if(NOT _droids2_previous_v1_marker EQUAL -1 OR
    NOT _droids2_previous_v2_marker EQUAL -1 OR
    NOT _droids2_previous_v3_marker EQUAL -1 OR
@@ -32,7 +33,8 @@ if(NOT _droids2_previous_v1_marker EQUAL -1 OR
    NOT _droids2_previous_v6_marker EQUAL -1 OR
    NOT _droids2_previous_v7_marker EQUAL -1 OR
    NOT _droids2_previous_v8_marker EQUAL -1 OR
-   NOT _droids2_previous_v9_marker EQUAL -1)
+   NOT _droids2_previous_v9_marker EQUAL -1 OR
+   NOT _droids2_previous_v10_marker EQUAL -1)
     set(_droids2_previous_patch_marker 0)
 else()
     set(_droids2_previous_patch_marker -1)
@@ -66,7 +68,7 @@ set(_droids2_new_includes [=[
 #include "Common.h"
 #include "COP0.h"
 
-// DROIDSX2_COP0_MIGRATION_V10
+// DROIDSX2_COP0_MIGRATION_V11
 extern "C" bool Droidsx2RuntimeBindCop0(
     u32* registers, u32* performanceRegisters,
     u64* eeCycles, u64* lastCop0Cycle, u64* lastPerformanceCycles);
@@ -86,6 +88,7 @@ extern "C" bool Droidsx2RuntimeBuildTlbCachePlan(
 extern "C" bool Droidsx2RuntimeBuildTlbCacheKey(
     u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);
 extern "C" bool Droidsx2RuntimeSelectTlbWriteIndex(bool useRandom, u32* outputIndex);
+extern "C" bool Droidsx2RuntimeReadTlbWriteEntry(u32* outputWords);
 extern "C" u32 Droidsx2RuntimeReturnFromException();
 extern "C" bool Droidsx2RuntimeSetExtendedInterruptEnable(bool enable);
 
@@ -132,9 +135,9 @@ else()
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V1" "DROIDSX2_COP0_MIGRATION_V10"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V1" "DROIDSX2_COP0_MIGRATION_V11"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V2" "DROIDSX2_COP0_MIGRATION_V10"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V2" "DROIDSX2_COP0_MIGRATION_V11"
         _droids2_cop0_source "${_droids2_cop0_source}")
     string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeSetExtendedInterruptEnable" _ei_di_declaration)
     if(_ei_di_declaration EQUAL -1)
@@ -183,6 +186,14 @@ else()
             set(_droids2_cache_key_declaration "extern \"C\" bool Droidsx2RuntimeBuildTlbCacheKey(\n    u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);")
             string(FIND "${_droids2_cop0_source}" "${_droids2_cache_key_declaration}" _droids2_cache_key_declaration_position)
         endif()
+    
+    string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeReadTlbWriteEntry" _tlb_write_entry_declaration)
+    if(_tlb_write_entry_declaration EQUAL -1)
+        set(_droids2_tlb_index_declaration "extern \"C\" bool Droidsx2RuntimeSelectTlbWriteIndex(bool useRandom, u32* outputIndex);")
+        string(REPLACE "${_droids2_tlb_index_declaration}"
+            "${_droids2_tlb_index_declaration}\nextern \"C\" bool Droidsx2RuntimeReadTlbWriteEntry(u32* outputWords);"
+            _droids2_cop0_source "${_droids2_cop0_source}")
+    endif()
         if(_droids2_cache_key_declaration_position EQUAL -1)
             message(FATAL_ERROR "Droidsx2 COP0 migration: cache key declaration was not found.")
         endif()
@@ -191,19 +202,23 @@ else()
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V5" "DROIDSX2_COP0_MIGRATION_V10"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V5" "DROIDSX2_COP0_MIGRATION_V11"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V6" "DROIDSX2_COP0_MIGRATION_V10"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V6" "DROIDSX2_COP0_MIGRATION_V11"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V7" "DROIDSX2_COP0_MIGRATION_V10"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V7" "DROIDSX2_COP0_MIGRATION_V11"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V8" "DROIDSX2_COP0_MIGRATION_V9"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V8" "DROIDSX2_COP0_MIGRATION_V11"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V9" "DROIDSX2_COP0_MIGRATION_V10"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V9" "DROIDSX2_COP0_MIGRATION_V11"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V4" "DROIDSX2_COP0_MIGRATION_V10"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V10" "DROIDSX2_COP0_MIGRATION_V11"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V3" "DROIDSX2_COP0_MIGRATION_V10"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V9" "DROIDSX2_COP0_MIGRATION_V11"
+        _droids2_cop0_source "${_droids2_cop0_source}")
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V4" "DROIDSX2_COP0_MIGRATION_V11"
+        _droids2_cop0_source "${_droids2_cop0_source}")
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V3" "DROIDSX2_COP0_MIGRATION_V11"
         _droids2_cop0_source "${_droids2_cop0_source}")
 endif()
 
@@ -253,16 +268,27 @@ _droids2_replace_between(
 set(_droids2_new_write_tlb [=[
 void WriteTLB(int i)
 {
-    tlb[i].PageMask.UL = cpuRegs.CP0.n.PageMask;
-    tlb[i].EntryHi.UL = cpuRegs.CP0.n.EntryHi;
-    tlb[i].EntryLo0.UL = cpuRegs.CP0.n.EntryLo0;
-    tlb[i].EntryLo1.UL = cpuRegs.CP0.n.EntryLo1;
+    u32 entryWords[4] = {};
+    if (Droidsx2BindRuntimeCop0() &&
+        Droidsx2RuntimeReadTlbWriteEntry(entryWords))
+    {
+        tlb[i].PageMask.UL = entryWords[0];
+        tlb[i].EntryHi.UL = entryWords[1];
+        tlb[i].EntryLo0.UL = entryWords[2];
+        tlb[i].EntryLo1.UL = entryWords[3];
+    }
+    else
+    {
+        // Preserve the original fallback if the runtime adapter is unavailable.
+        tlb[i].PageMask.UL = cpuRegs.CP0.n.PageMask;
+        tlb[i].EntryHi.UL = cpuRegs.CP0.n.EntryHi;
+        tlb[i].EntryLo0.UL = cpuRegs.CP0.n.EntryLo0;
+        tlb[i].EntryLo1.UL = cpuRegs.CP0.n.EntryLo1;
+        Droidsx2RuntimeNormalizeTlbEntry(
+            &tlb[i].EntryLo0.UL, &tlb[i].EntryLo1.UL);
+    }
 
-    // Droidsx2 owns cache-mode normalization. Keep host cache indexing,
-    // virtual-memory mapping and translated-code invalidation callbacks.
-    Droidsx2RuntimeNormalizeTlbEntry(
-        &tlb[i].EntryLo0.UL, &tlb[i].EntryLo1.UL);
-
+    // The host still publishes VTLB mappings and invalidates translated code.
     CacheTLBEntry(tlb[i]);
     MapTLB(tlb[i], i);
 }
