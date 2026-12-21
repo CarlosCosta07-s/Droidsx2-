@@ -29,8 +29,9 @@ object GameMediaSupport {
         val extension = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
         if (extension !in extensionSelectedReader) return sourceUri
 
-        val nativePath = sourceUri.substringBefore('#').substringBefore('?')
-        if (nativePath.endsWith(".$extension", ignoreCase = true)) return sourceUri
+        // A query or fragment after the extension is still part of the path
+        // passed to PCSX2 and can change its reader selection; bridge those URIs too.
+        if (sourceUri.endsWith(".$extension", ignoreCase = true)) return sourceUri
 
         val token = Base64.getUrlEncoder()
             .withoutPadding()
