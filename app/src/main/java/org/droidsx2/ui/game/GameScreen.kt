@@ -55,6 +55,7 @@ import kotlin.math.sin
 @Composable
 fun GameScreen(
     gameUri: String?,
+    gameFileName: String?,
     biosFile: File,
     virtualControls: VirtualControlsSettings,
     onExit: () -> Unit
@@ -72,7 +73,7 @@ fun GameScreen(
     LaunchedEffect(isSurfaceReady) {
         if (isSurfaceReady && !started) {
             started = true
-            NativeSession.boot(context, biosFile, gameUri)
+            NativeSession.boot(context, biosFile, gameUri, gameFileName)
         }
     }
 
