@@ -67,8 +67,9 @@ Prioridade inicial: estado da CPU, decodificação/execução, memória, TLB, CO
 - [x] Migrar TLBR/TLBP do runtime Android para o EeCop0. A leitura/probe recebe as 48 entradas efetivas do backend a cada instrução, sem usar o array interno de testes nem manter um segundo banco permanente de TLB.
 - [x] Migrar a normalização dos modos C de EntryLo para o Droidsx2 na fronteira WriteTLB; a publicação das entradas, CacheTLBEntry, MapTLB, UnmapTLB e invalidação de código seguem no host.
 - [x] Migrar a transição de estado do `ERET` no runtime Android para `EeCop0::returnFromException`, preservando no host `cpuUpdateOperationMode`, `cpuTestIntsAfterStatusChange` e `intSetBranch`.
-- [ ] Migrar `EI/DI` do runtime Android para o `EeCop0`, mantendo a regra de privilégio e a ordem de rechecagem de interrupções.
+- [x] Migrar `EI/DI` do runtime Android para o `EeCop0`, mantendo a regra de privilégio e a ordem de rechecagem: `EI` só chama `cpuTestIntsAfterStatusChange` quando a instrução é autorizada; `DI` não agenda uma checagem adicional.
 - [ ] Validar no APK Android e em aparelho ARM64 o caminho de `ERET` migrado.
+- [ ] Validar no APK Android e em aparelho ARM64 os caminhos `EI/DI` migrados.
 - [ ] Substituir o remapeamento de TLBWI/TLBWR somente depois de reproduzir os efeitos de UnmapTLB/MapTLB, invalidação do código recompilado, mapas de páginas virtuais, aliases e tratamento da scratchpad.
 - [x] Implementar `Count/Compare` no COP0 próprio: leitura MFC0 sincroniza ciclos, escrita MTC0 Count reposiciona a base, IP7 é reconhecido na fronteira de instrução e o timer preserva a janela observada de 1000 ciclos do backend de referência; o relógio global ainda avança provisoriamente um ciclo por passo do interpretador.
 - [x] Avançar `Count` no ciclo de eventos mesmo com IE/EIE desabilitados ou EXL/ERL ativos. Na revisão fixada, IM7 controla o evento do timer e seu `cpuException` não é bloqueado por IE/EIE (EXL gera entrada aninhada; ERL segue o vetor de reset/NMI `0xBFC00000`); INTC/DMAC continuam sujeitos às máscaras globais.
