@@ -2,6 +2,7 @@ package org.droidsx2.engine
 
 import android.content.Context
 import android.hardware.display.DisplayManager
+import android.hardware.input.InputManager
 import android.os.Handler
 import android.os.Looper
 import android.view.InputDevice
@@ -20,13 +21,22 @@ class NativeEmulationSurface(
 ) : SurfaceView(context), SurfaceHolder.Callback {
     private val displayManager =
         context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+    private val inputManager = context.getSystemService(InputManager::class.java)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var displayListenerRegistered = false
+    private var inputDeviceListenerRegistered = false
+    private val controllerInputState = AndroidControllerInputState()
 
-    // NativeApp maps these stable Android key codes to DualShock 2 inputs.
-    private val digitalInputs = mutableSetOf<Int>()
-    private val analogPressures = mutableMapOf<Int, Int>()
-    private val reportedInputs = mutableMapOf<Int, Int>()
+    private val inputDeviceListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = Unit
+
+        override fun onInputDeviceRemoved(deviceId: Int) {
+            publishInputChanges(controllerInputState.removeDevice(deviceId))
+            AndroidRumbleFeedback.onControllerDisconnected(deviceId)
+        }
+
+        override fun onInputDeviceChanged(deviceId: Int) = Unit
+    }
 
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) = Unit
@@ -53,6 +63,10 @@ class NativeEmulationSurface(
             displayManager.registerDisplayListener(displayListener, mainHandler)
             displayListenerRegistered = true
         }
+        if (!inputDeviceListenerRegistered) {
+            inputManager?.registerInputDeviceListener(inputDeviceListener, mainHandler)
+            inputDeviceListenerRegistered = inputManager != null
+        }
         reportDisplayRefreshRate()
         requestFocus()
     }
@@ -60,6 +74,10 @@ class NativeEmulationSurface(
     override fun onDetachedFromWindow() {
         releaseAllControllerInputs()
         AndroidRumbleFeedback.clearControllerInput()
+        if (inputDeviceListenerRegistered) {
+            inputManager?.unregisterInputDeviceListener(inputDeviceListener)
+            inputDeviceListenerRegistered = false
+        }
         if (displayListenerRegistered) {
             displayManager.unregisterDisplayListener(displayListener)
             displayListenerRegistered = false
@@ -84,8 +102,8 @@ class NativeEmulationSurface(
         val nativeKey = nativeButtonCode(event.keyCode) ?: return super.dispatchKeyEvent(event)
         AndroidRumbleFeedback.noteControllerInput(event.deviceId)
         when (event.action) {
-            KeyEvent.ACTION_DOWN -> setDigitalInput(nativeKey, true)
-            KeyEvent.ACTION_UP -> setDigitalInput(nativeKey, false)
+            KeyEvent.ACTION_DOWN -> setDigitalInput(event.deviceId, nativeKey, true)
+            KeyEvent.ACTION_UP -> setDigitalInput(event.deviceId, nativeKey, false)
             else -> return super.dispatchKeyEvent(event)
         }
         return true
@@ -107,8 +125,8 @@ class NativeEmulationSurface(
             event.getAxisValue(MotionEvent.AXIS_Y),
             leftStickSettings
         )
-        updateAxisPair(PAD_L_LEFT, PAD_L_RIGHT, leftStick.x)
-        updateAxisPair(PAD_L_UP, PAD_L_DOWN, leftStick.y)
+        updateAxisPair(event.deviceId, PAD_L_LEFT, PAD_L_RIGHT, leftStick.x)
+        updateAxisPair(event.deviceId, PAD_L_UP, PAD_L_DOWN, leftStick.y)
 
         val rightX = strongerAxis(
             event.getAxisValue(MotionEvent.AXIS_Z),
@@ -123,22 +141,27 @@ class NativeEmulationSurface(
             rightY,
             rightStickSettings
         )
-        updateAxisPair(PAD_R_LEFT, PAD_R_RIGHT, rightStick.x)
-        updateAxisPair(PAD_R_UP, PAD_R_DOWN, rightStick.y)
+        updateAxisPair(event.deviceId, PAD_R_LEFT, PAD_R_RIGHT, rightStick.x)
+        updateAxisPair(event.deviceId, PAD_R_UP, PAD_R_DOWN, rightStick.y)
 
         updateTrigger(event, MotionEvent.AXIS_LTRIGGER, KeyEvent.KEYCODE_BUTTON_L2)
         updateTrigger(event, MotionEvent.AXIS_RTRIGGER, KeyEvent.KEYCODE_BUTTON_R2)
         return true
     }
 
-    private fun updateAxisPair(negativeKey: Int, positiveKey: Int, normalizedValue: Float) {
+    private fun updateAxisPair(
+        deviceId: Int,
+        negativeKey: Int,
+        positiveKey: Int,
+        normalizedValue: Float
+    ) {
         val value = normalizedValue.takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
         if (value < 0f) {
-            setAnalogInput(negativeKey, AndroidGamepadInputMapper.toPressure(-value))
-            setAnalogInput(positiveKey, 0)
+            setAnalogInput(deviceId, negativeKey, AndroidGamepadInputMapper.toPressure(-value))
+            setAnalogInput(deviceId, positiveKey, 0)
         } else {
-            setAnalogInput(negativeKey, 0)
-            setAnalogInput(positiveKey, AndroidGamepadInputMapper.toPressure(value))
+            setAnalogInput(deviceId, negativeKey, 0)
+            setAnalogInput(deviceId, positiveKey, AndroidGamepadInputMapper.toPressure(value))
         }
     }
 
@@ -153,49 +176,28 @@ class NativeEmulationSurface(
         val pressure = AndroidGamepadInputMapper.toPressure(normalized)
             .takeIf { it >= TRIGGER_DEADZONE }
             ?: 0
-        setAnalogInput(nativeKey, pressure)
+        setAnalogInput(event.deviceId, nativeKey, pressure)
     }
 
-    private fun setDigitalInput(nativeKey: Int, pressed: Boolean) {
-        if (pressed) digitalInputs.add(nativeKey) else digitalInputs.remove(nativeKey)
-        publishInput(nativeKey)
+    private fun setDigitalInput(deviceId: Int, nativeKey: Int, pressed: Boolean) {
+        publishInputChange(controllerInputState.setDigital(deviceId, nativeKey, pressed))
     }
 
-    private fun setAnalogInput(nativeKey: Int, pressure: Int) {
-        if (pressure > 0) {
-            analogPressures[nativeKey] = pressure.coerceIn(1, MAX_PRESSURE)
-        } else {
-            analogPressures.remove(nativeKey)
-        }
-        publishInput(nativeKey)
+    private fun setAnalogInput(deviceId: Int, nativeKey: Int, pressure: Int) {
+        publishInputChange(controllerInputState.setAnalog(deviceId, nativeKey, pressure))
     }
 
-    /** Combines digital and analog sources so a trigger cannot be released by only one source. */
-    private fun publishInput(nativeKey: Int) {
-        val pressure = if (nativeKey in digitalInputs) {
-            MAX_PRESSURE
-        } else {
-            analogPressures[nativeKey] ?: 0
-        }
-        val previouslyReported = reportedInputs[nativeKey]
-        if (pressure == 0) {
-            if (previouslyReported != null) {
-                NativeApp.setPadButton(nativeKey, 0, false)
-                reportedInputs.remove(nativeKey)
-            }
-        } else if (previouslyReported != pressure) {
-            NativeApp.setPadButton(nativeKey, pressure, true)
-            reportedInputs[nativeKey] = pressure
-        }
+    private fun publishInputChanges(changes: List<AndroidControllerInputState.Change>) {
+        changes.forEach(::publishInputChange)
+    }
+
+    private fun publishInputChange(change: AndroidControllerInputState.Change?) {
+        if (change == null) return
+        NativeApp.setPadButton(change.key, change.pressure, change.pressure > 0)
     }
 
     private fun releaseAllControllerInputs() {
-        reportedInputs.keys.toList().forEach { key ->
-            NativeApp.setPadButton(key, 0, false)
-        }
-        reportedInputs.clear()
-        digitalInputs.clear()
-        analogPressures.clear()
+        publishInputChanges(controllerInputState.clear())
     }
 
     private fun nativeButtonCode(androidKeyCode: Int): Int? = when (androidKeyCode) {
@@ -227,7 +229,6 @@ class NativeEmulationSurface(
         if (kotlin.math.abs(primary) >= kotlin.math.abs(fallback)) primary else fallback
 
     private companion object {
-        const val MAX_PRESSURE = 32767
         const val TRIGGER_DEADZONE = 1024
         const val PAD_L_UP = 110
         const val PAD_L_RIGHT = 111
