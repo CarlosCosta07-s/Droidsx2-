@@ -4,7 +4,7 @@
 
 O Droidsx2 é distribuído para teste somente em Android ARM64 (`arm64-v8a`). O workflow gera APKs Debug e Release; o artefato publicado para instalação é o APK Debug.
 
-- Workflow mais recente desta atualização: [Android build — execução 50723373027](https://github.com/CarlosCosta07-s/Droidsx2-/actions/runs/50723373027).
+- Workflow de validação desta atualização: [Android build — execução 50724134741](https://github.com/CarlosCosta07-s/Droidsx2-/actions/runs/50724134741).
 - Artefato: `droidsx2-android-arm64-debug`.
 - Arquivo dentro do ZIP: `app-debug.apk`.
 - O artefato só aparece em **Artifacts** depois que o workflow termina com sucesso.
@@ -47,7 +47,7 @@ O fluxo atual habilita imagens com as extensões:
 - Imagens planas: ISO, BIN, IMG, MDF e NRG.
 - Imagens comprimidas: CHD, CSO e ZSO.
 
-Para CHD, CSO e ZSO, o URI retornado pelo provedor também precisa preservar a extensão no final do endereço, pois o leitor nativo escolhe o formato por essa extensão. Um nome de arquivo visível correto não basta quando o provedor substitui o caminho por um identificador opaco.
+Para CHD, CSO e ZSO, o aplicativo preserva o URI SAF original e cria internamente um endereço com extensão explícita quando o provedor substitui o nome por um identificador opaco. A ponte nativa resolve esse endereço de volta para o URI original antes de abrir o descritor de arquivo. O usuário não precisa renomear nem mover a imagem somente por causa do caminho opaco; ainda é necessário que o provedor permita leitura aleatória e que a permissão persistente continue válida.
 
 ## O que validar no aparelho
 
