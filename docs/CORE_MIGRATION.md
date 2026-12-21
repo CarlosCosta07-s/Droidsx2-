@@ -64,9 +64,12 @@ Prioridade inicial: estado da CPU, decodificação/execução, memória, TLB, CO
 - [x] Implementar escrita de `MTC0 Config` no COP0 próprio: preservar os bits graváveis, limpar a faixa somente-leitura `0xFC0` e forçar o padrão fixo `0x440`, com testes para valores de entrada extremos e arbitrários.
 - [x] Preparar o COP0 próprio para usar os bancos de registradores/performance e os ciclos pertencentes à CPU hospedeira, sem criar um segundo estado; teste nativo confirma leitura/escrita diretamente sobre o mesmo armazenamento.
 - [x] Ligar MFC0/MTC0 do runtime Android ao `EeCop0` por uma ponte de estado externo; `COP0_UpdatePCCR` também passa pela implementação Droidsx2, sem manter uma cópia de registradores ou contadores. Esta substituição fica condicionada à CI Android e a testes no caminho de jogo.
-- [ ] Migrar TLBR/TLBP do runtime Android para o EeCop0. A leitura/probe deve receber as 48 entradas efetivas do backend em cada instrução; não deve usar o array interno de testes nem manter um segundo banco de TLB.
+- [x] Migrar TLBR/TLBP do runtime Android para o EeCop0. A leitura/probe recebe as 48 entradas efetivas do backend a cada instrução, sem usar o array interno de testes nem manter um segundo banco permanente de TLB.
 - [x] Migrar a normalização dos modos C de EntryLo para o Droidsx2 na fronteira WriteTLB; a publicação das entradas, CacheTLBEntry, MapTLB, UnmapTLB e invalidação de código seguem no host.
-- [ ] Substituir o remapeamento de TLBWI/TLBWR somente depois de reproduzir os efeitos de UnmapTLB/MapTLB, invalidação do código recompiled, mapas de páginas virtuais e tratamento do scratchpad.
+- [x] Migrar a transição de estado do `ERET` no runtime Android para `EeCop0::returnFromException`, preservando no host `cpuUpdateOperationMode`, `cpuTestIntsAfterStatusChange` e `intSetBranch`.
+- [ ] Migrar `EI/DI` do runtime Android para o `EeCop0`, mantendo a regra de privilégio e a ordem de rechecagem de interrupções.
+- [ ] Validar no APK Android e em aparelho ARM64 o caminho de `ERET` migrado.
+- [ ] Substituir o remapeamento de TLBWI/TLBWR somente depois de reproduzir os efeitos de UnmapTLB/MapTLB, invalidação do código recompilado, mapas de páginas virtuais, aliases e tratamento da scratchpad.
 - [x] Implementar `Count/Compare` no COP0 próprio: leitura MFC0 sincroniza ciclos, escrita MTC0 Count reposiciona a base, IP7 é reconhecido na fronteira de instrução e o timer preserva a janela observada de 1000 ciclos do backend de referência; o relógio global ainda avança provisoriamente um ciclo por passo do interpretador.
 - [x] Avançar `Count` no ciclo de eventos mesmo com IE/EIE desabilitados ou EXL/ERL ativos. Na revisão fixada, IM7 controla o evento do timer e seu `cpuException` não é bloqueado por IE/EIE (EXL gera entrada aninhada; ERL segue o vetor de reset/NMI `0xBFC00000`); INTC/DMAC continuam sujeitos às máscaras globais.
 - [x] RAM, scratchpad, BIOS principal, TLB de 48 entradas e primeiro banco COP0.
