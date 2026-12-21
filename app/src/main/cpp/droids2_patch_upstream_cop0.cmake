@@ -268,12 +268,15 @@ set(_droids2_new_eret [=[
 			cpuRegs.CP0.n.Status.b.EXL = 0;
 		}
 ]=])
-_droids2_replace_between(
-    _droids2_cop0_source
-    "\t\tif (cpuRegs.CP0.n.Status.b.ERL)\n\t\t{"
-    "\n\t\tcpuUpdateOperationMode();"
-    "${_droids2_new_eret}"
-    "ERET")
+string(FIND "${_droids2_cop0_source}" "cpuRegs.pc = Droidsx2RuntimeReturnFromException();" _droids2_eret_already_migrated)
+if(_droids2_eret_already_migrated EQUAL -1)
+    _droids2_replace_between(
+        _droids2_cop0_source
+        "\t\tif (cpuRegs.CP0.n.Status.b.ERL)\n\t\t{"
+        "\n\t\tcpuUpdateOperationMode();"
+        "${_droids2_new_eret}"
+        "ERET")
+endif()
 
 set(_droids2_new_di [=[
 	void DI()
@@ -322,7 +325,7 @@ set(_droids2_new_ei [=[
 _droids2_replace_between(
     _droids2_cop0_source
     "\tvoid EI()\n\t{"
-    "\n\t} // namespace COP0"
+    "\\n} // namespace COP0"
     "${_droids2_new_ei}"
     "EI")
 
