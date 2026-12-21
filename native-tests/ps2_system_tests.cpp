@@ -98,7 +98,7 @@ void testPs2SystemBootsSyntheticBiosAndRunsEeCop0Sequence() {
               system.interpreter()->state().pc == initialPc,
           "invalid instruction limits do not mutate the machine state");
 
-    const EeRunResult result = system.runInstructions(4U);
+    const EeRunResult result = system.runInstructions(6U);
     check(result.reason == EeRunStopReason::InstructionLimitReached &&
               result.executedInstructions == 6U,
           "system runner retires the requested BIOS/COP0 instructions");
