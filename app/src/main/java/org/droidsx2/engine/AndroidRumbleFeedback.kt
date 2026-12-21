@@ -107,7 +107,7 @@ object AndroidRumbleFeedback {
         val controllerVibrator = device?.let(::vibratorForDevice)
             ?.takeIf { runCatching { it.hasVibrator() }.getOrDefault(false) }
         val systemVibrator = runCatching {
-            state.context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            state.context.getSystemService(Vibrator::class.java)
         }.getOrNull()
 
         val candidates = buildList {
