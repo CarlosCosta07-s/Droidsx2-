@@ -24,13 +24,14 @@ if(NOT DROIDS2_ATTACH_SCHEDULED)
         endforeach()
 
         # The only native library selected by Gradle and loaded by NativeBridge.
-        # It contains the upstream Android VM host and the upstream PS2 hardware core.
-        # The separate upstream emucore target and original Droidsx2 interpreter are
-        # not linked or packaged as additional runtime cores.
+        # It contains the upstream Android VM host and, now, the Droidsx2-owned
+        # partial core used only by an exclusive BIOS/instruction diagnostic path.
+        # The upstream emucore target is not packaged as a second library.
         add_library(droids2-core SHARED
             "${ARMSX2_ROOT}/platforms/android/app/src/main/cpp/native-lib.cpp"
             "${ARMSX2_ROOT}/platforms/android/app/src/main/cpp/remote_play.cpp"
             "${ARMSX2_ROOT}/platforms/android/app/src/main/cpp/remote_play_upnp.cpp"
+            "${DROIDS2_CPP_SOURCE_DIR}/droidsx2_jni.cpp"
         )
 
         target_include_directories(droids2-core PRIVATE
@@ -45,9 +46,10 @@ if(NOT DROIDS2_ATTACH_SCHEDULED)
         target_compile_options(droids2-core PRIVATE -Wall -Wextra -Wpedantic)
 
         # Match the dependency surface used by the upstream Android native core.
-        # Droidsx2 owns the exported JNI boundary; PCSX2/ARMSX2 supplies the PS2
-        # hardware implementation inside this same shared library.
+        # PCSX2/ARMSX2 remains the gameplay backend. Droidsx2 exports its own
+        # diagnostic JNI methods from the same .so and links the owned core below.
         target_link_libraries(droids2-core PRIVATE
+            droids2-original
             PCSX2
             PCSX2_FLAGS
             common

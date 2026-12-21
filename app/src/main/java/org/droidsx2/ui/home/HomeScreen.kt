@@ -119,6 +119,7 @@ fun HomeScreen(
     introSoundEnabled: Boolean,
     onToggleIntroSound: (Boolean) -> Unit,
     onReplayIntro: () -> Unit,
+    onRunCoreDiagnostic: () -> Unit,
     onImportBios: () -> Unit,
     onAddGame: () -> Unit,
     onRemoveGame: (GameEntry) -> Unit,
@@ -212,6 +213,7 @@ fun HomeScreen(
                         introSoundEnabled = introSoundEnabled,
                         onToggleIntroSound = onToggleIntroSound,
                         onReplayIntro = onReplayIntro,
+                        onRunCoreDiagnostic = onRunCoreDiagnostic,
                         onImportBios = onImportBios,
                         onEditVirtualControls = onEditVirtualControls
                     )

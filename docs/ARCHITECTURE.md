@@ -20,7 +20,7 @@ O host Android atual ainda inicializa a VM upstream e executa VMManager em um wo
 
 ### Motor Droidsx2 — C++
 
-A biblioteca compartilhada droids2-core é a única biblioteca de runtime carregada pelo aplicativo. Atualmente, ela ainda liga o target PCSX2 e inclui o host Android upstream (native-lib.cpp, remote_play.cpp e remote_play_upnp.cpp); emucore não é empacotado como segunda biblioteca. Os módulos próprios em app/src/main/cpp/core são compilados como droids2-original para testes host e ainda não substituem as rotinas do jogo no APK. A migração deve conectá-los ao caminho ativo por fronteiras testadas e retirar a responsabilidade correspondente do backend upstream.
+A biblioteca compartilhada droids2-core é a única biblioteca de runtime carregada pelo aplicativo. Ela liga o target PCSX2 e inclui o host Android upstream (native-lib.cpp, remote_play.cpp e remote_play_upnp.cpp); emucore não é empacotado como segunda biblioteca. Os módulos próprios em app/src/main/cpp/core são compilados como droids2-original e ligados estaticamente à mesma biblioteca, com PIC. A ponte JNI própria oferece um diagnóstico de BIOS/instruções sob exclusão mútua: o teste só começa quando NativeApp.hasActiveVM() retorna falso e libera Ps2System no fim do lote. A VM upstream continua sendo o único backend de jogo; essa integração ainda não substituiu rotinas de EE na execução de jogos.
 
 Estrutura atual:
 
@@ -36,7 +36,7 @@ Estrutura atual:
 - `core/ps2/ee_decoded_block_cache`: cache limitada de opcodes pré-decodificados, com branch delay slots e invalidação por versão de página/TLB.
 - `core/ps2/ee_arm64_block_compiler`: emissor AArch64 para o subconjunto inteiro não condicional e cache limitada de imagens compiladas, protegida pelos stamps das páginas-fonte.
 - `core/ps2/ee_arm64_executable_cache`: publicação Android ARM64 de páginas anônimas com transição estrita RW → RX, prefixo BTI C, sincronização do instruction cache, cache de quatro páginas e fallback explícito. As entradas publicadas ainda não são chamadas; o interpretador continua sendo o único backend de execução até a validação diferencial em aparelho.
-- `droidsx2_jni.cpp`: ponte JNI histórica do motor original, preservada no repositório e fora do link do APK. O runtime Android atual usa as entradas JNI do host upstream por meio do contrato Java `NativeApp`.
+- `droidsx2_jni.cpp`: ponte JNI própria ligada à mesma `libdroids2-core.so`; expõe identificação do núcleo, inicialização por BIOS, execução limitada de instruções e shutdown. É usada apenas pelo diagnóstico exclusivo, nunca em paralelo com uma sessão de jogo upstream.
 
 ## Subsistema de memória implementado
 

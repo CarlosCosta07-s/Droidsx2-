@@ -177,6 +177,27 @@ fun Droidsx2App(
                     prefs.edit().putBoolean(KEY_INTRO_SOUND, it).apply()
                 },
                 onReplayIntro = { screen = Screen.Intro },
+                onRunCoreDiagnostic = {
+                    val selectedBios = biosFile
+                    if (selectedBios == null) {
+                        notice = "Importe uma BIOS válida antes do diagnóstico."
+                    } else {
+                        NativeSession.runInstructionDiagnostic(selectedBios, 2_000) { result ->
+                            notice = result.fold(
+                                onSuccess = { output ->
+                                    val reason = output.substringAfter("motivo=", "sem motivo")
+                                        .substringBefore(';')
+                                    val finalPc = output.substringAfter("pc_final=", "indisponível")
+                                        .substringBefore(';')
+                                    "Diagnóstico Droidsx2: $reason; PC final $finalPc."
+                                },
+                                onFailure = { error ->
+                                    "Falha no diagnóstico Droidsx2: ${error.message ?: "erro desconhecido"}"
+                                }
+                            )
+                        }
+                    }
+                },
                 onImportBios = { biosPicker.launch(arrayOf("*/*")) },
                 onAddGame = { gamePicker.launch(arrayOf("*/*")) },
                 onRemoveGame = { removed ->

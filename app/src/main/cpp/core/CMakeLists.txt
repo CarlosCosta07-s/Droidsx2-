@@ -29,3 +29,7 @@ target_include_directories(droids2-original
 
 target_compile_features(droids2-original PUBLIC cxx_std_17)
 target_compile_options(droids2-original PRIVATE -Wall -Wextra -Wpedantic)
+
+# The original core is also linked into libdroids2-core.so for the
+# mutually-exclusive native diagnostic path.
+set_target_properties(droids2-original PROPERTIES POSITION_INDEPENDENT_CODE ON)

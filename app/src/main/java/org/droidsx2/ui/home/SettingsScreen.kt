@@ -67,6 +67,7 @@ fun SettingsScreen(
     introSoundEnabled: Boolean,
     onToggleIntroSound: (Boolean) -> Unit,
     onReplayIntro: () -> Unit,
+    onRunCoreDiagnostic: () -> Unit,
     onImportBios: () -> Unit,
     onEditVirtualControls: () -> Unit
 ) {
@@ -122,6 +123,25 @@ fun SettingsScreen(
                     }
                     item { SettingCard(title = "Núcleo de emulação", value = engineStatus) }
                     item { SettingCard(title = "Sessão", value = sessionStatus) }
+                    item {
+                        SettingCard(
+                            title = "Diagnóstico do núcleo próprio",
+                            value = if (biosFile == null) {
+                                "Importe uma BIOS válida para testar o interpretador Droidsx2."
+                            } else {
+                                "Executa até 2.000 instruções no núcleo próprio, sem iniciar um jogo. A VM de jogo precisa estar parada."
+                            },
+                            action = if (biosFile != null) {
+                                {
+                                    Ps2PillButton(
+                                        "TESTAR",
+                                        onClick = onRunCoreDiagnostic,
+                                        primary = false
+                                    )
+                                }
+                            } else null
+                        )
+                    }
                     item {
                         SettingCard(
                             title = "Pasta de CHDs dependentes",

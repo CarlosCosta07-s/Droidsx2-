@@ -263,6 +263,8 @@ Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte 
 
 ## M9 — Integração verificável do núcleo próprio
 - [x] Cobrir o ciclo de vida host de `Ps2System` com BIOS sintética e execução R5900 + COP0 em um único estado.
+- [x] Ligar `droids2-original` à única `libdroids2-core.so`, exportar a ponte JNI própria e disponibilizar diagnóstico de BIOS/instruções com bloqueio explícito quando a VM de jogo estiver ativa.
+- [ ] Substituir chamadas individuais do EE na sessão de jogo, preservando um único estado de CPU/COP0/memória; o diagnóstico ainda não é backend de gameplay.
 - [ ] Comparar traços e efeitos colaterais do EE próprio com snapshots de referência em instruções e sequências de BIOS.
 - [ ] Integrar o EE próprio à sessão Android sem manter a VM upstream ativa em paralelo; ainda depende da migração do caminho MMIO, DMA, GS, IOP e dispositivos.
 

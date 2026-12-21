@@ -10,7 +10,7 @@ A compatibilidade é definida pelo comportamento visível ao software de PS2: me
 
 - Backend ativo do APK: droids2-core compila o host Android de ARMSX2 e liga o target PCSX2 em app/src/main/cpp/droids2_upstream_attach.cmake.
 - Host Android: NativeApp e NativeSession preparam BIOS/dados, ciclo de vida, superfície, entrada e chamam a VM upstream.
-- Núcleo próprio: app/src/main/cpp/core é compilado como droids2-original para a suíte de testes host; ele não substitui a sessão de jogo do APK.
+- Núcleo próprio: app/src/main/cpp/core é compilado como `droids2-original` e agora também é ligado estaticamente à mesma `libdroids2-core.so`. A ponte JNI permite executar BIOS + instruções em modo diagnóstico exclusivo, somente quando NativeApp confirma que a VM de jogo está parada. Isso não substitui o backend de jogo nem inicia jogos ainda.
 - Módulos próprios existentes incluem memória EE/IOP, TLB/COP0, barramentos, interpretadores EE/IOP, timers, INTC, DMAC/SIF, GIF, GS local memory e CLUT.
 - hardware_data.hpp centraliza dados factuais de hardware. docs/ARMSX2_DATA_CATALOG.md mantém referências e proveniência das tabelas.
 - Revisão fixada do backend em uso: ARMSX2/ARMSX2 commit e101b7feae6c0b0b55b8ef7121986691591e66af. O comportamento PCCR/PCR é consultado em `pcsx2/COP0.cpp` (`PERF_ShouldCountEvent`, `COP0_UpdatePCCR`) e nos campos de `PERFregs` de `pcsx2/R5900.h`. Essa revisão é uma referência de comportamento e histórico, não o destino final do produto.
@@ -54,6 +54,7 @@ Uma função só conta como **substituída** quando é chamada pelo caminho de j
 Prioridade inicial: estado da CPU, decodificação/execução, memória, TLB, COP0, exceções, interrupções e relógio. O Droidsx2 já possui uma base própria, mas o interpretador ainda é parcial e não executa a sessão real do APK.
 
 - [x] Adicionar teste de integração host do `Ps2System`: carregar BIOS sintética, executar quatro instruções desde o vetor de reset, verificar estado GPR/COP0 compartilhado, trace, limites de execução, falha de inicialização e encerramento.
+- [x] Ligar o núcleo próprio à única biblioteca Android `droids2-core` com PIC e JNI de diagnóstico; bloquear a operação quando a VM upstream estiver ativa e liberar o estado ao final.
 - [x] Estado inicial R5900, interpretador parcial e barramento EE próprio.
 - [x] Preservar a regra de destino nulo de MFC0: leituras para `$zero` não atualizam registradores normais/PCRs, mas `MFC0 Count` ainda materializa o contador.
 - [x] Tratar `MFC0/MTC0 rd=24` como no-op de compatibilidade: preservar Rt e não criar estado gravável para o registrador de depuração.

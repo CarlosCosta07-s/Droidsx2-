@@ -40,6 +40,7 @@ object NativeSession {
     }
     private val mainHandler = Handler(Looper.getMainLooper())
     private val operationActive = AtomicBoolean(false)
+    private val diagnosticActive = AtomicBoolean(false)
     private val nativeSurfaceReady = AtomicBoolean(false)
     private val stopRequested = AtomicBoolean(false)
 
@@ -241,27 +242,27 @@ object NativeSession {
     /** Receives the actual pause state from the upstream VM callback. */
     fun onNativePausedChanged(paused: Boolean) {
         mainHandler.post {
-            if (operationActive.get()) {
+            if (operationActive.get() && !diagnosticActive.get()) {
                 isPaused.value = paused
             }
         }
     }
 
     fun pause() {
-        if (!operationActive.get()) return
+        if (!operationActive.get() || diagnosticActive.get()) return
         runCatching { NativeApp.pause() }
             .onFailure { Log.w(TAG, "Falha ao pausar a VM upstream.", it) }
     }
 
     fun resume() {
-        if (!operationActive.get()) return
+        if (!operationActive.get() || diagnosticActive.get()) return
         runCatching { NativeApp.resume() }
             .onFailure { Log.w(TAG, "Falha ao retomar a VM upstream.", it) }
     }
 
     /** Keeps the native audio/CPU background state synchronized with Activity lifecycle. */
     fun onActivityBackgroundChanged(backgrounded: Boolean) {
-        if (!operationActive.get()) return
+        if (!operationActive.get() || diagnosticActive.get()) return
         runCatching { NativeApp.setAppBackgrounded(backgrounded) }
             .onFailure {
                 Log.w(TAG, "Falha ao atualizar estado de segundo plano da VM upstream.", it)
@@ -269,22 +270,107 @@ object NativeSession {
     }
 
     /**
-     * The original interpreter is intentionally not exposed as a runtime backend.
-     * Its implementation and regression suite remain in droids2-original/native-tests.
+     * Runs the Droidsx2-owned EE system as a bounded diagnostic, never alongside
+     * an active gameplay VM. It does not start a game or replace the gameplay backend.
      */
     fun runInstructionDiagnostic(
+        biosFile: File,
         maximumInstructions: Int,
         completion: (Result<String>) -> Unit
     ) {
+        if (maximumInstructions !in 1..1_000_000) {
+            mainHandler.post {
+                completion(Result.failure(IllegalArgumentException(
+                    "Use um limite entre 1 e 1.000.000 instruções."
+                )))
+            }
+            return
+        }
+        if (!biosFile.isFile || !BiosImporter.isRawBiosFile(biosFile)) {
+            mainHandler.post {
+                completion(Result.failure(IOException(
+                    "O arquivo de BIOS selecionado não é válido."
+                )))
+            }
+            return
+        }
+        if (!operationActive.compareAndSet(false, true)) {
+            mainHandler.post {
+                completion(Result.failure(IllegalStateException(
+                    "Encerre a operação atual antes de executar o diagnóstico."
+                )))
+            }
+            return
+        }
+
+        NativeBridge.ensureLoaded()
+        val upstreamActive = runCatching { NativeApp.hasActiveVM() }.getOrElse { true }
+        if (upstreamActive || !diagnosticActive.compareAndSet(false, true)) {
+            operationActive.set(false)
+            mainHandler.post {
+                completion(Result.failure(IllegalStateException(
+                    "O diagnóstico exige que a VM de jogo esteja totalmente parada."
+                )))
+            }
+            return
+        }
+
+        stopRequested.set(false)
         mainHandler.post {
-            completion(Result.failure(UnsupportedOperationException(
-                "O interpretador original permanece disponível nos testes nativos; " +
-                    "a sessão Android usa apenas a VM upstream."
-            )))
+            status.value = "Executando diagnóstico do núcleo Droidsx2..."
+            isRunning.value = true
+            isPaused.value = false
+        }
+
+        vmWorker.execute {
+            val result = runCatching {
+                val coreInfo = NativeBridge.nativeGetCoreInfo()
+                val initialization = NativeBridge.nativeInitializeBios(biosFile.absolutePath)
+                if (initialization.startsWith("Falha")) {
+                    throw IOException(initialization)
+                }
+
+                val execution = NativeBridge.nativeRunInstructions(maximumInstructions)
+                if (execution == "sistema_nao_inicializado" ||
+                    execution.startsWith("limite_invalido")) {
+                    throw IOException(execution)
+                }
+                "$coreInfo\n$initialization\n$execution"
+            }
+
+            runCatching { NativeBridge.nativeShutdown() }
+                .onFailure { Log.w(TAG, "Falha ao liberar o núcleo próprio de diagnóstico.", it) }
+
+            val finalResult = if (stopRequested.get()) {
+                result.map { "$it\nEncerramento solicitado após o lote atual." }
+            } else {
+                result
+            }
+
+            mainHandler.post {
+                diagnosticActive.set(false)
+                operationActive.set(false)
+                stopRequested.set(false)
+                isRunning.value = false
+                isPaused.value = false
+                status.value = finalResult.fold(
+                    onSuccess = { "Diagnóstico do núcleo Droidsx2 concluído." },
+                    onFailure = { "Falha no diagnóstico: ${it.message ?: "erro desconhecido"}" }
+                )
+                completion(finalResult)
+            }
         }
     }
 
     fun stop() {
+        if (diagnosticActive.get()) {
+            stopRequested.set(true)
+            mainHandler.post {
+                status.value = "O diagnóstico será encerrado ao fim do lote atual."
+            }
+            return
+        }
+
         if (!operationActive.get()) {
             mainHandler.post {
                 isRunning.value = false
