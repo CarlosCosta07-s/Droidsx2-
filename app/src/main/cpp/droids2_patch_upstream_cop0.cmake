@@ -90,14 +90,14 @@ else()
     string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeReadTlbEntry" _tlb_read_declaration)
     if(_tlb_read_declaration EQUAL -1)
         string(REPLACE "${_droids2_previous_declaration}"
-            "${_droids2_previous_declaration}\nextern \"C\" bool Droidsx2RuntimeReadTlbEntry(u32 index, u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1);\\nextern \"C\" void Droidsx2RuntimeProbeTlb(const u32* entryWords, u32 entryCount);"
+            "${_droids2_previous_declaration}\nextern \"C\" bool Droidsx2RuntimeReadTlbEntry(u32 index, u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1);\nextern \"C\" void Droidsx2RuntimeProbeTlb(const u32* entryWords, u32 entryCount);"
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
     string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeNormalizeTlbEntry" _tlb_normalize_declaration)
     if(_tlb_normalize_declaration EQUAL -1)
         string(REPLACE "${_droids2_previous_declaration}"
-            "${_droids2_previous_declaration}\\nextern \"C\" void Droidsx2RuntimeNormalizeTlbEntry(u32* entryLo0, u32* entryLo1);"
+            "${_droids2_previous_declaration}\nextern \"C\" void Droidsx2RuntimeNormalizeTlbEntry(u32* entryLo0, u32* entryLo1);"
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
