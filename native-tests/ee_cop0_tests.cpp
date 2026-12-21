@@ -577,6 +577,46 @@ void testHardwareInterruptCauseTracksCurrentDeviceLines() {
           "the new device exception does not carry previous software IP bits");
 }
 
+void testDeviceAndTimerInterruptsFollowReferenceEventOrder() {
+    using namespace droidsx2::core::ps2;
+
+    EeCop0 simultaneous;
+    simultaneous.reset();
+    simultaneous.writeRegister(EeCop0::Status,
+        EeCop0::kStatusInterruptEnable |
+        EeCop0::kStatusExtendedInterruptEnable |
+        EeCop0::kStatusIntcEnable |
+        EeCop0::kStatusTimerInterruptEnable);
+    simultaneous.writeRegister(EeCop0::Cause, EeCop0::kCauseTimerInterrupt);
+
+    constexpr std::uint32_t currentPc = 0x80005000U;
+    const EeExceptionResult result = simultaneous.enterHardwareInterrupt(
+        EeCop0::kStatusIntcEnable, currentPc, false);
+    check(result.entered && result.nested &&
+              result.vectorAddress == 0x80000180U,
+          "simultaneous INTC and timer events enter device first, then nested timer");
+    check(simultaneous.readRegister(EeCop0::Epc) == currentPc,
+          "nested timer event preserves the EPC captured by the earlier INTC exception");
+    check((simultaneous.readRegister(EeCop0::Cause) & 0xFFFFU) ==
+              EeCop0::kCauseTimerInterrupt,
+          "timer event replaces the earlier INTC Cause line in scheduler order");
+
+    EeCop0 timerOnly;
+    timerOnly.reset();
+    timerOnly.writeRegister(EeCop0::Status, EeCop0::kStatusTimerInterruptEnable);
+    timerOnly.writeRegister(EeCop0::Cause, EeCop0::kCauseTimerInterrupt);
+    check(timerOnly.hardwareInterruptsEnabled(EeCop0::kStatusIntcEnable),
+          "timer event is visible while device global interrupt masks are disabled");
+    const EeExceptionResult timer = timerOnly.enterHardwareInterrupt(
+        EeCop0::kStatusIntcEnable, currentPc, false);
+    check(timer.entered && !timer.nested &&
+              timer.vectorAddress == 0x80000200U,
+          "masked INTC is ignored while the enabled timer enters by itself");
+    check((timerOnly.readRegister(EeCop0::Cause) & 0xFFFFU) ==
+              EeCop0::kCauseTimerInterrupt,
+          "timer-only entry records IP7 without a masked INTC line");
+}
+
 void testCompareTimerRaisesEeInterruptAtTheReferenceWindow() {
     using namespace droidsx2::core::ps2;
     EeCop0 cop0;
@@ -696,6 +736,7 @@ int main() {
     testPerformanceCountersApplyMinimumOnlyForZeroElapsedCycles();
     testPerformanceCountersCloseIntervalsBeforeExceptionLevelChanges();
     testHardwareInterruptCauseTracksCurrentDeviceLines();
+    testDeviceAndTimerInterruptsFollowReferenceEventOrder();
     testPerformanceRegisterSelectorsAndWrites();
     testPerformanceCountersCountReferenceEventModesAndWrap();
     testPerformanceCountersHonorKsuExlAndErl();

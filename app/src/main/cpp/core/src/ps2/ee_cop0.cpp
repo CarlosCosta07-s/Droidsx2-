@@ -464,26 +464,52 @@ EeExceptionResult EeCop0::enterHardwareInterrupt(
     std::uint32_t pendingMask,
     std::uint32_t currentPc,
     bool inBranchDelaySlot) noexcept {
+    const std::uint32_t status = registers_[Status];
+    const bool deviceInterruptsEnabled =
+        (status & (kStatusInterruptEnable | kStatusExtendedInterruptEnable)) ==
+            (kStatusInterruptEnable | kStatusExtendedInterruptEnable) &&
+        (status & (kStatusExl | kStatusErl)) == 0U;
+    const std::uint32_t deviceMask = deviceInterruptsEnabled
+        ? (status & pendingMask & kHardwareInterruptMask)
+        : 0U;
     const bool timerPending =
-        (registers_[Status] & kStatusTimerInterruptEnable) != 0U &&
+        (status & kStatusTimerInterruptEnable) != 0U &&
+        (status & kStatusErl) == 0U &&
         (registers_[Cause] & kCauseTimerInterrupt) != 0U;
-    const std::uint32_t causeMask =
-        (pendingMask & kHardwareInterruptMask) |
-        (timerPending ? kCauseTimerInterrupt : 0U);
-    if (causeMask == 0U) {
+
+    if (deviceMask == 0U && !timerPending) {
         return {false, false, false, currentPc};
     }
 
-    // The reference calls cpuException(mask, ...), which replaces Cause
-    // with the interrupt lines passed by the device event. Software request
-    // bits from an older Cause value are not retained.
-    const EeExceptionResult result = enterException(
-        EeExceptionCode::Interrupt, currentPc, inBranchDelaySlot);
-    if (result.entered) {
+    EeExceptionResult result{false, false, false, currentPc};
+    if (deviceMask != 0U) {
+        // The reference handles INTC/DMAC first. cpuException(mask, ...)
+        // replaces Cause with only the active device interrupt lines.
+        result = enterException(
+            EeExceptionCode::Interrupt, currentPc, inBranchDelaySlot);
+        if (!result.entered) {
+            return result;
+        }
         const std::uint32_t branchDelay =
             registers_[Cause] & kCauseBranchDelayMask;
-        registers_[Cause] = branchDelay | (causeMask & 0xFFFFU);
+        registers_[Cause] = branchDelay | deviceMask;
     }
+
+    if (timerPending) {
+        // _cpuTestTIMR runs after the INTC/DMAC event test. When both fire,
+        // the timer enters a second, nested exception and becomes the final
+        // Cause.IP line, matching the pinned scheduler's observable order.
+        result = enterException(
+            EeExceptionCode::Interrupt, currentPc,
+            deviceMask == 0U ? inBranchDelaySlot : false);
+        if (!result.entered) {
+            return result;
+        }
+        const std::uint32_t branchDelay =
+            registers_[Cause] & kCauseBranchDelayMask;
+        registers_[Cause] = branchDelay | kCauseTimerInterrupt;
+    }
+
     return result;
 }
 
