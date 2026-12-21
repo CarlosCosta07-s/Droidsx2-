@@ -87,6 +87,27 @@ public:
                           std::uint32_t y,
                           std::uint32_t& pixel) const noexcept;
 
+    bool writePsmz32Pixel(std::uint32_t basePointer,
+                          std::uint32_t bufferWidthPages,
+                          std::uint32_t x,
+                          std::uint32_t y,
+                          std::uint32_t pixel) noexcept;
+    bool readPsmz32Pixel(std::uint32_t basePointer,
+                         std::uint32_t bufferWidthPages,
+                         std::uint32_t x,
+                         std::uint32_t y,
+                         std::uint32_t& pixel) const noexcept;
+    bool writePsmz24Pixel(std::uint32_t basePointer,
+                          std::uint32_t bufferWidthPages,
+                          std::uint32_t x,
+                          std::uint32_t y,
+                          std::uint32_t pixel) noexcept;
+    bool readPsmz24Pixel(std::uint32_t basePointer,
+                         std::uint32_t bufferWidthPages,
+                         std::uint32_t x,
+                         std::uint32_t y,
+                         std::uint32_t& pixel) const noexcept;
+
     bool writePsmct16Pixel(std::uint32_t basePointer,
                            std::uint32_t bufferWidthPages,
                            std::uint32_t x,
@@ -110,6 +131,27 @@ public:
                            std::uint32_t x,
                            std::uint32_t y,
                            std::uint16_t& pixel) const noexcept;
+
+    bool writePsmz16Pixel(std::uint32_t basePointer,
+                          std::uint32_t bufferWidthPages,
+                          std::uint32_t x,
+                          std::uint32_t y,
+                          std::uint16_t pixel) noexcept;
+    bool readPsmz16Pixel(std::uint32_t basePointer,
+                         std::uint32_t bufferWidthPages,
+                         std::uint32_t x,
+                         std::uint32_t y,
+                         std::uint16_t& pixel) const noexcept;
+    bool writePsmz16sPixel(std::uint32_t basePointer,
+                           std::uint32_t bufferWidthPages,
+                           std::uint32_t x,
+                           std::uint32_t y,
+                           std::uint16_t pixel) noexcept;
+    bool readPsmz16sPixel(std::uint32_t basePointer,
+                          std::uint32_t bufferWidthPages,
+                          std::uint32_t x,
+                          std::uint32_t y,
+                          std::uint16_t& pixel) const noexcept;
 
     bool writePsmt8Pixel(std::uint32_t basePointer,
                          std::uint32_t bufferWidthUnits64,

@@ -6,6 +6,8 @@
 namespace droidsx2::core::ps2 {
 
 namespace {
+constexpr std::size_t kDepthBufferWordAddressXor = 0x600U;
+
 constexpr std::array<std::uint8_t, 32> kPsmct32BlockLayout{{
     0U, 1U, 4U, 5U, 16U, 17U, 20U, 21U,
     2U, 3U, 6U, 7U, 18U, 19U, 22U, 23U,
@@ -691,5 +693,140 @@ bool GsLocalMemory::readPsmt8Pixel(
         (words_[address >> 2U] >> shift) & 0xFFU);
     return true;
 }
+
+
+bool GsLocalMemory::writePsmz32Pixel(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthPages,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::uint32_t pixel) noexcept {
+    std::size_t address = 0U;
+    if (!pixelWordAddress(basePointer, bufferWidthPages, x, y, address)) {
+        return false;
+    }
+    words_[address ^ kDepthBufferWordAddressXor] = pixel;
+    return true;
+}
+
+bool GsLocalMemory::readPsmz32Pixel(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthPages,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::uint32_t& pixel) const noexcept {
+    std::size_t address = 0U;
+    if (!pixelWordAddress(basePointer, bufferWidthPages, x, y, address)) {
+        return false;
+    }
+    pixel = words_[address ^ kDepthBufferWordAddressXor];
+    return true;
+}
+
+bool GsLocalMemory::writePsmz24Pixel(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthPages,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::uint32_t pixel) noexcept {
+    std::size_t address = 0U;
+    if (!pixelWordAddress(basePointer, bufferWidthPages, x, y, address)) {
+        return false;
+    }
+    auto& word = words_[address ^ kDepthBufferWordAddressXor];
+    word = (word & 0xFF000000U) | (pixel & 0x00FFFFFFU);
+    return true;
+}
+
+bool GsLocalMemory::readPsmz24Pixel(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthPages,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::uint32_t& pixel) const noexcept {
+    std::size_t address = 0U;
+    if (!pixelWordAddress(basePointer, bufferWidthPages, x, y, address)) {
+        return false;
+    }
+    pixel = words_[address ^ kDepthBufferWordAddressXor] & 0x00FFFFFFU;
+    return true;
+}
+
+bool GsLocalMemory::writePsmz16Pixel(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthPages,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::uint16_t pixel) noexcept {
+    std::size_t address = 0U;
+    std::uint8_t halfWord = 0U;
+    if (!pixelHalfWordAddress(
+            basePointer, bufferWidthPages, x, y, address, halfWord)) {
+        return false;
+    }
+    address ^= kDepthBufferWordAddressXor;
+    const std::uint32_t shift = static_cast<std::uint32_t>(halfWord) * 16U;
+    const std::uint32_t mask = 0xFFFFU << shift;
+    words_[address] = (words_[address] & ~mask) |
+                      (static_cast<std::uint32_t>(pixel) << shift);
+    return true;
+}
+
+bool GsLocalMemory::readPsmz16Pixel(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthPages,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::uint16_t& pixel) const noexcept {
+    std::size_t address = 0U;
+    std::uint8_t halfWord = 0U;
+    if (!pixelHalfWordAddress(
+            basePointer, bufferWidthPages, x, y, address, halfWord)) {
+        return false;
+    }
+    address ^= kDepthBufferWordAddressXor;
+    const std::uint32_t shift = static_cast<std::uint32_t>(halfWord) * 16U;
+    pixel = static_cast<std::uint16_t>((words_[address] >> shift) & 0xFFFFU);
+    return true;
+}
+
+bool GsLocalMemory::writePsmz16sPixel(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthPages,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::uint16_t pixel) noexcept {
+    std::size_t address = 0U;
+    std::uint8_t halfWord = 0U;
+    if (!pixelHalfWordAddress16s(
+            basePointer, bufferWidthPages, x, y, address, halfWord)) {
+        return false;
+    }
+    address ^= kDepthBufferWordAddressXor;
+    const std::uint32_t shift = static_cast<std::uint32_t>(halfWord) * 16U;
+    const std::uint32_t mask = 0xFFFFU << shift;
+    words_[address] = (words_[address] & ~mask) |
+                      (static_cast<std::uint32_t>(pixel) << shift);
+    return true;
+}
+
+bool GsLocalMemory::readPsmz16sPixel(
+    std::uint32_t basePointer,
+    std::uint32_t bufferWidthPages,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::uint16_t& pixel) const noexcept {
+    std::size_t address = 0U;
+    std::uint8_t halfWord = 0U;
+    if (!pixelHalfWordAddress16s(
+            basePointer, bufferWidthPages, x, y, address, halfWord)) {
+        return false;
+    }
+    address ^= kDepthBufferWordAddressXor;
+    const std::uint32_t shift = static_cast<std::uint32_t>(halfWord) * 16U;
+    pixel = static_cast<std::uint16_t>((words_[address] >> shift) & 0xFFFFU);
+    return true;
+}
+
 
 } // namespace droidsx2::core::ps2

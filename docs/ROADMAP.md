@@ -159,6 +159,8 @@ Critério de saída: interpretador EE validado por testes determinísticos, com 
 - [ ] Validar sincronização entre EE, IOP, VUs e dispositivos.
 
 ## M4 — Vídeo, áudio e mídia
+- [x] Implementar as quatro leituras/escritas de profundidade na memória local do GS do motor original (PSMZ32, PSMZ24, PSMZ16 e PSMZ16S), incluindo XOR de bloco Z e preservação de bits não pertencentes ao pixel; testes próprios validam os aliases com os formatos de cor.
+  **Limite:** esta camada está no motor original testado em host; ainda não substitui a memória GS do backend Android ativo.
 - [ ] Completar o conjunto de registradores e o caminho de comandos do GS; os uploads host→local PSMCT32/PSMCT24/PSMCT16/PSMCT16S e PSMT4/8 por GIF IMAGE e HWREG têm cobertura determinística, mas ainda não existe rasterizador.
 - [ ] Criar backend gráfico Android próprio, inicialmente com caminho de diagnóstico.
 - [ ] Implementar SPU2, mixagem e saída Android.
