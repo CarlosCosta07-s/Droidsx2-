@@ -4,7 +4,7 @@
 
 O Droidsx2 é distribuído para teste somente em Android ARM64 (`arm64-v8a`). O workflow gera APKs Debug e Release; o artefato publicado para instalação é o APK Debug.
 
-- Workflow de validação desta atualização: [Android build — execução 50724174890](https://github.com/CarlosCosta07-s/Droidsx2-/actions/runs/50724174890).
+- Workflow de validação desta atualização: [Android build — execução 335 (CI aprovado)](https://github.com/CarlosCosta07-s/Droidsx2-/actions/runs/50815039091).
 - Artefato: `droidsx2-android-arm64-debug`.
 - Arquivo dentro do ZIP: `app-debug.apk`.
 - O artefato só aparece em **Artifacts** depois que o workflow termina com sucesso.
