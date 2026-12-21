@@ -10,35 +10,24 @@ if(NOT EXISTS "${_droids2_upstream_cop0}")
 endif()
 
 file(READ "${_droids2_upstream_cop0}" _droids2_cop0_source)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V11" _droids2_patch_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V12" _droids2_patch_marker)
 if(NOT _droids2_patch_marker EQUAL -1)
     message(STATUS "Droidsx2 COP0 migration patch already applied.")
     return()
 endif()
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V1" _droids2_previous_v1_marker)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V2" _droids2_previous_v2_marker)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V3" _droids2_previous_v3_marker)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V4" _droids2_previous_v4_marker)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V5" _droids2_previous_v5_marker)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V6" _droids2_previous_v6_marker)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V7" _droids2_previous_v7_marker)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V8" _droids2_previous_v8_marker)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V9" _droids2_previous_v9_marker)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V10" _droids2_previous_v10_marker)
-if(NOT _droids2_previous_v1_marker EQUAL -1 OR
-   NOT _droids2_previous_v2_marker EQUAL -1 OR
-   NOT _droids2_previous_v3_marker EQUAL -1 OR
-   NOT _droids2_previous_v4_marker EQUAL -1 OR
-   NOT _droids2_previous_v5_marker EQUAL -1 OR
-   NOT _droids2_previous_v6_marker EQUAL -1 OR
-   NOT _droids2_previous_v7_marker EQUAL -1 OR
-   NOT _droids2_previous_v8_marker EQUAL -1 OR
-   NOT _droids2_previous_v9_marker EQUAL -1 OR
-   NOT _droids2_previous_v10_marker EQUAL -1)
-    set(_droids2_previous_patch_marker 0)
-else()
-    set(_droids2_previous_patch_marker -1)
-endif()
+
+set(_droids2_previous_patch_marker -1)
+set(_droids2_previous_marker_version "")
+foreach(_droids2_candidate_version RANGE 11 1 -1)
+    string(FIND "${_droids2_cop0_source}"
+        "DROIDSX2_COP0_MIGRATION_V${_droids2_candidate_version}"
+        _droids2_candidate_marker)
+    if(NOT _droids2_candidate_marker EQUAL -1)
+        set(_droids2_previous_patch_marker 0)
+        set(_droids2_previous_marker_version "${_droids2_candidate_version}")
+        break()
+    endif()
+endforeach()
 
 function(_droids2_replace_between SOURCE_VARIABLE START_MARKER END_MARKER REPLACEMENT LABEL)
     set(_source "${${SOURCE_VARIABLE}}")
@@ -68,7 +57,7 @@ set(_droids2_new_includes [=[
 #include "Common.h"
 #include "COP0.h"
 
-// DROIDSX2_COP0_MIGRATION_V11
+// DROIDSX2_COP0_MIGRATION_V12
 extern "C" bool Droidsx2RuntimeBindCop0(
     u32* registers, u32* performanceRegisters,
     u64* eeCycles, u64* lastCop0Cycle, u64* lastPerformanceCycles);
@@ -91,6 +80,14 @@ extern "C" bool Droidsx2RuntimeSelectTlbWriteIndex(bool useRandom, u32* outputIn
 extern "C" bool Droidsx2RuntimeReadTlbWriteEntry(u32* outputWords);
 extern "C" u32 Droidsx2RuntimeReturnFromException();
 extern "C" bool Droidsx2RuntimeSetExtendedInterruptEnable(bool enable);
+extern "C" bool Droidsx2RuntimeAppendTlbCacheEntry(
+    u32* count, u32* cacheEnabled0, u32* cacheEnabled1,
+    u32* physicalBase0, u32* physicalBase1, u32* pageMaskBytes,
+    u32 capacity, const u32* cachePlanWords);
+extern "C" bool Droidsx2RuntimeRemoveTlbCacheEntry(
+    u32* count, u32* cacheEnabled0, u32* cacheEnabled1,
+    u32* physicalBase0, u32* physicalBase1, u32* pageMaskBytes,
+    u32 capacity, const u32* cacheKeyWords);
 
 static bool Droidsx2BindRuntimeCop0()
 {
@@ -135,9 +132,9 @@ else()
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V1" "DROIDSX2_COP0_MIGRATION_V11"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V1" "DROIDSX2_COP0_MIGRATION_V12"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V2" "DROIDSX2_COP0_MIGRATION_V11"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V2" "DROIDSX2_COP0_MIGRATION_V12"
         _droids2_cop0_source "${_droids2_cop0_source}")
     string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeSetExtendedInterruptEnable" _ei_di_declaration)
     if(_ei_di_declaration EQUAL -1)
@@ -202,22 +199,140 @@ else()
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V5" "DROIDSX2_COP0_MIGRATION_V11"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V5" "DROIDSX2_COP0_MIGRATION_V12"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V6" "DROIDSX2_COP0_MIGRATION_V11"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V6" "DROIDSX2_COP0_MIGRATION_V12"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V7" "DROIDSX2_COP0_MIGRATION_V11"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V7" "DROIDSX2_COP0_MIGRATION_V12"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V8" "DROIDSX2_COP0_MIGRATION_V11"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V8" "DROIDSX2_COP0_MIGRATION_V12"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V9" "DROIDSX2_COP0_MIGRATION_V11"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V9" "DROIDSX2_COP0_MIGRATION_V12"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V10" "DROIDSX2_COP0_MIGRATION_V11"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V10" "DROIDSX2_COP0_MIGRATION_V12"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V4" "DROIDSX2_COP0_MIGRATION_V11"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V4" "DROIDSX2_COP0_MIGRATION_V12"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V3" "DROIDSX2_COP0_MIGRATION_V11"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V3" "DROIDSX2_COP0_MIGRATION_V12"
         _droids2_cop0_source "${_droids2_cop0_source}")
+endif()
+
+set(_droids2_set_ei_declaration [=[extern "C" bool Droidsx2RuntimeSetExtendedInterruptEnable(bool enable);]=])
+set(_droids2_fastmem_declarations [=[
+extern "C" bool Droidsx2RuntimeSetExtendedInterruptEnable(bool enable);
+extern "C" bool Droidsx2RuntimeAppendTlbCacheEntry(
+    u32* count, u32* cacheEnabled0, u32* cacheEnabled1,
+    u32* physicalBase0, u32* physicalBase1, u32* pageMaskBytes,
+    u32 capacity, const u32* cachePlanWords);
+extern "C" bool Droidsx2RuntimeRemoveTlbCacheEntry(
+    u32* count, u32* cacheEnabled0, u32* cacheEnabled1,
+    u32* physicalBase0, u32* physicalBase1, u32* pageMaskBytes,
+    u32 capacity, const u32* cacheKeyWords);
+]=])
+
+if(NOT _droids2_previous_patch_marker EQUAL -1)
+    string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeAppendTlbCacheEntry"
+        _droids2_append_cache_declaration)
+    if(_droids2_append_cache_declaration EQUAL -1)
+        string(FIND "${_droids2_cop0_source}" "${_droids2_set_ei_declaration}"
+            _droids2_cache_declaration_anchor)
+        if(_droids2_cache_declaration_anchor EQUAL -1)
+            message(FATAL_ERROR "Droidsx2 COP0 migration: interrupt-enable declaration was not found for fastmem table upgrade.")
+        endif()
+        string(REPLACE "${_droids2_set_ei_declaration}" "${_droids2_fastmem_declarations}"
+            _droids2_cop0_source "${_droids2_cop0_source}")
+    endif()
+
+    if(_droids2_previous_marker_version STREQUAL "11")
+        set(_droids2_old_cache_append [=[
+        if (cachePlan[0] == 0U)
+            return;
+
+        const size_t idx = cachedTlbs.count++;
+        cachedTlbs.CacheEnabled0[idx] = cachePlan[1];
+        cachedTlbs.CacheEnabled1[idx] = cachePlan[2];
+        cachedTlbs.PFN0s[idx] = cachePlan[3];
+        cachedTlbs.PFN1s[idx] = cachePlan[4];
+        cachedTlbs.PageMasks[idx] = cachePlan[5];
+        return;
+]=])
+        set(_droids2_new_cache_append [=[
+        if (cachePlan[0] == 0U)
+            return;
+
+        if (Droidsx2RuntimeAppendTlbCacheEntry(
+                &cachedTlbs.count,
+                cachedTlbs.CacheEnabled0.data(),
+                cachedTlbs.CacheEnabled1.data(),
+                cachedTlbs.PFN0s.data(),
+                cachedTlbs.PFN1s.data(),
+                cachedTlbs.PageMasks.data(),
+                static_cast<u32>(cachedTlbs.PageMasks.size()),
+                cachePlan))
+            return;
+
+        const size_t idx = cachedTlbs.count++;
+        cachedTlbs.CacheEnabled0[idx] = cachePlan[1];
+        cachedTlbs.CacheEnabled1[idx] = cachePlan[2];
+        cachedTlbs.PFN0s[idx] = cachePlan[3];
+        cachedTlbs.PFN1s[idx] = cachePlan[4];
+        cachedTlbs.PageMasks[idx] = cachePlan[5];
+        return;
+]=])
+        string(FIND "${_droids2_cop0_source}" "${_droids2_old_cache_append}"
+            _droids2_old_cache_append_position)
+        if(_droids2_old_cache_append_position EQUAL -1)
+            message(FATAL_ERROR "Droidsx2 COP0 migration: V11 fastmem insertion block was not found.")
+        endif()
+        string(REPLACE "${_droids2_old_cache_append}" "${_droids2_new_cache_append}"
+            _droids2_cop0_source "${_droids2_cop0_source}")
+
+        set(_droids2_old_cache_key_call [=[
+    const bool cacheKeyValid = Droidsx2RuntimeBuildTlbCacheKey(
+        t.PageMask.UL, t.EntryHi.UL, t.EntryLo0.UL, t.EntryLo1.UL,
+        cacheKey);
+]=])
+        set(_droids2_new_cache_key_call [=[
+    const bool cacheKeyValid = Droidsx2RuntimeBuildTlbCacheKey(
+        t.PageMask.UL, t.EntryHi.UL, t.EntryLo0.UL, t.EntryLo1.UL,
+        cacheKey);
+    if (cacheKeyValid && Droidsx2RuntimeRemoveTlbCacheEntry(
+            &cachedTlbs.count,
+            cachedTlbs.CacheEnabled0.data(),
+            cachedTlbs.CacheEnabled1.data(),
+            cachedTlbs.PFN0s.data(),
+            cachedTlbs.PFN1s.data(),
+            cachedTlbs.PageMasks.data(),
+            static_cast<u32>(cachedTlbs.PageMasks.size()),
+            cacheKey))
+        return;
+]=])
+        string(FIND "${_droids2_cop0_source}" "${_droids2_old_cache_key_call}"
+            _droids2_old_cache_key_position)
+        if(_droids2_old_cache_key_position EQUAL -1)
+            message(FATAL_ERROR "Droidsx2 COP0 migration: V11 fastmem removal block was not found.")
+        endif()
+        string(REPLACE "${_droids2_old_cache_key_call}" "${_droids2_new_cache_key_call}"
+            _droids2_cop0_source "${_droids2_cop0_source}")
+
+        foreach(_droids2_old_version RANGE 11 1 -1)
+            string(REPLACE
+                "DROIDSX2_COP0_MIGRATION_V${_droids2_old_version}"
+                "DROIDSX2_COP0_MIGRATION_V12"
+                _droids2_cop0_source "${_droids2_cop0_source}")
+        endforeach()
+
+        file(WRITE "${_droids2_upstream_cop0}" "${_droids2_cop0_source}")
+        message(STATUS "Droidsx2 COP0 migration V11 fastmem table upgraded to V12.")
+        return()
+    endif()
+
+    foreach(_droids2_old_version RANGE 11 1 -1)
+        string(REPLACE
+            "DROIDSX2_COP0_MIGRATION_V${_droids2_old_version}"
+            "DROIDSX2_COP0_MIGRATION_V12"
+            _droids2_cop0_source "${_droids2_cop0_source}")
+    endforeach()
 endif()
 
 set(_droids2_new_write_status [=[
@@ -799,4 +914,4 @@ _droids2_replace_between(
     "MTC0")
 
 file(WRITE "${_droids2_upstream_cop0}" "${_droids2_cop0_source}")
-message(STATUS "Droidsx2 COP0 migration patch applied to the pinned Android CPU source.")
+message(STATUS "Droidsx2 COP0 migration V12 patch applied to the pinned Android CPU source.")

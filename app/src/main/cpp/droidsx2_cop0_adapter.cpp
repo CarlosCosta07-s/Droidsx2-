@@ -2,11 +2,63 @@
 #include "droidsx2/core/ps2/ee_tlb.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 
 namespace {
 droidsx2::core::ps2::EeCop0 g_runtimeCop0;
 }
+extern "C" bool Droidsx2RuntimeAppendTlbCacheEntry(
+    std::uint32_t* count,
+    std::uint32_t* cacheEnabled0,
+    std::uint32_t* cacheEnabled1,
+    std::uint32_t* physicalBase0,
+    std::uint32_t* physicalBase1,
+    std::uint32_t* pageMaskBytes,
+    std::uint32_t capacity,
+    const std::uint32_t* cachePlanWords) {
+    if (cachePlanWords == nullptr) {
+        return false;
+    }
+
+    const droidsx2::core::ps2::EeTlbFastmemTableView table{
+        count, cacheEnabled0, cacheEnabled1, physicalBase0, physicalBase1,
+        pageMaskBytes, static_cast<std::size_t>(capacity)
+    };
+    const droidsx2::core::ps2::EeTlbCachePlan plan{
+        cachePlanWords[0] != 0U,
+        cachePlanWords[1],
+        cachePlanWords[2],
+        cachePlanWords[3],
+        cachePlanWords[4],
+        cachePlanWords[5]
+    };
+    return droidsx2::core::ps2::EeTlbFastmemTable::append(table, plan);
+}
+
+extern "C" bool Droidsx2RuntimeRemoveTlbCacheEntry(
+    std::uint32_t* count,
+    std::uint32_t* cacheEnabled0,
+    std::uint32_t* cacheEnabled1,
+    std::uint32_t* physicalBase0,
+    std::uint32_t* physicalBase1,
+    std::uint32_t* pageMaskBytes,
+    std::uint32_t capacity,
+    const std::uint32_t* cacheKeyWords) {
+    if (cacheKeyWords == nullptr) {
+        return false;
+    }
+
+    const droidsx2::core::ps2::EeTlbFastmemTableView table{
+        count, cacheEnabled0, cacheEnabled1, physicalBase0, physicalBase1,
+        pageMaskBytes, static_cast<std::size_t>(capacity)
+    };
+    const droidsx2::core::ps2::EeTlbCacheKey key{
+        cacheKeyWords[0], cacheKeyWords[1], cacheKeyWords[2]
+    };
+    return droidsx2::core::ps2::EeTlbFastmemTable::remove(table, key);
+}
+
 
 extern "C" bool Droidsx2RuntimeBindCop0(
     std::uint32_t* registers,
