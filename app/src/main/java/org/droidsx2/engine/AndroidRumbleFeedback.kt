@@ -83,6 +83,19 @@ object AndroidRumbleFeedback {
         mainHandler.post(::applyLatest)
     }
 
+    fun onControllerDisconnected(deviceId: Int) {
+        val shouldRefresh = synchronized(lock) {
+            if (activeInputDeviceId == deviceId) {
+                activeInputDeviceId = NO_DEVICE
+                requestedAmplitude = 0
+                true
+            } else {
+                false
+            }
+        }
+        if (shouldRefresh) mainHandler.post(::applyLatest)
+    }
+
     private data class PendingState(
         val context: Context?,
         val enabled: Boolean,
