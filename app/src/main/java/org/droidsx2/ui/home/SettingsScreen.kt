@@ -1,5 +1,6 @@
 package org.droidsx2.ui.home
 
+import android.content.Context
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,8 +34,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kr.co.iefriends.pcsx2.NativeApp
 import org.droidsx2.ui.components.Ps2PillButton
 import org.droidsx2.ui.components.PsSymbol
 import org.droidsx2.ui.components.PsSymbolIcon
@@ -67,6 +70,13 @@ fun SettingsScreen(
     onImportBios: () -> Unit,
     onEditVirtualControls: () -> Unit
 ) {
+    val appContext = LocalContext.current.applicationContext
+    var adpfEnabled by rememberSaveable {
+        mutableStateOf(
+            appContext.getSharedPreferences("droidsx2", Context.MODE_PRIVATE)
+                .getBoolean("adpf_enabled", false)
+        )
+    }
     var category by rememberSaveable { mutableStateOf(SettingsCategory.System) }
 
     Row(
@@ -126,6 +136,26 @@ fun SettingsScreen(
                         }
                     }
                     item { SettingCard(title = "Hardware do aparelho", value = deviceProfileSummary) }
+                    item {
+                        SettingCard(
+                            title = "Otimização experimental de CPU (ADPF)",
+                            value = "No Android 13 ou superior, envia dicas de carga ao escalonador para tentar manter as threads da emulação em frequências adequadas. Pode não melhorar todos os aparelhos e pode aumentar o consumo."
+                        ) {
+                            Switch(
+                                checked = adpfEnabled,
+                                onCheckedChange = { enabled ->
+                                    adpfEnabled = enabled
+                                    appContext.getSharedPreferences("droidsx2", Context.MODE_PRIVATE)
+                                        .edit().putBoolean("adpf_enabled", enabled).apply()
+                                    runCatching { NativeApp.setAdpfEnabled(enabled) }
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedTrackColor = Ps2Colors.Cyan,
+                                    checkedThumbColor = Ps2Colors.Void
+                                )
+                            )
+                        }
+                    }
                 }
 
                 SettingsCategory.Intro -> {
