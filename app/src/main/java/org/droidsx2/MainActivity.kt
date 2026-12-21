@@ -46,6 +46,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        NativeSession.onActivityBackgroundChanged(false)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        NativeSession.resume()
+    }
+
+    override fun onPause() {
+        NativeSession.pause()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        NativeSession.onActivityBackgroundChanged(true)
+        super.onStop()
+    }
+
     override fun onDestroy() {
         if (isFinishing) NativeSession.stop()
         super.onDestroy()
