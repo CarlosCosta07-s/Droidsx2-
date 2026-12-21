@@ -65,7 +65,7 @@ Prioridade inicial: estado da CPU, decodificação/execução, memória, TLB, CO
 - [x] Implementar `Count/Compare` no COP0 próprio: leitura MFC0 sincroniza ciclos, escrita MTC0 Count reposiciona a base, IP7 é reconhecido na fronteira de instrução e o timer preserva a janela observada de 1000 ciclos do backend de referência; o relógio global ainda avança provisoriamente um ciclo por passo do interpretador.
 - [x] Avançar `Count` no ciclo de eventos mesmo com IE/EIE desabilitados ou EXL/ERL ativos; `Status.IM7` controla a solicitação IP7 e IE/EIE/EXL/ERL controlam apenas a aceitação da interrupção.
 - [x] RAM, scratchpad, BIOS principal, TLB de 48 entradas e primeiro banco COP0.
-- [x] Preservar o comportamento observado da revisão fixada para `COP0.Random`: reset e `MTC0 Wired` deixam o índice em 47; essa revisão não agenda decremento periódico e `TLBWR` consome o valor atual.
+- [x] Preservar o comportamento observado da revisão fixada para `COP0.Random`: `cpuReset()` zera o banco (Random inicia em 0), `MTC0 Random` escreve o registrador via caminho genérico, `MTC0 Wired` não o altera, não há decremento periódico e `TLBWR` consome `Random & 0x3f`.
 - [x] Subconjuntos inteiros, MMI, COP1/COP2 e exceções iniciais cobertos por testes próprios.
 - [ ] Completar a cobertura restante de instruções e os comportamentos de cache/temporização.
 - [ ] Completar MMIO, interrupções, sincronização e integração com os dispositivos.

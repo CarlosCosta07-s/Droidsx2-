@@ -234,16 +234,40 @@ void testCop0TlbInstructions() {
     using namespace droidsx2::core::ps2;
     EeCop0 cop0;
     cop0.reset();
-    check(cop0.readRegister(EeCop0::Random) == 47U, "Random reset value");
+    check(cop0.readRegister(EeCop0::Random) == 0U,
+          "pinned cpuReset zeroes Random instead of seeding a hardware range");
     check(cop0.readRegister(EeCop0::Status) == 0x70400004U, "EE Status reset value");
     check(cop0.readRegister(EeCop0::Config) == 0x00000440U, "EE Config reset value");
 
-    check(cop0.writeRegister(EeCop0::Wired, 12U), "write Wired register");
-    check(cop0.readRegister(EeCop0::Random) == 47U, "Wired write resets Random");
+    check(cop0.writeRegister(EeCop0::Wired, 0x1234000CU),
+          "MTC0 Wired follows the reference generic register write");
+    check(cop0.readRegister(EeCop0::Wired) == 0x1234000CU,
+          "MTC0 Wired preserves the raw register value");
+    check(cop0.readRegister(EeCop0::Random) == 0U,
+          "MTC0 Wired does not rewrite Random in the pinned reference");
+    check(cop0.writeRegister(EeCop0::Random, 40U),
+          "MTC0 Random follows the reference generic register write");
+    check(cop0.readRegister(EeCop0::Random) == 40U,
+          "MTC0 Random exposes its written value to MFC0");
     cop0.advanceCycles(64U);
-    check(cop0.readRegister(EeCop0::Random) == 47U,
-          "pinned reference leaves Random at the final TLB entry while cycles advance");
-    check(!cop0.writeRegister(EeCop0::Random, 4U), "Random is read-only");
+    check(cop0.readRegister(EeCop0::Random) == 40U,
+          "the pinned reference does not decrement Random during cycle advancement");
+
+    check(cop0.writeRegister(EeCop0::Prid, 0x12345678U),
+          "MTC0 PRid follows the reference generic register write");
+    check(cop0.readRegister(EeCop0::Prid) == 0x12345678U,
+          "generic MTC0 PRid write is visible to MFC0");
+    check(cop0.writeRegister(EeCop0::Prid, EeCop0::kEeProcessorId),
+          "restore reference processor ID for the remainder of the test");
+
+    check(cop0.writeRegister(EeCop0::Index, 0xC0000006U),
+          "write Index with implementation-defined high bits");
+    check(cop0.readRegister(EeCop0::Index) == 0xC0000006U,
+          "MTC0 Index preserves all bits before TLB operations");
+    check(cop0.writeRegister(EeCop0::PageMask, 0x80006000U),
+          "write PageMask with reserved high bits");
+    check(cop0.readRegister(EeCop0::PageMask) == 0x80006000U,
+          "MTC0 PageMask preserves reserved bits in the CP0 register bank");
 
     check(cop0.writeRegister(EeCop0::Index, 6U), "write Index register");
     check(cop0.writeRegister(EeCop0::PageMask, 0x00006000U), "write PageMask register");
@@ -273,11 +297,11 @@ void testCop0TlbInstructions() {
     cop0.writeRegister(EeCop0::EntryLo0, (0x20U << 6U) | 0x7U);
     cop0.writeRegister(EeCop0::EntryLo1, (0x21U << 6U) | 0x7U);
     cop0.advanceCycles(7U);
-    check(cop0.readRegister(EeCop0::Random) == 47U,
-          "cycle advancement leaves Random unchanged like the pinned reference");
+    check(cop0.readRegister(EeCop0::Random) == 40U,
+          "cycle advancement preserves the raw Random value written by MTC0");
     check(cop0.tlbWriteRandom(), "TLBWR writes the reference-selected Random entry");
     cop0.tlbProbe();
-    check(cop0.readRegister(EeCop0::Index) == 47U,
+    check(cop0.readRegister(EeCop0::Index) == 40U,
           "TLBWR writes the index currently exposed by Random");
 
     cop0.writeRegister(EeCop0::Index, 48U);
@@ -285,15 +309,12 @@ void testCop0TlbInstructions() {
     check(!cop0.tlbWriteIndexed(), "TLBWI rejects index outside the 48-entry bank");
 
     cop0.reset();
-    check(cop0.readRegister(EeCop0::Random) == 47U &&
+    check(cop0.readRegister(EeCop0::Random) == 0U &&
               cop0.readRegister(EeCop0::Wired) == 0U &&
               cop0.readRegister(EeCop0::Status) == 0x70400004U &&
               cop0.readRegister(EeCop0::Config) == 0x00000440U &&
               cop0.readRegister(EeCop0::Prid) == EeCop0::kEeProcessorId,
-          "COP0 reset restores EE system defaults");
-    check(!cop0.writeRegister(EeCop0::Prid, 0U), "PRid is a read-only hardware identification register");
-    check(cop0.readRegister(EeCop0::Prid) == EeCop0::kEeProcessorId,
-          "attempted PRid write does not alter processor identification");
+          "COP0 reset reproduces the pinned reference's zeroed Random and EE defaults");
     check(cop0.tlb().probe(0x00400000U, 0x2AU) == EeTlb::kProbeFailure,
           "COP0 reset clears the attached TLB");
 }

@@ -29,15 +29,19 @@ public:
 
         std::vector<std::uint8_t> bytes(
             droidsx2::core::ps2::EeMemory::kBiosSize, 0U);
-        const std::array<std::uint32_t, 4> program = {
+        const std::array<std::uint32_t, 6> program = {
             // addiu t0, zero, 39
             (0x09U << 26U) | (8U << 16U) | 39U,
             // addiu t1, t0, 1
             (0x09U << 26U) | (8U << 21U) | (9U << 16U) | 1U,
             // mtc0 t1, Wired (rd=6)
             (0x10U << 26U) | (0x04U << 21U) | (9U << 16U) | (6U << 11U),
-            // mfc0 t2, Random (rd=1)
-            (0x10U << 26U) | (10U << 16U) | (1U << 11U)
+            // mfc0 t2, Random (rd=1): Wired did not alter Random.
+            (0x10U << 26U) | (10U << 16U) | (1U << 11U),
+            // mtc0 t1, Random (rd=1): the pinned interpreter uses generic writes.
+            (0x10U << 26U) | (0x04U << 21U) | (9U << 16U) | (1U << 11U),
+            // mfc0 t3, Random (rd=1)
+            (0x10U << 26U) | (11U << 16U) | (1U << 11U)
         };
 
         for (std::size_t i = 0U; i < program.size(); ++i) {
@@ -96,23 +100,24 @@ void testPs2SystemBootsSyntheticBiosAndRunsEeCop0Sequence() {
 
     const EeRunResult result = system.runInstructions(4U);
     check(result.reason == EeRunStopReason::InstructionLimitReached &&
-              result.executedInstructions == 4U,
-          "system runner retires the requested BIOS instructions");
-    check(result.startPc == 0xBFC00000U && result.endPc == 0xBFC00010U,
-          "system runner advances the EE PC by four retired instructions");
-    check(result.recentTraceCount == 4U &&
+              result.executedInstructions == 6U,
+          "system runner retires the requested BIOS/COP0 instructions");
+    check(result.startPc == 0xBFC00000U && result.endPc == 0xBFC00018U,
+          "system runner advances the EE PC by six retired instructions");
+    check(result.recentTraceCount == 6U &&
               result.recentTrace[0].pc == 0xBFC00000U &&
-              result.recentTrace[3].pc == 0xBFC0000CU,
+              result.recentTrace[5].pc == 0xBFC00014U,
           "system trace retains the instruction order from the BIOS reset vector");
 
     check(system.interpreter()->state().gpr[8].low == 39U &&
               system.interpreter()->state().gpr[9].low == 40U,
           "R5900 arithmetic results persist in the single system-owned EE state");
     check(system.cop0()->readRegister(EeCop0::Wired) == 40U &&
-              system.cop0()->readRegister(EeCop0::Random) == 47U,
-          "executed MTC0 Wired resets the system-owned Random register");
-    check(system.interpreter()->state().gpr[10].low == 47U,
-          "executed MFC0 Random reads the same COP0 state modified by MTC0");
+              system.cop0()->readRegister(EeCop0::Random) == 40U,
+          "MTC0 Wired preserves the reset Random value and MTC0 Random writes it explicitly");
+    check(system.interpreter()->state().gpr[10].low == 0U &&
+              system.interpreter()->state().gpr[11].low == 40U,
+          "MFC0 observes Random before and after the explicit MTC0 Random write");
 
     system.shutdown();
     check(!system.isInitialized() && system.interpreter() == nullptr &&

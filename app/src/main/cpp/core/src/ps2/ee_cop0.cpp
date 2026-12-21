@@ -10,8 +10,6 @@ constexpr std::uint32_t kEntryLo0ReadMask = ~0xFC000001U;
 constexpr std::uint32_t kEntryLo1ReadMask = ~0x7C000001U;
 constexpr std::uint32_t kConfigReadOnlyMask = 0x00000FC0U;
 constexpr std::uint32_t kConfigFixedBits = 0x00000440U;
-constexpr std::uint32_t kWiredMask = 0x3FU;
-constexpr std::uint32_t kLastTlbIndex = EeTlb::kEntryCount - 1U;
 constexpr std::uint32_t kCauseExceptionCodeMask = 0x0000007CU;
 constexpr std::uint32_t kCauseBranchDelayMask = EeCop0::kCauseBranchDelay;
 constexpr std::uint32_t kContextBadVpnMask = 0xFF80000FU;
@@ -44,8 +42,6 @@ void EeCop0::reset() noexcept {
     performanceControl_ = 0U;
     performanceCounters_.fill(0U);
     lastPerformanceCycle_.fill(0U);
-    registers_[Random] = kLastTlbIndex;
-    registers_[Wired] = 0U;
     registers_[Status] = 0x70400004U;
     registers_[Config] = 0x00000440U;
     registers_[Prid] = kEeProcessorId;
@@ -200,7 +196,7 @@ void EeCop0::advanceCycles(std::uint64_t cycles) noexcept {
 }
 
 bool EeCop0::writeRegister(std::uint8_t index, std::uint32_t value) noexcept {
-    if (index >= kRegisterCount || index == Random || index == Prid) {
+    if (index >= kRegisterCount) {
         return false;
     }
 
@@ -217,18 +213,6 @@ bool EeCop0::writeRegister(std::uint8_t index, std::uint32_t value) noexcept {
         return true;
     case PerfCnt:
         return writePerformanceRegister(0U, value);
-    case Index:
-        registers_[Index] = (value & kTlbIndexMask) | (value & kIndexProbeFailure);
-        return true;
-    case Wired: {
-        const std::uint32_t wired = value & kWiredMask;
-        registers_[Wired] = wired > kLastTlbIndex ? kLastTlbIndex : wired;
-        registers_[Random] = kLastTlbIndex;
-        return true;
-    }
-    case PageMask:
-        registers_[PageMask] = value & kPageMaskRegisterMask;
-        return true;
     case Config:
         // Match the R5900 hardware contract: bits 6..11 are read-only,
         // with the fixed hardware pattern 0x440.
