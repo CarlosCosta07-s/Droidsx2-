@@ -1,6 +1,5 @@
 import org.gradle.api.GradleException
 import org.gradle.api.tasks.Exec
-import org.gradle.api.tasks.compile.JavaCompile
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -88,17 +87,26 @@ tasks.configureEach {
 
 val armsx2Root = rootProject.layout.projectDirectory.dir("external/ARMSX2")
 
-// SDL3 is part of the integrated ARMSX2 native runtime. Its Android JNI_OnLoad
-// registers callbacks against these Java classes; compiling only libSDL3.so/.a
-// without the matching Java host leaves those registrations unresolved.
-val armsx2SdlJavaSources = fileTree(
-    armsx2Root.dir("platforms/android/app/src/main/java").asFile
-) {
-    include("org/libsdl/app/**/*.java")
-}
-tasks.withType<JavaCompile>().configureEach {
-    if (!name.contains("UnitTest") && !name.contains("AndroidTest")) {
-        source(armsx2SdlJavaSources)
+// SDL3 is part of the integrated ARMSX2 native runtime. Its JNI layer also
+// requires the matching Android Java host. Copy only the SDL package into a
+// generated source root: adding the complete upstream Java tree would collide
+// with Droidsx2's NativeApp compatibility class in the same application.
+val generateArmsx2SdlJava by tasks.registering(Sync::class) {
+    from(armsx2Root.dir("platforms/android/app/src/main/java/org/libsdl/app")) {
+        include("*.java")
+        into("org/libsdl/app")
+    }
+    into(layout.buildDirectory.dir("generated/armsx2SdlJava"))
+
+    doLast {
+        val controllerManager = layout.buildDirectory
+            .file("generated/armsx2SdlJava/org/libsdl/app/SDLControllerManager.java")
+            .get().asFile
+        if (!controllerManager.isFile) {
+            throw GradleException(
+                "ARMSX2 SDL3 Android sources are missing SDLControllerManager.java."
+            )
+        }
     }
 }
 
@@ -122,7 +130,11 @@ val generateArmsx2LicenseDocs by tasks.registering(Sync::class) {
 tasks.matching { task ->
     task.name == "preBuild" || task.name.endsWith("Assets") || task.name.contains("Lint")
 }.configureEach {
-    dependsOn(generateArmsx2SharedResources, generateArmsx2LicenseDocs)
+    dependsOn(
+        generateArmsx2SharedResources,
+        generateArmsx2LicenseDocs,
+        generateArmsx2SdlJava
+    )
 }
 
 
@@ -171,6 +183,7 @@ android {
 
     sourceSets {
         named("main") {
+            java.srcDir(layout.buildDirectory.dir("generated/armsx2SdlJava"))
             assets.srcDir(layout.buildDirectory.dir("generated/armsx2SharedResources").get().asFile)
             assets.srcDir(layout.buildDirectory.dir("generated/armsx2LicenseDocs").get().asFile)
         }
