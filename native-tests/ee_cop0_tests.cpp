@@ -357,7 +357,7 @@ void testPrepareTlbWriteEntryUsesLiveRegistersAndNormalizesModes() {
     cpuRegisters[EeCop0::PageMask] = 0xA5A56000U;
     cpuRegisters[EeCop0::EntryHi] = 0x00407A2AU;
     cpuRegisters[EeCop0::EntryLo0] = (0x00123U << 6U) | (1U << 3U) | 0x6U;
-    cpuRegisters[EeCop0::EntryLo1] = (0x00456U << 6U) | (7U << 3U) | 0x6U;
+    cpuRegisters[EeCop0::EntryLo1] = (0x00456U << 6U) | (1U << 3U) | 0x6U;
 
     const EeTlbEntry ordinary = cop0.prepareTlbWriteEntry();
     check(ordinary.pageMask == cpuRegisters[EeCop0::PageMask] &&
