@@ -327,13 +327,6 @@ bool EeCop0::setExtendedInterruptEnable(bool enable) noexcept {
     return true;
 }
 
-void EeCop0::advanceRandom() noexcept {
-    const std::uint32_t wired = registers_[Wired] & kWiredMask;
-    const std::uint32_t random = registers_[Random] & kTlbIndexMask;
-    registers_[Random] = (random <= wired || random > kLastTlbIndex) ?
-        kLastTlbIndex : random - 1U;
-}
-
 EeExceptionResult EeCop0::enterException(
     EeExceptionCode code,
     std::uint32_t currentPc,

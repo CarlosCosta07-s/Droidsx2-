@@ -64,6 +64,7 @@ Prioridade inicial: estado da CPU, decodificação/execução, memória, TLB, CO
 - [x] Implementar escrita de `MTC0 Config` no COP0 próprio: preservar os bits graváveis, limpar a faixa somente-leitura `0xFC0` e forçar o padrão fixo `0x440`, com testes para valores de entrada extremos e arbitrários.
 - [x] Implementar `Count/Compare` no COP0 próprio: leitura MFC0 sincroniza ciclos, escrita MTC0 Count reposiciona a base, IP7 é reconhecido na fronteira de instrução e o timer preserva a janela observada de 1000 ciclos do backend de referência; o relógio global ainda avança provisoriamente um ciclo por passo do interpretador.
 - [x] RAM, scratchpad, BIOS principal, TLB de 48 entradas e primeiro banco COP0.
+- [x] Preservar o comportamento observado da revisão fixada para `COP0.Random`: reset e `MTC0 Wired` deixam o índice em 47; essa revisão não agenda decremento periódico e `TLBWR` consome o valor atual.
 - [x] Subconjuntos inteiros, MMI, COP1/COP2 e exceções iniciais cobertos por testes próprios.
 - [ ] Completar a cobertura restante de instruções e os comportamentos de cache/temporização.
 - [ ] Completar MMIO, interrupções, sincronização e integração com os dispositivos.

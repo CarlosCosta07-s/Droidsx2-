@@ -240,10 +240,9 @@ void testCop0TlbInstructions() {
 
     check(cop0.writeRegister(EeCop0::Wired, 12U), "write Wired register");
     check(cop0.readRegister(EeCop0::Random) == 47U, "Wired write resets Random");
-    for (int i = 0; i < 35; ++i) cop0.advanceRandom();
-    check(cop0.readRegister(EeCop0::Random) == 12U, "Random decrements to Wired");
-    cop0.advanceRandom();
-    check(cop0.readRegister(EeCop0::Random) == 47U, "Random wraps to final TLB entry");
+    cop0.advanceCycles(64U);
+    check(cop0.readRegister(EeCop0::Random) == 47U,
+          "pinned reference leaves Random at the final TLB entry while cycles advance");
     check(!cop0.writeRegister(EeCop0::Random, 4U), "Random is read-only");
 
     check(cop0.writeRegister(EeCop0::Index, 6U), "write Index register");
@@ -273,11 +272,13 @@ void testCop0TlbInstructions() {
     cop0.writeRegister(EeCop0::EntryHi, 0x0080002AU);
     cop0.writeRegister(EeCop0::EntryLo0, (0x20U << 6U) | 0x7U);
     cop0.writeRegister(EeCop0::EntryLo1, (0x21U << 6U) | 0x7U);
-    for (int i = 0; i < 7; ++i) cop0.advanceRandom();
-    check(cop0.readRegister(EeCop0::Random) == 40U, "Random reaches Wired-adjusted slot");
-    check(cop0.tlbWriteRandom(), "TLBWR writes Random-selected entry");
+    cop0.advanceCycles(7U);
+    check(cop0.readRegister(EeCop0::Random) == 47U,
+          "cycle advancement leaves Random unchanged like the pinned reference");
+    check(cop0.tlbWriteRandom(), "TLBWR writes the reference-selected Random entry");
     cop0.tlbProbe();
-    check(cop0.readRegister(EeCop0::Index) == 40U, "TLBWR entry is visible to TLBP");
+    check(cop0.readRegister(EeCop0::Index) == 47U,
+          "TLBWR writes the index currently exposed by Random");
 
     cop0.writeRegister(EeCop0::Index, 48U);
     check(!cop0.tlbRead(), "TLBR rejects index outside the 48-entry bank");

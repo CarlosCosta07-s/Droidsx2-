@@ -121,7 +121,6 @@ public:
     bool tlbWriteIndexed() noexcept;
     bool tlbWriteRandom() noexcept;
     void tlbProbe() noexcept;
-    void advanceRandom() noexcept;
     bool setExtendedInterruptEnable(bool enable) noexcept;
 
     EeExceptionResult enterException(
