@@ -186,19 +186,19 @@ else()
             set(_droids2_cache_key_declaration "extern \"C\" bool Droidsx2RuntimeBuildTlbCacheKey(\n    u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);")
             string(FIND "${_droids2_cop0_source}" "${_droids2_cache_key_declaration}" _droids2_cache_key_declaration_position)
         endif()
-    
-    string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeReadTlbWriteEntry" _tlb_write_entry_declaration)
-    if(_tlb_write_entry_declaration EQUAL -1)
-        set(_droids2_tlb_index_declaration "extern \"C\" bool Droidsx2RuntimeSelectTlbWriteIndex(bool useRandom, u32* outputIndex);")
-        string(REPLACE "${_droids2_tlb_index_declaration}"
-            "${_droids2_tlb_index_declaration}\nextern \"C\" bool Droidsx2RuntimeReadTlbWriteEntry(u32* outputWords);"
-            _droids2_cop0_source "${_droids2_cop0_source}")
-    endif()
         if(_droids2_cache_key_declaration_position EQUAL -1)
             message(FATAL_ERROR "Droidsx2 COP0 migration: cache key declaration was not found.")
         endif()
         string(REPLACE "${_droids2_cache_key_declaration}"
             "${_droids2_cache_key_declaration}\nextern \"C\" bool Droidsx2RuntimeSelectTlbWriteIndex(bool useRandom, u32* outputIndex);"
+            _droids2_cop0_source "${_droids2_cop0_source}")
+    endif()
+
+    string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeReadTlbWriteEntry" _tlb_write_entry_declaration)
+    if(_tlb_write_entry_declaration EQUAL -1)
+        set(_droids2_tlb_index_declaration "extern \"C\" bool Droidsx2RuntimeSelectTlbWriteIndex(bool useRandom, u32* outputIndex);")
+        string(REPLACE "${_droids2_tlb_index_declaration}"
+            "${_droids2_tlb_index_declaration}\nextern \"C\" bool Droidsx2RuntimeReadTlbWriteEntry(u32* outputWords);"
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
@@ -213,8 +213,6 @@ else()
     string(REPLACE "DROIDSX2_COP0_MIGRATION_V9" "DROIDSX2_COP0_MIGRATION_V11"
         _droids2_cop0_source "${_droids2_cop0_source}")
     string(REPLACE "DROIDSX2_COP0_MIGRATION_V10" "DROIDSX2_COP0_MIGRATION_V11"
-        _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V9" "DROIDSX2_COP0_MIGRATION_V11"
         _droids2_cop0_source "${_droids2_cop0_source}")
     string(REPLACE "DROIDSX2_COP0_MIGRATION_V4" "DROIDSX2_COP0_MIGRATION_V11"
         _droids2_cop0_source "${_droids2_cop0_source}")
