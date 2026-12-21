@@ -16,6 +16,9 @@ import java.io.FileOutputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.List;
 
 /**
  * Minimal Android host contract for the upstream PS2 VM, kept behind the Droidsx2 UI.
@@ -157,14 +160,43 @@ public final class NativeApp {
 
     public static void onEyeToyCameraWanted() {}
 
+    /**
+     * Resolves the private extension bridge used when Android SAF hides a compressed
+     * image's filename. The encoded source URI is never sent to a different provider.
+     */
+    private static Uri resolveNativeMediaUri(String uriString) {
+        Uri requested = Uri.parse(uriString);
+        if (!"media.droidsx2".equals(requested.getAuthority())) return requested;
+
+        List<String> segments = requested.getPathSegments();
+        if (segments.size() != 2 ||
+                !segments.get(1).matches("disc\\.(chd|cso|zso)")) {
+            return null;
+        }
+
+        try {
+            byte[] decoded = Base64.getUrlDecoder().decode(segments.get(0));
+            Uri source = Uri.parse(new String(decoded, StandardCharsets.UTF_8));
+            if (!"content".equalsIgnoreCase(source.getScheme()) ||
+                    "media.droidsx2".equals(source.getAuthority())) {
+                return null;
+            }
+            return source;
+        } catch (IllegalArgumentException error) {
+            return null;
+        }
+    }
+
     /** Android Storage Access Framework fallback used by upstream FileSystem code. */
     public static int openContentUri(String uriString) {
         Context app = context;
         if (app == null || uriString == null || uriString.isEmpty()) return -1;
         try {
+            Uri source = resolveNativeMediaUri(uriString);
+            if (source == null) return -1;
             ContentResolver resolver = app.getContentResolver();
             android.os.ParcelFileDescriptor descriptor =
-                    resolver.openFileDescriptor(Uri.parse(uriString), "r");
+                    resolver.openFileDescriptor(source, "r");
             return descriptor != null ? descriptor.detachFd() : -1;
         } catch (Throwable ignored) {
             return -1;
@@ -212,7 +244,7 @@ public final class NativeApp {
             return ContentChdFiles.findSiblings(
                     app.getContentResolver(),
                     Uri.parse(treeUri),
-                    Uri.parse(uriString)
+                    resolveNativeMediaUri(uriString)
             );
         } catch (RuntimeException error) {
             android.util.Log.w("Droidsx2Media", "Não foi possível localizar CHDs irmãos.", error);
