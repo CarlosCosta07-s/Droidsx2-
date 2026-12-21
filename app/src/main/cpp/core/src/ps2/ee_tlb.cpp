@@ -104,6 +104,54 @@ EeTlbEntry EeTlb::normalizeCacheModes(EeTlbEntry entry) noexcept {
     return entry;
 }
 
+bool EeTlb::buildMappingPlan(const EeTlbEntry& entry,
+                              EeTlbMappingPlan& plan) noexcept {
+    plan = {};
+
+    std::uint32_t pageMask = 0;
+    std::uint32_t pageShift = 0;
+    if (!decodePageMask(entry.pageMask, pageMask, pageShift)) {
+        return false;
+    }
+
+    // Match tlbs::VPN2(): PageMask affects both the pair's virtual base and
+    // the number of 4 KiB pages covered by each EntryLo half.
+    const std::uint32_t virtualBase =
+        ((entry.entryHi >> 13U) & ~pageMask) << 13U;
+    plan.virtualAddress = virtualBase;
+
+    if ((entry.entryLo0 & kEntryLoScratchpad) != 0U) {
+        // The reference runtime publishes SPR as one contiguous 16 KiB buffer;
+        // EntryLo V bits and the ordinary page-pair size do not split it.
+        plan.scratchpad = true;
+        plan.scratchpadSizeBytes = 0x4000U;
+        return true;
+    }
+
+    const std::uint32_t pagesPerHalf = pageMask + 1U;
+    const std::uint32_t virtualPageBase = virtualBase >> 12U;
+
+    const auto appendValidHalf = [&plan, pageMask, pagesPerHalf](
+                                     std::uint32_t entryLo,
+                                     std::uint32_t virtualPage) noexcept {
+        if ((entryLo & kEntryLoValid) == 0U) {
+            return;
+        }
+
+        EeTlbMappingRange& range = plan.ranges[plan.rangeCount++];
+        range.virtualAddress = virtualPage << 12U;
+        range.physicalAddress =
+            (entryLoPfn(entryLo) & ~pageMask) << 12U;
+        range.pageCount = pagesPerHalf;
+    };
+
+    // Each range is a contiguous sequence of 4 KiB pages. Consumers must
+    // preserve uint32_t wrap when expanding these ranges into page mappings.
+    appendValidHalf(entry.entryLo0, virtualPageBase);
+    appendValidHalf(entry.entryLo1, virtualPageBase + pagesPerHalf);
+    return true;
+}
+
 bool EeTlb::writeIndexed(std::uint32_t index, const EeTlbEntry& entry) noexcept {
     if (index >= kEntryCount) {
         return false;

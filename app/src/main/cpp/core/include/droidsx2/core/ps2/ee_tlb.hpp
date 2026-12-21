@@ -40,6 +40,29 @@ struct EeTlbResult final {
     constexpr bool succeeded() const noexcept { return fault == EeTlbFault::None; }
 };
 
+/**
+ * A contiguous run of 4 KiB virtual pages published by one EntryLo half.
+ * Addresses advance modulo the 32-bit EE virtual/physical address space.
+ */
+struct EeTlbMappingRange final {
+    std::uint32_t virtualAddress = 0;
+    std::uint32_t physicalAddress = 0;
+    std::uint32_t pageCount = 0;
+};
+
+/**
+ * Pure description of the host-visible effects needed to publish one TLB slot.
+ * Scratchpad entries are represented as a single 16 KiB buffer mapping instead
+ * of ordinary EntryLo page ranges.
+ */
+struct EeTlbMappingPlan final {
+    bool scratchpad = false;
+    std::uint32_t virtualAddress = 0;
+    std::uint32_t scratchpadSizeBytes = 0;
+    std::array<EeTlbMappingRange, 2> ranges{};
+    std::uint8_t rangeCount = 0;
+};
+
 /** Owns the 48 architecturally visible R5900 TLB entries. */
 class EeTlb final {
 public:
@@ -53,6 +76,14 @@ public:
 
     /** Normalize hardware cache-mode bits without validating or storing an entry. */
     static EeTlbEntry normalizeCacheModes(EeTlbEntry entry) noexcept;
+
+    /**
+     * Build the 4 KiB page ranges or 16 KiB scratchpad mapping for one raw
+     * runtime entry. This is calculation only: it does not publish VTLB pages,
+     * alter TLB state, or invalidate translated code.
+     */
+    static bool buildMappingPlan(const EeTlbEntry& entry,
+                                 EeTlbMappingPlan& plan) noexcept;
 
     /** Rejects invalid PageMask encodings and out-of-range indices. */
     bool writeIndexed(std::uint32_t index, const EeTlbEntry& entry) noexcept;

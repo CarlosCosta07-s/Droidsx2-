@@ -46,6 +46,12 @@ target_compile_features(droidsx2_ee_cop0_tests PRIVATE cxx_std_17)
 target_compile_options(droidsx2_ee_cop0_tests PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME droidsx2_ee_cop0_tests COMMAND droidsx2_ee_cop0_tests)
 
+add_executable(droidsx2_ee_tlb_mapping_tests ee_tlb_mapping_tests.cpp)
+target_link_libraries(droidsx2_ee_tlb_mapping_tests PRIVATE droids2-original)
+target_compile_features(droidsx2_ee_tlb_mapping_tests PRIVATE cxx_std_17)
+target_compile_options(droidsx2_ee_tlb_mapping_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME droidsx2_ee_tlb_mapping_tests COMMAND droidsx2_ee_tlb_mapping_tests)
+
 add_executable(droidsx2_ee_memory_bus_tests ee_memory_bus_tests.cpp)
 target_link_libraries(droidsx2_ee_memory_bus_tests PRIVATE droids2-original)
 target_compile_features(droidsx2_ee_memory_bus_tests PRIVATE cxx_std_17)

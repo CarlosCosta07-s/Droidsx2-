@@ -44,6 +44,7 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [x] Migrar `EI/DI` do runtime Android para `EeCop0::setExtendedInterruptEnable`, preservando a autorização por EDI/EXL/ERL/KSU e a rechecagem de interrupções apenas após `EI` autorizado.
 - [ ] Validar no APK Android e em aparelho ARM64 o caminho de `ERET` migrado.
 - [ ] Validar no APK Android e em aparelho ARM64 os caminhos `EI/DI` migrados.
+- [x] Gerar no Droidsx2 o plano puro de publicação TLB: faixas de 4 KiB para cada EntryLo válido, alinhamento por PageMask e caminho SPR contíguo de 16 KiB; cobrir PageMask mínimo/máximo e entradas parcialmente válidas em teste nativo.
 - [ ] Substituir o remapeamento de TLBWI/TLBWR somente após reproduzir UnmapTLB/MapTLB, invalidação de caches de tradução/JIT e aliases de scratchpad.
 - [x] Converter falhas do barramento em exceções TLB, AdEL/AdES e IBE/DBE.
 - [x] Implementar entrada em exceções de nível 0/1: BadVAddr, Context, EntryHi, Cause, EPC, EXL, BEV, delay slot e vetores refill/general.
