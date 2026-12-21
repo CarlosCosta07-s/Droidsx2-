@@ -69,7 +69,7 @@ static bool Droidsx2BindRuntimeCop0()
 {
     return Droidsx2RuntimeBindCop0(
         cpuRegs.CP0.r, cpuRegs.PERF.r, &cpuRegs.cycle,
-        &cpuRegs.lastCOP0Cycle, cpuRegs.lastPerformanceCycle);
+        &cpuRegs.lastCOP0Cycle, cpuRegs.lastPERFCycle);
 }
 ]=])
 if(_droids2_previous_patch_marker EQUAL -1)
