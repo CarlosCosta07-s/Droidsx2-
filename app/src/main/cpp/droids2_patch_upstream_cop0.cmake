@@ -424,6 +424,17 @@ static void CacheTLBEntry(const tlbs& t)
         if (cachePlan[0] == 0U)
             return;
 
+        if (Droidsx2RuntimeAppendTlbCacheEntry(
+                &cachedTlbs.count,
+                cachedTlbs.CacheEnabled0.data(),
+                cachedTlbs.CacheEnabled1.data(),
+                cachedTlbs.PFN0s.data(),
+                cachedTlbs.PFN1s.data(),
+                cachedTlbs.PageMasks.data(),
+                static_cast<u32>(cachedTlbs.PageMasks.size()),
+                cachePlan))
+            return;
+
         const size_t idx = cachedTlbs.count++;
         cachedTlbs.CacheEnabled0[idx] = cachePlan[1];
         cachedTlbs.CacheEnabled1[idx] = cachePlan[2];
@@ -618,6 +629,16 @@ void UnmapTLB(const tlbs& t, int i)
     const bool cacheKeyValid = Droidsx2RuntimeBuildTlbCacheKey(
         t.PageMask.UL, t.EntryHi.UL, t.EntryLo0.UL, t.EntryLo1.UL,
         cacheKey);
+    if (cacheKeyValid && Droidsx2RuntimeRemoveTlbCacheEntry(
+            &cachedTlbs.count,
+            cachedTlbs.CacheEnabled0.data(),
+            cachedTlbs.CacheEnabled1.data(),
+            cachedTlbs.PFN0s.data(),
+            cachedTlbs.PFN1s.data(),
+            cachedTlbs.PageMasks.data(),
+            static_cast<u32>(cachedTlbs.PageMasks.size()),
+            cacheKey))
+        return;
 ]=])
 _droids2_replace_between(
     _droids2_cop0_source
