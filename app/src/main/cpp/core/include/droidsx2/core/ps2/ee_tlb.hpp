@@ -68,6 +68,13 @@ struct EeTlbMappingPlan final {
  * The masks intentionally mirror the reference: each C bit is recorded even
  * if its V bit is clear, once the other half qualifies the entry for insertion.
  */
+/** Key used to find a matching fastmem record during TLB unmap. */
+struct EeTlbCacheKey final {
+    std::uint32_t physicalBase0 = 0;
+    std::uint32_t physicalBase1 = 0;
+    std::uint32_t pageMaskBytes = 0;
+};
+
 struct EeTlbCachePlan final {
     bool enabled = false;
     std::uint32_t cacheEnabled0 = 0;
@@ -105,6 +112,10 @@ public:
      */
     static bool buildCachePlan(const EeTlbEntry& entry,
                                EeTlbCachePlan& plan) noexcept;
+
+    /** Build UnmapTLB's PFN/PageMask record key; false means host fallback. */
+    static bool buildCacheKey(const EeTlbEntry& entry,
+                              EeTlbCacheKey& key) noexcept;
 
     /** Rejects invalid PageMask encodings and out-of-range indices. */
     bool writeIndexed(std::uint32_t index, const EeTlbEntry& entry) noexcept;

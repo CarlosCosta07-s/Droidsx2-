@@ -72,6 +72,7 @@ Prioridade inicial: estado da CPU, decodificação/execução, memória, TLB, CO
 - [ ] Validar no APK Android e em aparelho ARM64 os caminhos `EI/DI` migrados.
 - [x] Implementar no `EeTlb` o plano de mapeamento e consumi-lo no runtime Android em `MapTLB/UnmapTLB`: faixas de 4 KiB por EntryLo válido e SPR contíguo de 16 KiB; publicação VTLB e invalidação JIT continuam nos callbacks do host.
 - [x] Migrar o cálculo de `CacheTLBEntry` para `EeTlb::buildCachePlan`; host mantém apenas inserção/remoção dos valores na tabela de fastmem.
+- [x] Migrar também a chave PFN/PageMask usada na remoção de registros fastmem (`UnmapTLB`); host mantém a busca e compactação da tabela.
 - [ ] Substituir os publicadores `memSetPageAddr/memClearPageAddr`, o mapeamento VTLB/fastmem e a invalidação JIT por infraestrutura própria; remover callbacks do host apenas após paridade de aliases, scratchpad e caches de tradução.
 - [x] Implementar `Count/Compare` no COP0 próprio: leitura MFC0 sincroniza ciclos, escrita MTC0 Count reposiciona a base, IP7 é reconhecido na fronteira de instrução e o timer preserva a janela observada de 1000 ciclos do backend de referência; o relógio global ainda avança provisoriamente um ciclo por passo do interpretador.
 - [x] Avançar `Count` no ciclo de eventos mesmo com IE/EIE desabilitados ou EXL/ERL ativos. Na revisão fixada, IM7 controla o evento do timer e seu `cpuException` não é bloqueado por IE/EIE (EXL gera entrada aninhada; ERL segue o vetor de reset/NMI `0xBFC00000`); INTC/DMAC continuam sujeitos às máscaras globais.

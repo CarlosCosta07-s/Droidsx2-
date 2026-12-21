@@ -152,6 +152,27 @@ bool EeTlb::buildMappingPlan(const EeTlbEntry& entry,
     return true;
 }
 
+bool EeTlb::buildCacheKey(const EeTlbEntry& entry,
+                           EeTlbCacheKey& key) noexcept {
+    key = {};
+
+    // ConvertPageMask counts every set bit above bit 12, including reserved
+    // high bits; PFN alignment uses only the twelve-bit PageMask.Mask field.
+    const std::uint32_t rawMaskBits = entry.pageMask >> kPageMaskShift;
+    const std::uint32_t maskBitCount = countSetBits(rawMaskBits);
+    if ((maskBitCount & 1U) != 0U || maskBitCount > 12U) {
+        return false;
+    }
+
+    const std::uint32_t pageMask = rawMaskBits & kPageMaskField;
+    key.physicalBase0 =
+        (entryLoPfn(entry.entryLo0) & ~pageMask) << 12U;
+    key.physicalBase1 =
+        (entryLoPfn(entry.entryLo1) & ~pageMask) << 12U;
+    key.pageMaskBytes = (1U << (12U + maskBitCount)) - 1U;
+    return true;
+}
+
 bool EeTlb::buildCachePlan(const EeTlbEntry& entry,
                             EeTlbCachePlan& plan) noexcept {
     plan = {};
@@ -170,29 +191,17 @@ bool EeTlb::buildCachePlan(const EeTlbEntry& entry,
         return true;
     }
 
-    // CacheTLBEntry uses popcount(PageMask >> 13), not the stricter
-    // contiguous-mask validation used by page translation. Preserve that
-    // distinction: unusual encodings are handed back to the host fallback.
-    const std::uint32_t rawMaskBits = entry.pageMask >> kPageMaskShift;
-    if ((rawMaskBits & ~kPageMaskField) != 0U) {
-        return false;
-    }
-    const std::uint32_t pageMask = rawMaskBits & kPageMaskField;
-    const std::uint32_t maskBitCount = countSetBits(rawMaskBits);
-    if ((maskBitCount & 1U) != 0U || maskBitCount > 12U) {
+    EeTlbCacheKey key{};
+    if (!buildCacheKey(entry, key)) {
         return false;
     }
 
     plan.enabled = true;
-    // Once an entry qualifies, the upstream stores the two C bits
-    // independently; it does not mask them by their respective V bits.
     plan.cacheEnabled0 = cached0 ? ~std::uint32_t{0} : 0U;
     plan.cacheEnabled1 = cached1 ? ~std::uint32_t{0} : 0U;
-    plan.physicalBase0 =
-        (entryLoPfn(entry.entryLo0) & ~pageMask) << 12U;
-    plan.physicalBase1 =
-        (entryLoPfn(entry.entryLo1) & ~pageMask) << 12U;
-    plan.pageMaskBytes = (1U << (12U + maskBitCount)) - 1U;
+    plan.physicalBase0 = key.physicalBase0;
+    plan.physicalBase1 = key.physicalBase1;
+    plan.pageMaskBytes = key.pageMaskBytes;
     return true;
 }
 

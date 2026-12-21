@@ -153,6 +153,44 @@ void testScratchpadUsesSingleSixteenKiBMapping() {
           "scratchpad is not split into ordinary EntryLo page ranges");
 }
 
+void testCacheKeyMatchesUnmapComparisonFields() {
+    using namespace droidsx2::core::ps2;
+
+    EeTlbEntry entry{};
+    entry.pageMask = 0x00006000U;
+    entry.entryLo0 = 0x00123U << 6U;
+    entry.entryLo1 = 0x00456U << 6U;
+    EeTlbCacheKey key{};
+    check(EeTlb::buildCacheKey(entry, key),
+          "valid PageMask builds a cache-removal key");
+    check(key.physicalBase0 == 0x00120000U &&
+              key.physicalBase1 == 0x00454000U,
+          "cache key matches UnmapTLB PFN alignment");
+    check(key.pageMaskBytes == 0x00003FFFU,
+          "cache key matches fastmem's expanded PageMask");
+}
+
+void testCacheKeyRetainsPopcountSemanticsAndRejectsInvalidCounts() {
+    using namespace droidsx2::core::ps2;
+
+    EeTlbEntry entry{};
+    entry.pageMask = 0x0000A000U; // Non-contiguous mask with even popcount.
+    entry.entryLo0 = 0x00123U << 6U;
+    EeTlbCacheKey key{};
+    check(EeTlb::buildCacheKey(entry, key),
+          "even non-contiguous mask remains valid for the cache key");
+    check(key.pageMaskBytes == 0x00003FFFU &&
+              key.physicalBase0 == 0x00122000U,
+          "cache key separates count-derived size from PFN alignment");
+
+    entry.pageMask = 0x00002000U; // Odd count triggers the reference assertion.
+    check(!EeTlb::buildCacheKey(entry, key),
+          "odd PageMask count delegates to the host fallback");
+    check(key.physicalBase0 == 0U && key.physicalBase1 == 0U &&
+              key.pageMaskBytes == 0U,
+          "failed cache key leaves a cleared output record");
+}
+
 void testCachePlanMatchesCacheEntryContract() {
     using namespace droidsx2::core::ps2;
 
@@ -275,6 +313,8 @@ int main() {
     testLargestSupportedPageMask();
     testVirtualPageRangeReachesFourGiBBoundary();
     testScratchpadUsesSingleSixteenKiBMapping();
+    testCacheKeyMatchesUnmapComparisonFields();
+    testCacheKeyRetainsPopcountSemanticsAndRejectsInvalidCounts();
     testCachePlanMatchesCacheEntryContract();
     testCachePlanPreservesCBitWithoutValidityMasking();
     testCachePlanEarlyExitAndScratchpad();

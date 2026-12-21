@@ -10,7 +10,7 @@ if(NOT EXISTS "${_droids2_upstream_cop0}")
 endif()
 
 file(READ "${_droids2_upstream_cop0}" _droids2_cop0_source)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V8" _droids2_patch_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V9" _droids2_patch_marker)
 if(NOT _droids2_patch_marker EQUAL -1)
     message(STATUS "Droidsx2 COP0 migration patch already applied.")
     return()
@@ -22,13 +22,15 @@ string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V4" _droids2_prev
 string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V5" _droids2_previous_v5_marker)
 string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V6" _droids2_previous_v6_marker)
 string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V7" _droids2_previous_v7_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V8" _droids2_previous_v8_marker)
 if(NOT _droids2_previous_v1_marker EQUAL -1 OR
    NOT _droids2_previous_v2_marker EQUAL -1 OR
    NOT _droids2_previous_v3_marker EQUAL -1 OR
    NOT _droids2_previous_v4_marker EQUAL -1 OR
    NOT _droids2_previous_v5_marker EQUAL -1 OR
    NOT _droids2_previous_v6_marker EQUAL -1 OR
-   NOT _droids2_previous_v7_marker EQUAL -1)
+   NOT _droids2_previous_v7_marker EQUAL -1 OR
+   NOT _droids2_previous_v8_marker EQUAL -1)
     set(_droids2_previous_patch_marker 0)
 else()
     set(_droids2_previous_patch_marker -1)
@@ -62,7 +64,7 @@ set(_droids2_new_includes [=[
 #include "Common.h"
 #include "COP0.h"
 
-// DROIDSX2_COP0_MIGRATION_V8
+// DROIDSX2_COP0_MIGRATION_V9
 extern "C" bool Droidsx2RuntimeBindCop0(
     u32* registers, u32* performanceRegisters,
     u64* eeCycles, u64* lastCop0Cycle, u64* lastPerformanceCycles);
@@ -78,6 +80,8 @@ extern "C" void Droidsx2RuntimeNormalizeTlbEntry(u32* entryLo0, u32* entryLo1);
 extern "C" bool Droidsx2RuntimeBuildTlbMappingPlan(
     u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);
 extern "C" bool Droidsx2RuntimeBuildTlbCachePlan(
+    u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);
+extern "C" bool Droidsx2RuntimeBuildTlbCacheKey(
     u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);
 extern "C" u32 Droidsx2RuntimeReturnFromException();
 extern "C" bool Droidsx2RuntimeSetExtendedInterruptEnable(bool enable);
@@ -125,9 +129,9 @@ else()
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V1" "DROIDSX2_COP0_MIGRATION_V8"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V1" "DROIDSX2_COP0_MIGRATION_V9"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V2" "DROIDSX2_COP0_MIGRATION_V8"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V2" "DROIDSX2_COP0_MIGRATION_V9"
         _droids2_cop0_source "${_droids2_cop0_source}")
     string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeSetExtendedInterruptEnable" _ei_di_declaration)
     if(_ei_di_declaration EQUAL -1)
@@ -152,15 +156,25 @@ else()
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V5" "DROIDSX2_COP0_MIGRATION_V8"
+    string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeBuildTlbCacheKey" _tlb_cache_key_declaration)
+    if(_tlb_cache_key_declaration EQUAL -1)
+        set(_droids2_cache_plan_declaration "extern \"C\" bool Droidsx2RuntimeBuildTlbCachePlan(u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);")
+        string(REPLACE "${_droids2_cache_plan_declaration}"
+            "${_droids2_cache_plan_declaration}\nextern \"C\" bool Droidsx2RuntimeBuildTlbCacheKey(u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);"
+            _droids2_cop0_source "${_droids2_cop0_source}")
+    endif()
+
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V5" "DROIDSX2_COP0_MIGRATION_V9"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V6" "DROIDSX2_COP0_MIGRATION_V8"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V6" "DROIDSX2_COP0_MIGRATION_V9"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V7" "DROIDSX2_COP0_MIGRATION_V8"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V7" "DROIDSX2_COP0_MIGRATION_V9"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V4" "DROIDSX2_COP0_MIGRATION_V8"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V8" "DROIDSX2_COP0_MIGRATION_V9"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V3" "DROIDSX2_COP0_MIGRATION_V8"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V4" "DROIDSX2_COP0_MIGRATION_V9"
+        _droids2_cop0_source "${_droids2_cop0_source}")
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V3" "DROIDSX2_COP0_MIGRATION_V9"
         _droids2_cop0_source "${_droids2_cop0_source}")
 endif()
 
@@ -431,6 +445,11 @@ void UnmapTLB(const tlbs& t, int i)
             }
         }
     }
+
+    u32 cacheKey[3] = {};
+    const bool cacheKeyValid = Droidsx2RuntimeBuildTlbCacheKey(
+        t.PageMask.UL, t.EntryHi.UL, t.EntryLo0.UL, t.EntryLo1.UL,
+        cacheKey);
 ]=])
 _droids2_replace_between(
     _droids2_cop0_source
@@ -438,6 +457,21 @@ _droids2_replace_between(
     "\n\tfor (size_t i = 0; i < cachedTlbs.count; i++)"
     "${_droids2_new_unmap_tlb}"
     "UnmapTLB")
+
+set(_droids2_old_cache_match [=[if (cachedTlbs.PFN0s[i] == t.PFN0() && cachedTlbs.PFN1s[i] == t.PFN1() && cachedTlbs.PageMasks[i] == ConvertPageMask(t.PageMask.UL))]=])
+set(_droids2_new_cache_match [=[if (cacheKeyValid
+            ? (cachedTlbs.PFN0s[i] == cacheKey[0] &&
+               cachedTlbs.PFN1s[i] == cacheKey[1] &&
+               cachedTlbs.PageMasks[i] == cacheKey[2])
+            : (cachedTlbs.PFN0s[i] == t.PFN0() &&
+               cachedTlbs.PFN1s[i] == t.PFN1() &&
+               cachedTlbs.PageMasks[i] == ConvertPageMask(t.PageMask.UL)))]=])
+string(FIND "${_droids2_cop0_source}" "${_droids2_old_cache_match}" _droids2_cache_match_position)
+if(_droids2_cache_match_position EQUAL -1)
+    message(FATAL_ERROR "Droidsx2 COP0 migration: cached TLB removal key was not found.")
+endif()
+string(REPLACE "${_droids2_old_cache_match}" "${_droids2_new_cache_match}"
+    _droids2_cop0_source "${_droids2_cop0_source}")
 
 set(_droids2_new_tlbr [=[
 	void TLBR()
