@@ -3019,8 +3019,8 @@ void testVu0CoprocessorUnusableReportsCop2() {
               ((cause >> 2U) & 0x1FU) ==
                   static_cast<std::uint32_t>(EeExceptionCode::CoprocessorUnusable),
           "using COP2 while Status.CU2 is clear raises Coprocessor Unusable");
-    check(((cause >> 28U) & 0x3U) == 2U,
-          "Coprocessor Unusable records COP2 in Cause.CE");
+    check(((cause >> 28U) & 0x3U) == 0U,
+          "pinned cpuException clears Cause.CE when it replaces Cause with code & 0xffff");
 }
 
 } // namespace

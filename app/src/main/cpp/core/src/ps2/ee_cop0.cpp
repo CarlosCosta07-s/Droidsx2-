@@ -335,11 +335,10 @@ EeExceptionResult EeCop0::enterException(
     // The pinned R5900 exception path replaces Cause with the new
     // exception code. Pending IP bits from a previous event are not carried
     // across an unrelated exception entry.
-    std::uint32_t cause = exceptionCode << 2U;
-    if (code == EeExceptionCode::CoprocessorUnusable) {
-        cause &= ~kCauseCoprocessorMask;
-        cause |= (static_cast<std::uint32_t>(coprocessorNumber) & 0x3U) << 28U;
-    }
+    // The pinned reference assigns only code & 0xffff to Cause. It does
+    // not report the coprocessor number in Cause.CE for this exception.
+    (void)coprocessorNumber;
+    const std::uint32_t cause = exceptionCode << 2U;
 
     if (!nested) {
         registers_[Epc] = inBranchDelaySlot ? currentPc - 4U : currentPc;
