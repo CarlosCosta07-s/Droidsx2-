@@ -108,7 +108,7 @@ else()
     string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeReturnFromException" _eret_declaration)
     if(_eret_declaration EQUAL -1)
         string(REPLACE "${_droids2_previous_declaration}"
-            "${_droids2_previous_declaration}\\nextern \"C\" u32 Droidsx2RuntimeReturnFromException();"
+            "${_droids2_previous_declaration}\nextern \"C\" u32 Droidsx2RuntimeReturnFromException();"
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
@@ -258,8 +258,8 @@ set(_droids2_new_eret [=[
 ]=])
 _droids2_replace_between(
     _droids2_cop0_source
-    "\\t\\tif (cpuRegs.CP0.n.Status.b.ERL)\\n\\t\\t{"
-    "\\n\\t\\tcpuUpdateOperationMode();"
+    "\t\tif (cpuRegs.CP0.n.Status.b.ERL)\n\t\t{"
+    "\n\t\tcpuUpdateOperationMode();"
     "${_droids2_new_eret}"
     "ERET")
 
