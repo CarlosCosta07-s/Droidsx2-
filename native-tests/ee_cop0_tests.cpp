@@ -114,7 +114,7 @@ void testPerformanceCountersHonorKsuExlAndErl() {
 
     EeCop0 exl;
     exl.reset();
-    exl.writeRegister(EeCop0::Status, kStatusExl);
+    exl.writeRegister(EeCop0::Status, EeCop0::kStatusExl);
     exl.writePerformanceRegister(0U, kCte | (1U << 1U) | kEvent0);
     exl.advanceCycles(4U);
     check(exl.readPerformanceRegister(1U) == 5U,
