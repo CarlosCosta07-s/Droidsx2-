@@ -153,8 +153,8 @@ set(_droids2_new_tlbr [=[
 ]=])
 _droids2_replace_between(
     _droids2_cop0_source
-    "\\tvoid TLBR()\\n\\t{"
-    "\\n\\tvoid TLBWI()"
+    "\tvoid TLBR()\n\t{"
+    "\n\tvoid TLBWI()"
     "${_droids2_new_tlbr}"
     "TLBR")
 
@@ -178,8 +178,8 @@ set(_droids2_new_tlbp [=[
 ]=])
 _droids2_replace_between(
     _droids2_cop0_source
-    "\\tvoid TLBP()\\n\\t{"
-    "\\n\\tvoid MFC0()"
+    "\tvoid TLBP()\n\t{"
+    "\n\tvoid MFC0()"
     "${_droids2_new_tlbp}"
     "TLBP")
 
