@@ -269,7 +269,8 @@ void testCop0TlbInstructions() {
     check(cop0.readRegister(EeCop0::PageMask) == 0x80006000U,
           "MTC0 PageMask preserves reserved bits in the CP0 register bank");
 
-    check(cop0.writeRegister(EeCop0::Index, 6U), "write Index register");
+    check(cop0.readRegister(EeCop0::Index) == 0xC0000006U,
+          "TLBWI receives the raw Index register and selects its low six bits");
     check(cop0.writeRegister(EeCop0::PageMask, 0x00006000U), "write PageMask register");
     check(cop0.writeRegister(EeCop0::EntryHi, 0x0040002AU), "write EntryHi register");
     check(cop0.writeRegister(EeCop0::EntryLo0, (0x10U << 6U) | (3U << 3U) | 0x6U),
