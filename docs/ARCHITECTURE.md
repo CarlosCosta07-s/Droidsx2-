@@ -2,7 +2,7 @@
 
 ## Produto
 
-Droidsx2 é um emulador independente de PlayStation 2, desenvolvido exclusivamente para Android. O código do motor, da fronteira nativa e dos adaptadores Android pertence ao próprio projeto. Não existe um núcleo de outro emulador carregado pelo aplicativo.
+Droidsx2 é um aplicativo de emulação de PlayStation 2 desenvolvido exclusivamente para Android. A sessão de jogo usa a VM Android/ARM64 integrada do submódulo ARMSX2, baseada no PCSX2. O código original do motor Droidsx2 permanece no repositório e em testes host, mas não é carregado como um segundo núcleo de execução no APK.
 
 ## Camadas
 
@@ -12,11 +12,11 @@ Responsável por navegação, biblioteca, configurações, seletor de documentos
 
 ### Fronteira Android — Java/JNI/C++
 
-`NativeBridge.java` é a API JNI própria e estável. Ela carrega `libdroids2-core.so` e encaminha operações de alto nível ao motor. A interface Java pública e os callbacks opcionais continuam sob controle do Droidsx2. Uma classe de compatibilidade fornece ao host upstream somente o contrato Android mínimo necessário para inicialização, superfície e ciclo de vida da VM.
+`NativeBridge.java` é responsável por carregar a única biblioteca de execução, `libdroids2-core.so`. A classe Java `NativeApp` fornece ao host nativo o contrato Android de inicialização, ciclo de vida da VM, superfície, armazenamento por URI e callbacks de entrada. `Droidsx2SDLBridge` inicializa a ponte Java do SDL3 incluída a partir do submódulo.
 
-A superfície Android é criada e gerenciada pelo aplicativo. O renderer GS será conectado a ela quando a implementação gráfica estiver pronta; por enquanto a `SurfaceView` apenas valida seu ciclo de vida.
+A superfície Android é criada e gerenciada pelo aplicativo. `NativeEmulationSurface` encaminha criação, alteração e destruição da `Surface` para o host nativo, que a entrega ao renderer GS. A passagem da superfície está conectada no código; o primeiro frame e a estabilidade gráfica ainda precisam de validação em aparelho.
 
-A camada JNI registra o ciclo de carregamento da BIOS, o resumo dos lotes do EE e o contexto COP0 de exceções no Android Logcat, sob a tag `Droidsx2EE`. O registro contém PC inicial/final, PC e opcode da falha, estado de delay slot, código de exceção, EPC, BadVAddr e Status. Cada lote também preserva as últimas 16 instruções em ordem cronológica (PC, opcode, próximo PC, delay slot, estado e falha de memória), incluindo a instrução que parou o interpretador. O caminho de diagnóstico é parte do aplicativo Android; não existe executável de diagnóstico ou backend de produto para desktop. Ao entrar na tela de emulação, `NativeSession` executa automaticamente um lote de até 250.000 instruções a partir do vetor de reset, sempre no worker Android; o resultado aparece no painel de diagnóstico e no Logcat. Esse lote limitado não representa boot concluído.
+O host Android upstream inicializa a VM, executa o ciclo de vida de `VMManager` em um worker dedicado e recebe os controles de pausa, retomada e encerramento. A sessão aceita a BIOS armazenada pelo aplicativo e, quando há um jogo selecionado, entrega o URI persistente da imagem ao leitor nativo por meio do callback de descritor de arquivo. Os diagnósticos do interpretador original permanecem restritos aos testes do motor preservado; eles não representam a sessão de jogo atual.
 
 ### Motor Droidsx2 — C++
 
@@ -36,7 +36,7 @@ Estrutura atual:
 - `core/ps2/ee_decoded_block_cache`: cache limitada de opcodes pré-decodificados, com branch delay slots e invalidação por versão de página/TLB.
 - `core/ps2/ee_arm64_block_compiler`: emissor AArch64 para o subconjunto inteiro não condicional e cache limitada de imagens compiladas, protegida pelos stamps das páginas-fonte.
 - `core/ps2/ee_arm64_executable_cache`: publicação Android ARM64 de páginas anônimas com transição estrita RW → RX, prefixo BTI C, sincronização do instruction cache, cache de quatro páginas e fallback explícito. As entradas publicadas ainda não são chamadas; o interpretador continua sendo o único backend de execução até a validação diferencial em aparelho.
-- `droidsx2_jni.cpp`: ponte JNI histórica do motor original, preservada no repositório e fora do link do APK; o Android runtime usa o host upstream encapsulado por `NativeApp`.
+- `droidsx2_jni.cpp`: ponte JNI histórica do motor original, preservada no repositório e fora do link do APK. O runtime Android atual usa as entradas JNI do host upstream por meio do contrato Java `NativeApp`.
 
 ## Subsistema de memória implementado
 
