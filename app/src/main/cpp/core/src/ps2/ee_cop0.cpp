@@ -333,9 +333,10 @@ EeExceptionResult EeCop0::enterException(
 
     updatePerformanceCounters();
     const bool nested = (status & kStatusExl) != 0U;
-    std::uint32_t cause = registers_[Cause];
-    cause &= ~(kCauseExceptionCodeMask | kCauseBranchDelayMask);
-    cause |= exceptionCode << 2U;
+    // The pinned R5900 exception path replaces Cause with the new
+    // exception code. Pending IP bits from a previous event are not carried
+    // across an unrelated exception entry.
+    std::uint32_t cause = exceptionCode << 2U;
     if (code == EeExceptionCode::CoprocessorUnusable) {
         cause &= ~kCauseCoprocessorMask;
         cause |= (static_cast<std::uint32_t>(coprocessorNumber) & 0x3U) << 28U;
@@ -474,15 +475,17 @@ EeExceptionResult EeCop0::enterHardwareInterrupt(
         return {false, false, false, currentPc};
     }
 
-    // INTC and DMAC Cause.IP lines reflect the currently asserted device
-    // lines, not a history of every device that previously interrupted.
-    // Preserve the independent software IP0/IP1 and latched timer IP7 bits.
-    registers_[Cause] =
-        (registers_[Cause] & ~kHardwareInterruptMask) |
-        (pendingMask & kHardwareInterruptMask) |
-        (timerPending ? kCauseTimerInterrupt : 0U);
-    return enterException(
+    // The reference calls cpuException(mask, ...), which replaces Cause
+    // with the interrupt lines passed by the device event. Software request
+    // bits from an older Cause value are not retained.
+    const EeExceptionResult result = enterException(
         EeExceptionCode::Interrupt, currentPc, inBranchDelaySlot);
+    if (result.entered) {
+        const std::uint32_t branchDelay =
+            registers_[Cause] & kCauseBranchDelayMask;
+        registers_[Cause] = branchDelay | (causeMask & 0xFFFFU);
+    }
+    return result;
 }
 
 EeTlbResult EeCop0::translate(std::uint32_t virtualAddress, EeTlbAccess access) const noexcept {

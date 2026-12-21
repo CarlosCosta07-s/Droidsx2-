@@ -364,6 +364,9 @@ void testGeneralVectorBranchDelayAndNestedException() {
     EeCop0 cop0;
     cop0.reset();
     cop0.writeRegister(EeCop0::Status, 0U); // Kernel mode, BEV=0, EXL=0, ERL=0.
+    constexpr std::uint32_t staleCauseRequests =
+        (1U << 8U) | (1U << 9U) | EeCop0::kCauseTimerInterrupt;
+    cop0.writeRegister(EeCop0::Cause, staleCauseRequests);
 
     constexpr std::uint32_t branchPc = 0x80002004U;
     const auto branchException = cop0.enterException(
@@ -374,6 +377,9 @@ void testGeneralVectorBranchDelayAndNestedException() {
           "branch-delay exception records branch instruction address");
     check((cop0.readRegister(EeCop0::Cause) & EeCop0::kCauseBranchDelay) != 0U,
           "branch-delay exception sets Cause.BD");
+    check((cop0.readRegister(EeCop0::Cause) & 0xFFFFU) ==
+              (static_cast<std::uint32_t>(EeExceptionCode::Syscall) << 2U),
+          "ordinary exception replaces pending IP bits with its own Cause code");
 
     const auto nested = cop0.enterException(
         EeExceptionCode::TlbStore, 0x80003000U, false, true, 0x01002000U);
@@ -383,6 +389,9 @@ void testGeneralVectorBranchDelayAndNestedException() {
           "nested exception preserves the original EPC");
     check((cop0.readRegister(EeCop0::Cause) & EeCop0::kCauseBranchDelay) == 0U,
           "nested exception does not replace EPC branch-delay state");
+    check((cop0.readRegister(EeCop0::Cause) & 0xFFFFU) ==
+              (static_cast<std::uint32_t>(EeExceptionCode::TlbStore) << 2U),
+          "nested exception replaces the prior Cause code and pending IP flags");
 
     const auto returned = cop0.returnFromException();
     check(returned.returned && returned.targetAddress == branchPc - 4U,
@@ -551,6 +560,8 @@ void testHardwareInterruptCauseTracksCurrentDeviceLines() {
     check((cop0.readRegister(EeCop0::Cause) & EeCop0::kHardwareInterruptMask) ==
               EeCop0::kStatusIntcEnable,
           "Cause records the currently asserted INTC line only");
+    check((cop0.readRegister(EeCop0::Cause) & kSoftwareInterrupts) == 0U,
+          "hardware exception entry replaces stale software Cause.IP requests");
 
     const EeEretResult returned = cop0.returnFromException();
     check(returned.returned && !returned.returnedFromErrorLevel,
@@ -562,9 +573,8 @@ void testHardwareInterruptCauseTracksCurrentDeviceLines() {
     check((cop0.readRegister(EeCop0::Cause) & EeCop0::kHardwareInterruptMask) ==
               EeCop0::kStatusDmacEnable,
           "a later DMAC interrupt replaces the stale INTC Cause.IP line");
-    check((cop0.readRegister(EeCop0::Cause) & kSoftwareInterrupts) ==
-              kSoftwareInterrupts,
-          "updating device lines preserves independent software IP0/IP1 requests");
+    check((cop0.readRegister(EeCop0::Cause) & kSoftwareInterrupts) == 0U,
+          "the new device exception does not carry previous software IP bits");
 }
 
 void testCompareTimerRaisesEeInterruptAtTheReferenceWindow() {
