@@ -89,3 +89,19 @@ extern "C" void Droidsx2RuntimeProbeTlb(
     }
     g_runtimeCop0.tlbProbe(entries.data(), entries.size());
 }
+
+extern "C" void Droidsx2RuntimeNormalizeTlbEntry(
+    std::uint32_t* entryLo0,
+    std::uint32_t* entryLo1) {
+    if (entryLo0 == nullptr || entryLo1 == nullptr) {
+        return;
+    }
+
+    droidsx2::core::ps2::EeTlbEntry entry{};
+    entry.entryLo0 = *entryLo0;
+    entry.entryLo1 = *entryLo1;
+    const auto normalized =
+        droidsx2::core::ps2::EeTlb::normalizeCacheModes(entry);
+    *entryLo0 = normalized.entryLo0;
+    *entryLo1 = normalized.entryLo1;
+}

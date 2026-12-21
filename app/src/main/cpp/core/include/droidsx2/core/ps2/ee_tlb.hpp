@@ -51,6 +51,9 @@ public:
 
     void reset() noexcept;
 
+    /** Normalize hardware cache-mode bits without validating or storing an entry. */
+    static EeTlbEntry normalizeCacheModes(EeTlbEntry entry) noexcept;
+
     /** Rejects invalid PageMask encodings and out-of-range indices. */
     bool writeIndexed(std::uint32_t index, const EeTlbEntry& entry) noexcept;
     bool readIndexed(std::uint32_t index, EeTlbEntry& entry) const noexcept;

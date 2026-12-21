@@ -10,12 +10,18 @@ if(NOT EXISTS "${_droids2_upstream_cop0}")
 endif()
 
 file(READ "${_droids2_upstream_cop0}" _droids2_cop0_source)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V2" _droids2_patch_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V3" _droids2_patch_marker)
 if(NOT _droids2_patch_marker EQUAL -1)
     message(STATUS "Droidsx2 COP0 migration patch already applied.")
     return()
 endif()
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V1" _droids2_previous_patch_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V1" _droids2_previous_v1_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V2" _droids2_previous_v2_marker)
+if(NOT _droids2_previous_v1_marker EQUAL -1 OR NOT _droids2_previous_v2_marker EQUAL -1)
+    set(_droids2_previous_patch_marker 0)
+else()
+    set(_droids2_previous_patch_marker -1)
+endif()
 
 function(_droids2_replace_between SOURCE_VARIABLE START_MARKER END_MARKER REPLACEMENT LABEL)
     set(_source "${${SOURCE_VARIABLE}}")
@@ -45,7 +51,7 @@ set(_droids2_new_includes [=[
 #include "Common.h"
 #include "COP0.h"
 
-// DROIDSX2_COP0_MIGRATION_V2
+// DROIDSX2_COP0_MIGRATION_V3
 extern "C" bool Droidsx2RuntimeBindCop0(
     u32* registers, u32* performanceRegisters,
     u64* eeCycles, u64* lastCop0Cycle, u64* lastPerformanceCycles);
@@ -57,6 +63,7 @@ extern "C" void Droidsx2RuntimeUpdatePerformanceCounters();
 extern "C" bool Droidsx2RuntimeReadTlbEntry(
     u32 index, u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1);
 extern "C" void Droidsx2RuntimeProbeTlb(const u32* entryWords, u32 entryCount);
+extern "C" void Droidsx2RuntimeNormalizeTlbEntry(u32* entryLo0, u32* entryLo1);
 
 static bool Droidsx2BindRuntimeCop0()
 {
@@ -73,17 +80,30 @@ if(_droids2_previous_patch_marker EQUAL -1)
     string(REPLACE "${_droids2_old_includes}" "${_droids2_new_includes}"
         _droids2_cop0_source "${_droids2_cop0_source}")
 else()
-    # Upgrade a persistent build tree already patched by V1 without requiring
-    # a clean rebuild of the upstream submodule.
+    # Upgrade persistent build trees patched by V1 or V2 without duplicate declarations.
     set(_droids2_previous_declaration "extern \"C\" void Droidsx2RuntimeUpdatePerformanceCounters();")
     string(FIND "${_droids2_cop0_source}" "${_droids2_previous_declaration}" _previous_declaration_position)
     if(_previous_declaration_position EQUAL -1)
-        message(FATAL_ERROR "Droidsx2 COP0 migration: incomplete V1 declarations.")
+        message(FATAL_ERROR "Droidsx2 COP0 migration: incomplete previous declarations.")
     endif()
-    string(REPLACE "${_droids2_previous_declaration}"
-        "${_droids2_previous_declaration}\nextern \"C\" bool Droidsx2RuntimeReadTlbEntry(u32 index, u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1);\nextern \"C\" void Droidsx2RuntimeProbeTlb(const u32* entryWords, u32 entryCount);"
+
+    string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeReadTlbEntry" _tlb_read_declaration)
+    if(_tlb_read_declaration EQUAL -1)
+        string(REPLACE "${_droids2_previous_declaration}"
+            "${_droids2_previous_declaration}\\nextern \"C\" bool Droidsx2RuntimeReadTlbEntry(u32 index, u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1);\\nextern \"C\" void Droidsx2RuntimeProbeTlb(const u32* entryWords, u32 entryCount);"
+            _droids2_cop0_source "${_droids2_cop0_source}")
+    endif()
+
+    string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeNormalizeTlbEntry" _tlb_normalize_declaration)
+    if(_tlb_normalize_declaration EQUAL -1)
+        string(REPLACE "${_droids2_previous_declaration}"
+            "${_droids2_previous_declaration}\\nextern \"C\" void Droidsx2RuntimeNormalizeTlbEntry(u32* entryLo0, u32* entryLo1);"
+            _droids2_cop0_source "${_droids2_cop0_source}")
+    endif()
+
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V1" "DROIDSX2_COP0_MIGRATION_V3"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V1" "DROIDSX2_COP0_MIGRATION_V2"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V2" "DROIDSX2_COP0_MIGRATION_V3"
         _droids2_cop0_source "${_droids2_cop0_source}")
 endif()
 
@@ -129,6 +149,30 @@ _droids2_replace_between(
     "\n\n//////////////////////////////////////////////////////////////////////////////////////////"
     "${_droids2_new_update_perf}"
     "COP0_UpdatePCCR")
+
+set(_droids2_new_write_tlb [=[
+void WriteTLB(int i)
+{
+    tlb[i].PageMask.UL = cpuRegs.CP0.n.PageMask;
+    tlb[i].EntryHi.UL = cpuRegs.CP0.n.EntryHi;
+    tlb[i].EntryLo0.UL = cpuRegs.CP0.n.EntryLo0;
+    tlb[i].EntryLo1.UL = cpuRegs.CP0.n.EntryLo1;
+
+    // Droidsx2 owns cache-mode normalization. Keep host cache indexing,
+    // virtual-memory mapping and translated-code invalidation callbacks.
+    Droidsx2RuntimeNormalizeTlbEntry(
+        &tlb[i].EntryLo0.UL, &tlb[i].EntryLo1.UL);
+
+    CacheTLBEntry(tlb[i]);
+    MapTLB(tlb[i], i);
+}
+]=])
+_droids2_replace_between(
+    _droids2_cop0_source
+    "void WriteTLB(int i)\\n{"
+    "\\n\\nnamespace R5900"
+    "${_droids2_new_write_tlb}"
+    "WriteTLB")
 
 set(_droids2_new_tlbr [=[
 	void TLBR()

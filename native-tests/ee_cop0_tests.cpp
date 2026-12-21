@@ -295,6 +295,49 @@ void testCacheModeNormalization() {
           "scratchpad entries use cached mode in both halves");
 }
 
+void testRuntimeTlbCacheModeNormalizationIsSideEffectFree() {
+    using namespace droidsx2::core::ps2;
+
+    EeTlbEntry ordinary{};
+    ordinary.pageMask = 0xFFFFFFFFU; // Validation remains the map layer's responsibility.
+    ordinary.entryHi = 0x12345678U;
+    ordinary.entryLo0 = (0x12U << 6U) | 0x6U; // Reserved C=0.
+    ordinary.entryLo1 = (0x34U << 6U) | (1U << 3U) | 0x6U; // Reserved C=1.
+    const EeTlbEntry normalized = EeTlb::normalizeCacheModes(ordinary);
+    check(normalized.pageMask == ordinary.pageMask &&
+              normalized.entryHi == ordinary.entryHi,
+          "cache-mode normalization leaves PageMask and EntryHi untouched");
+    check((normalized.entryLo0 & ~(0x7U << 3U)) ==
+              (ordinary.entryLo0 & ~(0x7U << 3U)) &&
+              (normalized.entryLo1 & ~(0x7U << 3U)) ==
+              (ordinary.entryLo1 & ~(0x7U << 3U)),
+          "cache-mode normalization changes no EntryLo bits outside C");
+    check(((normalized.entryLo0 >> 3U) & 0x7U) == 2U &&
+              ((normalized.entryLo1 >> 3U) & 0x7U) == 2U,
+          "reserved ordinary cache modes default to uncached");
+
+    for (const std::uint32_t mode : {2U, 3U, 7U}) {
+        EeTlbEntry valid{};
+        valid.entryLo0 = (mode << 3U) | (0x12U << 6U);
+        valid.entryLo1 = (mode << 3U) | (0x34U << 6U);
+        const auto preserved = EeTlb::normalizeCacheModes(valid);
+        check(preserved.entryLo0 == valid.entryLo0 &&
+                  preserved.entryLo1 == valid.entryLo1,
+              "normalizer preserves every architecturally accepted cache mode");
+    }
+
+    EeTlbEntry scratch{};
+    scratch.entryHi = 0x70003C00U; // Alignment remains the host mapping layer's concern.
+    scratch.entryLo0 = (1U << 31U) | 0x6U;
+    scratch.entryLo1 = (1U << 3U) | 0x6U;
+    const auto scratchNormalized = EeTlb::normalizeCacheModes(scratch);
+    check(scratchNormalized.entryHi == scratch.entryHi,
+          "scratchpad normalization does not rewrite the requested virtual address");
+    check(((scratchNormalized.entryLo0 >> 3U) & 0x7U) == 3U &&
+              ((scratchNormalized.entryLo1 >> 3U) & 0x7U) == 3U,
+          "scratchpad TLB entries force both cache modes to cached");
+}
+
 void testCop0TlbInstructions() {
     using namespace droidsx2::core::ps2;
     EeCop0 cop0;
@@ -873,6 +916,7 @@ int main() {
     testCountAndCompareAdvanceWhileGlobalInterruptsAreMasked();
     testCompareTimerHonorsMaskAndReferencePollingWindow();
     testCacheModeNormalization();
+    testRuntimeTlbCacheModeNormalizationIsSideEffectFree();
     testCop0TlbInstructions();
     testCop0TlbrAndTlbpUseLiveRuntimeTlbSnapshot();
     testTlbRefillExceptionAndEret();

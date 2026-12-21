@@ -81,6 +81,29 @@ bool EeTlb::tagMatches(const EeTlbEntry& entry,
            static_cast<std::uint8_t>(entry.entryHi & kEntryHiAsidMask) == asid;
 }
 
+EeTlbEntry EeTlb::normalizeCacheModes(EeTlbEntry entry) noexcept {
+    // The R5900 forces scratchpad mappings to cached mode in both halves.
+    if ((entry.entryLo0 & kEntryLoScratchpad) != 0U) {
+        entry.entryLo0 = (entry.entryLo0 & ~kEntryLoCacheMask) |
+                         (kCacheCached << kEntryLoCacheShift);
+        entry.entryLo1 = (entry.entryLo1 & ~kEntryLoCacheMask) |
+                         (kCacheCached << kEntryLoCacheShift);
+        return entry;
+    }
+
+    const auto normalizeCacheMode = [](std::uint32_t entryLo) noexcept {
+        const std::uint32_t mode = (entryLo >> kEntryLoCacheShift) & 0x7U;
+        if (mode == kCacheUncached || mode == kCacheCached || mode == kCacheWriteThrough) {
+            return entryLo;
+        }
+        return (entryLo & ~kEntryLoCacheMask) |
+               (kCacheUncached << kEntryLoCacheShift);
+    };
+    entry.entryLo0 = normalizeCacheMode(entry.entryLo0);
+    entry.entryLo1 = normalizeCacheMode(entry.entryLo1);
+    return entry;
+}
+
 bool EeTlb::writeIndexed(std::uint32_t index, const EeTlbEntry& entry) noexcept {
     if (index >= kEntryCount) {
         return false;
@@ -98,28 +121,7 @@ bool EeTlb::writeIndexed(std::uint32_t index, const EeTlbEntry& entry) noexcept 
         return false;
     }
 
-    // R5900 behavior: scratchpad mappings are cached; reserved cache modes
-    // on ordinary pages fall back to uncached.
-    EeTlbEntry normalized = entry;
-    if ((normalized.entryLo0 & kEntryLoScratchpad) != 0U) {
-        normalized.entryLo0 = (normalized.entryLo0 & ~kEntryLoCacheMask) |
-                              (kCacheCached << kEntryLoCacheShift);
-        normalized.entryLo1 = (normalized.entryLo1 & ~kEntryLoCacheMask) |
-                              (kCacheCached << kEntryLoCacheShift);
-    } else {
-        const auto normalizeCacheMode = [](std::uint32_t entryLo) noexcept {
-            const std::uint32_t mode = (entryLo >> kEntryLoCacheShift) & 0x7U;
-            if (mode == kCacheUncached || mode == kCacheCached || mode == kCacheWriteThrough) {
-                return entryLo;
-            }
-            return (entryLo & ~kEntryLoCacheMask) |
-                   (kCacheUncached << kEntryLoCacheShift);
-        };
-        normalized.entryLo0 = normalizeCacheMode(normalized.entryLo0);
-        normalized.entryLo1 = normalizeCacheMode(normalized.entryLo1);
-    }
-
-    entries_[index] = normalized;
+    entries_[index] = normalizeCacheModes(entry);
     return true;
 }
 
