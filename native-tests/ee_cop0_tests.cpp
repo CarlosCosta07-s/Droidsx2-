@@ -363,11 +363,15 @@ void testPrepareTlbWriteEntryUsesLiveRegistersAndNormalizesModes() {
     check(ordinary.pageMask == cpuRegisters[EeCop0::PageMask] &&
               ordinary.entryHi == cpuRegisters[EeCop0::EntryHi],
           "TLB write snapshot preserves raw PageMask and EntryHi values");
-    check(ordinary.entryLo0 == cpuRegisters[EeCop0::EntryLo0] &&
+    constexpr std::uint32_t cacheModeMask = 0x7U << 3U;
+    check((ordinary.entryLo0 & ~cacheModeMask) ==
+              (cpuRegisters[EeCop0::EntryLo0] & ~cacheModeMask) &&
               ((ordinary.entryLo0 >> 3U) & 0x7U) == 2U,
-          "ordinary reserved EntryLo0 cache mode is normalized to uncached");
-    check(((ordinary.entryLo1 >> 3U) & 0x7U) == 2U,
-          "ordinary reserved EntryLo1 cache mode is normalized to uncached");
+          "ordinary reserved EntryLo0 cache mode is normalized while other bits stay unchanged");
+    check((ordinary.entryLo1 & ~cacheModeMask) ==
+              (cpuRegisters[EeCop0::EntryLo1] & ~cacheModeMask) &&
+              ((ordinary.entryLo1 >> 3U) & 0x7U) == 2U,
+          "ordinary reserved EntryLo1 cache mode is normalized while other bits stay unchanged");
 
     cpuRegisters[EeCop0::EntryLo0] |= (1U << 31U);
     cpuRegisters[EeCop0::EntryLo0] &= ~(0x7U << 3U);
