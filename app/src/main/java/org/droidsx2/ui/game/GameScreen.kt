@@ -10,6 +10,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,11 +37,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
+import kr.co.iefriends.pcsx2.NativeApp
 import org.droidsx2.engine.AndroidRumbleFeedback
 import org.droidsx2.engine.NativeEmulationSurface
 import org.droidsx2.engine.NativeSession
@@ -48,6 +52,7 @@ import org.droidsx2.ui.components.Ps2PillButton
 import org.droidsx2.ui.theme.Ps2Colors
 import org.droidsx2.ui.theme.Ps2Fonts
 import java.io.File
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -69,6 +74,8 @@ fun GameScreen(
     var ended by remember { mutableStateOf(false) }
     var exitWhenStopped by remember { mutableStateOf(false) }
     var controlsVisible by remember(virtualControls.enabled) { mutableStateOf(virtualControls.enabled) }
+    var performanceFps by remember { mutableFloatStateOf(Float.NaN) }
+    var nominalFps by remember { mutableFloatStateOf(Float.NaN) }
 
     LaunchedEffect(isSurfaceReady) {
         if (isSurfaceReady && !started) {
@@ -93,6 +100,24 @@ fun GameScreen(
 
     LaunchedEffect(isRunning) {
         if (!isRunning) AndroidRumbleFeedback.stop()
+    }
+
+    // Sample the backend's own frame counters twice per second. Display refresh rate
+    // is deliberately not used as a substitute for emulation FPS.
+    LaunchedEffect(isRunning) {
+        if (!isRunning) {
+            performanceFps = Float.NaN
+            nominalFps = Float.NaN
+            return@LaunchedEffect
+        }
+        while (true) {
+            val sample = runCatching {
+                NativeApp.getFPS() to NativeApp.getNominalFrameRate()
+            }.getOrNull()
+            performanceFps = sample?.first?.takeIf { it.isFinite() } ?: Float.NaN
+            nominalFps = sample?.second?.takeIf { it.isFinite() } ?: Float.NaN
+            delay(500)
+        }
     }
 
     DisposableEffect(Unit) {
@@ -121,6 +146,29 @@ fun GameScreen(
             },
             modifier = Modifier.fillMaxSize()
         )
+
+        if (isRunning) {
+            val fpsLabel = if (performanceFps.isFinite() && performanceFps > 0f) {
+                if (nominalFps.isFinite() && nominalFps > 0f) {
+                    "FPS ${String.format(Locale.US, "%.1f", performanceFps)} / ${String.format(Locale.US, "%.1f", nominalFps)} Hz"
+                } else {
+                    "FPS ${String.format(Locale.US, "%.1f", performanceFps)}"
+                }
+            } else {
+                "FPS --"
+            }
+            Text(
+                text = fpsLabel,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 14.dp, top = 112.dp)
+                    .background(Color(0xB31A2433), RoundedCornerShape(24.dp))
+                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                color = Color.White,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
 
         if (!ended) {
             val veilAlpha by animateFloatAsState(
