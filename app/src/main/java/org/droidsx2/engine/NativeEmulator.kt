@@ -1,13 +1,14 @@
 package org.droidsx2.engine
 
 import java.io.File
+import java.util.zip.ZipFile
 
 /**
- * Checks that the packaged runtime exists without loading it.
+ * Locates the packaged runtime without loading it.
  *
- * Loading libdroids2-core.so can execute native static initializers. That work
- * is intentionally deferred until NativeSession starts on its worker thread so
- * a native loader/startup failure cannot prevent the library UI from opening.
+ * Android may keep native libraries directly inside an APK instead of
+ * extracting them into ApplicationInfo.nativeLibraryDir. Therefore checking
+ * only that directory can incorrectly report a valid installation as "core off".
  */
 internal data class NativeEngineStatus(
     val message: String,
@@ -17,20 +18,48 @@ internal data class NativeEngineStatus(
 internal object NativeEmulator {
     private const val LIBRARY_BASE_NAME = "droids2-core"
 
-    fun inspect(nativeLibraryDirectory: File): NativeEngineStatus {
-        val library = File(nativeLibraryDirectory, System.mapLibraryName(LIBRARY_BASE_NAME))
-        val available = library.isFile && library.length() > 0L
+    fun inspect(
+        nativeLibraryDirectory: File,
+        apkFiles: List<File>,
+        supportedAbis: List<String>
+    ): NativeEngineStatus {
+        val libraryName = System.mapLibraryName(LIBRARY_BASE_NAME)
+        val extractedLibrary = File(nativeLibraryDirectory, libraryName)
 
-        return if (available) {
-            NativeEngineStatus(
-                message = "Biblioteca nativa ARM64 encontrada; carregamento adiado até iniciar uma sessão.",
+        if (extractedLibrary.isFile && extractedLibrary.length() > 0L) {
+            return NativeEngineStatus(
+                message = "Biblioteca nativa droids2-core encontrada no diretório de bibliotecas.",
                 available = true
             )
-        } else {
-            NativeEngineStatus(
-                message = "Biblioteca nativa droids2-core não encontrada nesta instalação.",
-                available = false
-            )
         }
+
+        val abiEntries = supportedAbis.distinct().map { abi ->
+            "lib/$abi/$libraryName" to abi
+        }
+
+        for (apkFile in apkFiles.distinct()) {
+            if (!apkFile.isFile) continue
+
+            val packagedAbi = runCatching {
+                ZipFile(apkFile).use { apk ->
+                    abiEntries.firstOrNull { (entryName, _) ->
+                        val entry = apk.getEntry(entryName)
+                        entry != null && entry.size > 0L
+                    }?.second
+                }
+            }.getOrNull()
+
+            if (packagedAbi != null) {
+                return NativeEngineStatus(
+                    message = "Biblioteca nativa droids2-core encontrada no APK para $packagedAbi; carregamento adiado até iniciar uma sessão.",
+                    available = true
+                )
+            }
+        }
+
+        return NativeEngineStatus(
+            message = "Biblioteca nativa droids2-core não encontrada nos APKs instalados nem no diretório de bibliotecas.",
+            available = false
+        )
     }
 }

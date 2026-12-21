@@ -1,5 +1,6 @@
 package org.droidsx2
 
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -23,10 +24,18 @@ class MainActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
         }
 
-        // Não carregar a biblioteca JNI durante a abertura do app. A inspeção do
-        // arquivo .so não executa código nativo; NativeApp fará o load no worker
-        // de inicialização quando o usuário iniciar uma sessão.
-        val nativeStatus = NativeEmulator.inspect(File(applicationInfo.nativeLibraryDir))
+        // Android can load uncompressed native libraries directly from the APK.
+        // Check both extracted and APK/split locations without loading native code.
+        val apkFiles = buildList {
+            add(File(applicationInfo.sourceDir))
+            applicationInfo.splitSourceDirs?.forEach { add(File(it)) }
+        }
+        val nativeStatus = NativeEmulator.inspect(
+            nativeLibraryDirectory = File(applicationInfo.nativeLibraryDir),
+            apkFiles = apkFiles,
+            supportedAbis = Build.SUPPORTED_ABIS.toList()
+        )
+
         setContent {
             Ps2Theme {
                 Droidsx2App(
