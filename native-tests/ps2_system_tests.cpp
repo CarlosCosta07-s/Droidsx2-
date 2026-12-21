@@ -16,7 +16,7 @@ int failures = 0;
 void check(bool condition, const char* message) {
     if (!condition) {
         ++failures;
-        std::cerr << "[FAIL] " << message << '\\n';
+        std::cerr << "[FAIL] " << message << '\n';
     }
 }
 
@@ -145,9 +145,9 @@ int main() {
     testPs2SystemInitializationFailureLeavesNoPartialMachine();
 
     if (failures != 0) {
-        std::cerr << failures << " PS2 system test(s) failed.\\n";
+        std::cerr << failures << " PS2 system test(s) failed.\n";
         return 1;
     }
-    std::cout << "All Droidsx2 PS2 system tests passed.\\n";
+    std::cout << "All Droidsx2 PS2 system tests passed.\n";
     return 0;
 }
