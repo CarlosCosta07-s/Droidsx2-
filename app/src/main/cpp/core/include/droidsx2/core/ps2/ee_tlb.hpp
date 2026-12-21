@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 
 namespace droidsx2::core::ps2 {
@@ -56,6 +57,11 @@ public:
 
     /** TLBP-style tag lookup. The global bit is honored only when set in both EntryLo halves. */
     std::uint32_t probe(std::uint32_t virtualAddress, std::uint8_t asid) const noexcept;
+    /** Probe a caller-owned snapshot, such as the live 48-entry runtime TLB. */
+    std::uint32_t probe(const EeTlbEntry* entries,
+                        std::size_t entryCount,
+                        std::uint32_t virtualAddress,
+                        std::uint8_t asid) const noexcept;
 
     /**
      * Translate a virtual address through the current TLB. This reports misses,

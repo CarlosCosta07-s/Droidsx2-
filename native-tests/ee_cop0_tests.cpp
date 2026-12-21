@@ -385,6 +385,47 @@ void testCop0TlbInstructions() {
           "COP0 reset clears the attached TLB");
 }
 
+void testCop0TlbrAndTlbpUseLiveRuntimeTlbSnapshot() {
+    using namespace droidsx2::core::ps2;
+    EeCop0 cop0;
+    cop0.reset();
+
+    std::array<EeTlbEntry, EeTlb::kEntryCount> runtimeEntries{};
+    runtimeEntries[17] = {
+        0x00006000U,
+        0x0040002AU,
+        (0x10U << 6U) | (3U << 3U) | 0x6U,
+        (0x11U << 6U) | (3U << 3U) | 0x6U
+    };
+
+    check(cop0.writeRegister(EeCop0::Index, 17U),
+          "select a slot from the runtime-owned TLB array");
+    check(cop0.tlbRead(runtimeEntries[17]),
+          "TLBR reads the supplied live runtime entry");
+    check(cop0.readRegister(EeCop0::PageMask) == 0x00006000U,
+          "live TLBR copies PageMask into the shared COP0 bank");
+    check(cop0.readRegister(EeCop0::EntryHi) == 0x0040002AU,
+          "live TLBR copies masked EntryHi and ASID");
+    check(cop0.readRegister(EeCop0::EntryLo0) == runtimeEntries[17].entryLo0 &&
+              cop0.readRegister(EeCop0::EntryLo1) == runtimeEntries[17].entryLo1,
+          "live TLBR copies both EntryLo words without manufacturing global bits");
+
+    check(cop0.writeRegister(EeCop0::EntryHi, 0x00407A2AU),
+          "set a virtual page and ASID inside the live variable-sized page pair");
+    cop0.tlbProbe(runtimeEntries.data(), runtimeEntries.size());
+    check(cop0.readRegister(EeCop0::Index) == 17U,
+          "live TLBP finds an entry that exists only in the supplied runtime snapshot");
+
+    check(cop0.writeRegister(EeCop0::EntryHi, 0x00407A99U),
+          "change the ASID to a non-matching value");
+    cop0.tlbProbe(runtimeEntries.data(), runtimeEntries.size());
+    check(cop0.readRegister(EeCop0::Index) == EeCop0::kIndexProbeFailure,
+          "live TLBP respects ASID when neither EntryLo pair is global");
+
+    check(cop0.tlb().probe(0x00400000U, 0x2AU) == EeTlb::kProbeFailure,
+          "live TLBR/TLBP do not populate or depend on a second private TLB bank");
+}
+
 void testTlbRefillExceptionAndEret() {
     using namespace droidsx2::core::ps2;
     EeCop0 cop0;
@@ -833,6 +874,7 @@ int main() {
     testCompareTimerHonorsMaskAndReferencePollingWindow();
     testCacheModeNormalization();
     testCop0TlbInstructions();
+    testCop0TlbrAndTlbpUseLiveRuntimeTlbSnapshot();
     testTlbRefillExceptionAndEret();
     testGeneralVectorBranchDelayAndNestedException();
     testExtendedInterruptEnablePrivilege();

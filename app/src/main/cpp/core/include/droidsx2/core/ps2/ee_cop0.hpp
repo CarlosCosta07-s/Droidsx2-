@@ -139,9 +139,11 @@ public:
     void advanceCycles(std::uint64_t cycles) noexcept;
 
     bool tlbRead() noexcept;
+    bool tlbRead(const EeTlbEntry& liveEntry) noexcept;
     bool tlbWriteIndexed() noexcept;
     bool tlbWriteRandom() noexcept;
     void tlbProbe() noexcept;
+    void tlbProbe(const EeTlbEntry* liveEntries, std::size_t entryCount) noexcept;
     bool setExtendedInterruptEnable(bool enable) noexcept;
 
     EeExceptionResult enterException(

@@ -38,6 +38,8 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [x] Cobrir tradução TLB, probe, permissões, páginas inválidas e reset com testes nativos.
 - [x] Implementar banco COP0 inicial com TLBR, TLBWI, TLBWR, TLBP e Random/Wired isolados e testados.
 - [x] Ligar MFC0/MTC0, TLBR, TLBWI, TLBWR, TLBP e ERET ao primeiro interpretador EE parcial.
+- [ ] Validar e ligar TLBR/TLBP do runtime Android ao EeCop0 usando as 48 entradas ativas do backend, sem copiar o array para um segundo estado permanente.
+- [ ] Migrar TLBWI/TLBWR somente junto de UnmapTLB/MapTLB, invalidação de caches de tradução/JIT e atualização dos aliases de scratchpad.
 - [x] Converter falhas do barramento em exceções TLB, AdEL/AdES e IBE/DBE.
 - [x] Implementar entrada em exceções de nível 0/1: BadVAddr, Context, EntryHi, Cause, EPC, EXL, BEV, delay slot e vetores refill/general.
 - [x] Preservar EPC em exceções aninhadas e implementar ERET por EPC/ErrorEPC.

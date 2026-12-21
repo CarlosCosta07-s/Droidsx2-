@@ -132,8 +132,19 @@ bool EeTlb::readIndexed(std::uint32_t index, EeTlbEntry& entry) const noexcept {
 }
 
 std::uint32_t EeTlb::probe(std::uint32_t virtualAddress, std::uint8_t asid) const noexcept {
-    for (std::uint32_t index = 0; index < kEntryCount; ++index) {
-        const auto& entry = entries_[index];
+    return probe(entries_.data(), entries_.size(), virtualAddress, asid);
+}
+
+std::uint32_t EeTlb::probe(const EeTlbEntry* entries,
+                           std::size_t entryCount,
+                           std::uint32_t virtualAddress,
+                           std::uint8_t asid) const noexcept {
+    if (entries == nullptr) {
+        return kProbeFailure;
+    }
+
+    for (std::size_t index = 0; index < entryCount; ++index) {
+        const auto& entry = entries[index];
         std::uint32_t pageMask = 0;
         std::uint32_t pageShift = 0;
         if (!decodePageMask(entry.pageMask, pageMask, pageShift)) {
@@ -141,7 +152,7 @@ std::uint32_t EeTlb::probe(std::uint32_t virtualAddress, std::uint8_t asid) cons
         }
 
         if (tagMatches(entry, virtualAddress, asid, pageShift)) {
-            return index;
+            return static_cast<std::uint32_t>(index);
         }
     }
     return kProbeFailure;

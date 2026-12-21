@@ -10,11 +10,12 @@ if(NOT EXISTS "${_droids2_upstream_cop0}")
 endif()
 
 file(READ "${_droids2_upstream_cop0}" _droids2_cop0_source)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V1" _droids2_patch_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V2" _droids2_patch_marker)
 if(NOT _droids2_patch_marker EQUAL -1)
     message(STATUS "Droidsx2 COP0 migration patch already applied.")
     return()
 endif()
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V1" _droids2_previous_patch_marker)
 
 function(_droids2_replace_between SOURCE_VARIABLE START_MARKER END_MARKER REPLACEMENT LABEL)
     set(_source "${${SOURCE_VARIABLE}}")
@@ -44,7 +45,7 @@ set(_droids2_new_includes [=[
 #include "Common.h"
 #include "COP0.h"
 
-// DROIDSX2_COP0_MIGRATION_V1
+// DROIDSX2_COP0_MIGRATION_V2
 extern "C" bool Droidsx2RuntimeBindCop0(
     u32* registers, u32* performanceRegisters,
     u64* eeCycles, u64* lastCop0Cycle, u64* lastPerformanceCycles);
@@ -53,6 +54,9 @@ extern "C" u32 Droidsx2RuntimeReadPerformanceRegister(u32 selector);
 extern "C" bool Droidsx2RuntimeWriteCop0(u32 index, u32 value);
 extern "C" bool Droidsx2RuntimeWritePerformanceRegister(u32 selector, u32 value);
 extern "C" void Droidsx2RuntimeUpdatePerformanceCounters();
+extern "C" bool Droidsx2RuntimeReadTlbEntry(
+    u32 index, u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1);
+extern "C" void Droidsx2RuntimeProbeTlb(const u32* entryWords, u32 entryCount);
 
 static bool Droidsx2BindRuntimeCop0()
 {
@@ -61,12 +65,27 @@ static bool Droidsx2BindRuntimeCop0()
         &cpuRegs.lastCOP0Cycle, cpuRegs.lastPerformanceCycle);
 }
 ]=])
-string(FIND "${_droids2_cop0_source}" "${_droids2_old_includes}" _include_position)
-if(_include_position EQUAL -1)
-    message(FATAL_ERROR "Droidsx2 COP0 migration: unexpected COP0.cpp include block.")
+if(_droids2_previous_patch_marker EQUAL -1)
+    string(FIND "${_droids2_cop0_source}" "${_droids2_old_includes}" _include_position)
+    if(_include_position EQUAL -1)
+        message(FATAL_ERROR "Droidsx2 COP0 migration: unexpected COP0.cpp include block.")
+    endif()
+    string(REPLACE "${_droids2_old_includes}" "${_droids2_new_includes}"
+        _droids2_cop0_source "${_droids2_cop0_source}")
+else()
+    # Upgrade a persistent build tree already patched by V1 without requiring
+    # a clean rebuild of the upstream submodule.
+    set(_droids2_previous_declaration "extern \"C\" void Droidsx2RuntimeUpdatePerformanceCounters();")
+    string(FIND "${_droids2_cop0_source}" "${_droids2_previous_declaration}" _previous_declaration_position)
+    if(_previous_declaration_position EQUAL -1)
+        message(FATAL_ERROR "Droidsx2 COP0 migration: incomplete V1 declarations.")
+    endif()
+    string(REPLACE "${_droids2_previous_declaration}"
+        "${_droids2_previous_declaration}\nextern \"C\" bool Droidsx2RuntimeReadTlbEntry(u32 index, u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1);\nextern \"C\" void Droidsx2RuntimeProbeTlb(const u32* entryWords, u32 entryCount);"
+        _droids2_cop0_source "${_droids2_cop0_source}")
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V1" "DROIDSX2_COP0_MIGRATION_V2"
+        _droids2_cop0_source "${_droids2_cop0_source}")
 endif()
-string(REPLACE "${_droids2_old_includes}" "${_droids2_new_includes}"
-    _droids2_cop0_source "${_droids2_cop0_source}")
 
 set(_droids2_new_write_status [=[
 void WriteCP0Status(u32 value)
@@ -110,6 +129,59 @@ _droids2_replace_between(
     "\n\n//////////////////////////////////////////////////////////////////////////////////////////"
     "${_droids2_new_update_perf}"
     "COP0_UpdatePCCR")
+
+set(_droids2_new_tlbr [=[
+	void TLBR()
+	{
+		COP0_LOG("COP0_TLBR %d:%x,%x,%x,%x",
+			cpuRegs.CP0.n.Index, cpuRegs.CP0.n.PageMask, cpuRegs.CP0.n.EntryHi,
+			cpuRegs.CP0.n.EntryLo0, cpuRegs.CP0.n.EntryLo1);
+
+		const u32 index = cpuRegs.CP0.n.Index & 0x3f;
+		if (index >= 48)
+		{
+			Console.Warning("TLBR with index > 47! (%d)", index);
+			return;
+		}
+		if (!Droidsx2BindRuntimeCop0())
+			return;
+
+		Droidsx2RuntimeReadTlbEntry(index,
+			tlb[index].PageMask.UL, tlb[index].EntryHi.UL,
+			tlb[index].EntryLo0.UL, tlb[index].EntryLo1.UL);
+	}
+]=])
+_droids2_replace_between(
+    _droids2_cop0_source
+    "\\tvoid TLBR()\\n\\t{"
+    "\\n\\tvoid TLBWI()"
+    "${_droids2_new_tlbr}"
+    "TLBR")
+
+set(_droids2_new_tlbp [=[
+	void TLBP()
+	{
+		if (!Droidsx2BindRuntimeCop0())
+			return;
+
+		u32 entryWords[48 * 4];
+		for (u32 index = 0; index < 48; ++index)
+		{
+			const u32 offset = index * 4;
+			entryWords[offset] = tlb[index].PageMask.UL;
+			entryWords[offset + 1] = tlb[index].EntryHi.UL;
+			entryWords[offset + 2] = tlb[index].EntryLo0.UL;
+			entryWords[offset + 3] = tlb[index].EntryLo1.UL;
+		}
+		Droidsx2RuntimeProbeTlb(entryWords, 48);
+	}
+]=])
+_droids2_replace_between(
+    _droids2_cop0_source
+    "\\tvoid TLBP()\\n\\t{"
+    "\\n\\tvoid MFC0()"
+    "${_droids2_new_tlbp}"
+    "TLBP")
 
 set(_droids2_new_mfc0 [=[
     void MFC0()

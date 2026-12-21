@@ -1,5 +1,6 @@
 #include "droidsx2/core/ps2/ee_cop0.hpp"
 
+#include <array>
 #include <cstdint>
 
 namespace {
@@ -52,4 +53,39 @@ extern "C" bool Droidsx2RuntimeWritePerformanceRegister(
 
 extern "C" void Droidsx2RuntimeUpdatePerformanceCounters() {
     g_runtimeCop0.updatePerformanceCountersForScheduler();
+}
+
+extern "C" bool Droidsx2RuntimeReadTlbEntry(
+    std::uint32_t index,
+    std::uint32_t pageMask,
+    std::uint32_t entryHi,
+    std::uint32_t entryLo0,
+    std::uint32_t entryLo1) {
+    if (index >= droidsx2::core::ps2::EeTlb::kEntryCount) {
+        return false;
+    }
+    return g_runtimeCop0.tlbRead(
+        droidsx2::core::ps2::EeTlbEntry{pageMask, entryHi, entryLo0, entryLo1});
+}
+
+extern "C" void Droidsx2RuntimeProbeTlb(
+    const std::uint32_t* entryWords,
+    std::uint32_t entryCount) {
+    constexpr std::size_t kEntryWords = 4U;
+    constexpr std::size_t kEntryCount = droidsx2::core::ps2::EeTlb::kEntryCount;
+    if (entryWords == nullptr || entryCount != kEntryCount) {
+        return;
+    }
+
+    std::array<droidsx2::core::ps2::EeTlbEntry, kEntryCount> entries{};
+    for (std::size_t index = 0; index < kEntryCount; ++index) {
+        const std::size_t offset = index * kEntryWords;
+        entries[index] = {
+            entryWords[offset],
+            entryWords[offset + 1U],
+            entryWords[offset + 2U],
+            entryWords[offset + 3U]
+        };
+    }
+    g_runtimeCop0.tlbProbe(entries.data(), entries.size());
 }

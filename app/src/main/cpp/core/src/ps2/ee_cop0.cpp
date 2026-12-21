@@ -271,6 +271,10 @@ bool EeCop0::tlbRead() noexcept {
         return false;
     }
 
+    return tlbRead(entry);
+}
+
+bool EeCop0::tlbRead(const EeTlbEntry& entry) noexcept {
     const std::uint32_t pageMask = entry.pageMask & kPageMaskRegisterMask;
     const std::uint32_t global =
         ((entry.entryLo0 & kEntryLoGlobal) != 0U &&
@@ -316,6 +320,17 @@ void EeCop0::tlbProbe() noexcept {
     const std::uint32_t virtualAddress = entryHi & kEntryHiVpn2Mask;
     const auto asid = static_cast<std::uint8_t>(entryHi & kEntryHiAsidMask);
     const std::uint32_t index = tlb_.probe(virtualAddress, asid);
+    registers_[Index] = index == EeTlb::kProbeFailure ?
+        kIndexProbeFailure : index;
+}
+
+void EeCop0::tlbProbe(const EeTlbEntry* liveEntries,
+                      std::size_t entryCount) noexcept {
+    const std::uint32_t entryHi = registers_[EntryHi];
+    const std::uint32_t virtualAddress = entryHi & kEntryHiVpn2Mask;
+    const auto asid = static_cast<std::uint8_t>(entryHi & kEntryHiAsidMask);
+    const std::uint32_t index =
+        tlb_.probe(liveEntries, entryCount, virtualAddress, asid);
     registers_[Index] = index == EeTlb::kProbeFailure ?
         kIndexProbeFailure : index;
 }
