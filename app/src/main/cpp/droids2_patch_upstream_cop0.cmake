@@ -126,6 +126,8 @@ else()
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V4" "DROIDSX2_COP0_MIGRATION_V5"
+        _droids2_cop0_source "${_droids2_cop0_source}")
     string(REPLACE "DROIDSX2_COP0_MIGRATION_V3" "DROIDSX2_COP0_MIGRATION_V5"
         _droids2_cop0_source "${_droids2_cop0_source}")
 endif()
