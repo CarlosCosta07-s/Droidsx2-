@@ -325,7 +325,7 @@ set(_droids2_new_ei [=[
 _droids2_replace_between(
     _droids2_cop0_source
     "\tvoid EI()\n\t{"
-    "\\n} // namespace COP0"
+    "\n} // namespace COP0"
     "${_droids2_new_ei}"
     "EI")
 
