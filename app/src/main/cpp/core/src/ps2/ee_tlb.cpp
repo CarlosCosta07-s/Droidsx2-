@@ -170,9 +170,16 @@ bool EeTlb::buildCachePlan(const EeTlbEntry& entry,
         return true;
     }
 
-    std::uint32_t pageMask = 0;
-    std::uint32_t pageShift = 0;
-    if (!decodePageMask(entry.pageMask, pageMask, pageShift)) {
+    // CacheTLBEntry uses popcount(PageMask >> 13), not the stricter
+    // contiguous-mask validation used by page translation. Preserve that
+    // distinction: unusual encodings are handed back to the host fallback.
+    const std::uint32_t rawMaskBits = entry.pageMask >> kPageMaskShift;
+    if ((rawMaskBits & ~kPageMaskField) != 0U) {
+        return false;
+    }
+    const std::uint32_t pageMask = rawMaskBits & kPageMaskField;
+    const std::uint32_t maskBitCount = countSetBits(rawMaskBits);
+    if ((maskBitCount & 1U) != 0U || maskBitCount > 12U) {
         return false;
     }
 
@@ -185,7 +192,7 @@ bool EeTlb::buildCachePlan(const EeTlbEntry& entry,
         (entryLoPfn(entry.entryLo0) & ~pageMask) << 12U;
     plan.physicalBase1 =
         (entryLoPfn(entry.entryLo1) & ~pageMask) << 12U;
-    plan.pageMaskBytes = (1U << pageShift) - 1U;
+    plan.pageMaskBytes = (1U << (12U + maskBitCount)) - 1U;
     return true;
 }
 

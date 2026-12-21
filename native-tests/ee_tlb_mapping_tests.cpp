@@ -180,6 +180,36 @@ void testCachePlanEarlyExitAndScratchpad() {
           "scratchpad entries do not enter the fastmem cache table");
 }
 
+void testCachePlanUsesReferencePopcountForNonContiguousMasks() {
+    using namespace droidsx2::core::ps2;
+
+    EeTlbEntry entry{};
+    entry.pageMask = 0x0000A000U; // Mask bits 0 and 2; popcount is two.
+    entry.entryLo0 = (0x00123U << 6U) | (3U << 3U) | (1U << 1U);
+
+    EeTlbCachePlan plan{};
+    check(EeTlb::buildCachePlan(entry, plan) && plan.enabled,
+          "even non-contiguous PageMask follows CacheTLBEntry popcount behavior");
+    check(plan.pageMaskBytes == 0x00003FFFU,
+          "non-contiguous cache mask uses the count-derived byte mask");
+    check(plan.physicalBase0 == 0x00122000U,
+          "physical PFN alignment still uses the raw PageMask bits");
+}
+
+void testCachePlanRejectsAssertOnlyMaskEncodingsToHostFallback() {
+    using namespace droidsx2::core::ps2;
+
+    EeTlbEntry entry{};
+    entry.pageMask = 0x00002000U; // One set bit: reference ConvertPageMask asserts.
+    entry.entryLo0 = (0x00123U << 6U) | (3U << 3U) | (1U << 1U);
+
+    EeTlbCachePlan plan{};
+    check(!EeTlb::buildCachePlan(entry, plan),
+          "odd PageMask popcount is delegated to the original host fallback");
+    check(!plan.enabled,
+          "failed cache planning does not publish an incomplete record");
+}
+
 void testCachePlanLargestPageMask() {
     using namespace droidsx2::core::ps2;
 
@@ -223,6 +253,8 @@ int main() {
     testCachePlanPreservesCBitWithoutValidityMasking();
     testCachePlanEarlyExitAndScratchpad();
     testCachePlanLargestPageMask();
+    testCachePlanUsesReferencePopcountForNonContiguousMasks();
+    testCachePlanRejectsAssertOnlyMaskEncodingsToHostFallback();
     testInvalidPageMaskClearsPlanAndFails();
 
     if (failures != 0) {
