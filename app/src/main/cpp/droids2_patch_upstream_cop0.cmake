@@ -18,7 +18,7 @@ endif()
 string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V1" _droids2_previous_v1_marker)
 string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V2" _droids2_previous_v2_marker)
 string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V3" _droids2_previous_v3_marker)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V5" _droids2_previous_v4_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V4" _droids2_previous_v4_marker)
 if(NOT _droids2_previous_v1_marker EQUAL -1 OR
    NOT _droids2_previous_v2_marker EQUAL -1 OR
    NOT _droids2_previous_v3_marker EQUAL -1 OR
@@ -122,7 +122,7 @@ else()
     string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeSetExtendedInterruptEnable" _ei_di_declaration)
     if(_ei_di_declaration EQUAL -1)
         string(REPLACE "extern \"C\" u32 Droidsx2RuntimeReturnFromException();"
-            "extern \"C\" u32 Droidsx2RuntimeReturnFromException();\\nextern \"C\" bool Droidsx2RuntimeSetExtendedInterruptEnable(bool enable);"
+            "extern \"C\" u32 Droidsx2RuntimeReturnFromException();\nextern \"C\" bool Droidsx2RuntimeSetExtendedInterruptEnable(bool enable);"
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
@@ -293,8 +293,8 @@ set(_droids2_new_di [=[
 ]=])
 _droids2_replace_between(
     _droids2_cop0_source
-    "\\tvoid DI()\\n\\t{"
-    "\\n\\tvoid EI()"
+    "\tvoid DI()\n\t{"
+    "\n\tvoid EI()"
     "${_droids2_new_di}"
     "DI")
 
@@ -319,8 +319,8 @@ set(_droids2_new_ei [=[
 ]=])
 _droids2_replace_between(
     _droids2_cop0_source
-    "\\tvoid EI()\\n\\t{"
-    "\\n\\t} // namespace COP0"
+    "\tvoid EI()\n\t{"
+    "\n\t} // namespace COP0"
     "${_droids2_new_ei}"
     "EI")
 
