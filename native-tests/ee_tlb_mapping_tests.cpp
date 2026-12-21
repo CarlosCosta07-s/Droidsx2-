@@ -94,7 +94,7 @@ void testLargestSupportedPageMask() {
     EeTlbEntry entry{};
     entry.pageMask = 0x01FFE000U; // Mask=0xFFF: 4096 pages per half.
     entry.entryHi = 0x20000000U;
-    entry.entryLo0 = (0xABC00U << 6U) | (1U << 1U);
+    entry.entryLo0 = (0xABCDEU << 6U) | (1U << 1U);
     EeTlbMappingPlan plan{};
 
     check(EeTlb::buildMappingPlan(entry, plan),
@@ -103,7 +103,7 @@ void testLargestSupportedPageMask() {
           "large pages are represented as one 4096-page range, not expanded");
     check(plan.ranges[0].virtualAddress == 0x20000000U,
           "large page range starts at the PageMask-aligned VPN2");
-    check(plan.ranges[0].physicalAddress == 0xABC00000U,
+    check(plan.ranges[0].physicalAddress == 0xAB000000U,
           "large page PFN is aligned to the full PageMask");
 }
 

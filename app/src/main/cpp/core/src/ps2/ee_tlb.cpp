@@ -128,7 +128,7 @@ bool EeTlb::buildMappingPlan(const EeTlbEntry& entry,
         return true;
     }
 
-    const std::uint32_t pagesPerHalf = pageMask + 1U;
+    const std::uint32_t pagesPerHalf = 1U << (pageShift - 12U);
     const std::uint32_t virtualPageBase = virtualBase >> 12U;
 
     const auto appendValidHalf = [&plan, pageMask, pagesPerHalf](
