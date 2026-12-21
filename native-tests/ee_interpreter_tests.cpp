@@ -317,6 +317,59 @@ void testTlbMissDuringBranchDelay() {
 }
 
 
+void testCop0Mfc0ZeroRegisterSideEffects() {
+    {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        cop0.writeRegister(EeCop0::Status, 0U);
+        constexpr std::uint32_t kPccr =
+            (1U << 31U) | (1U << 2U) | (1U << 5U); // CTE, K0, event 1.
+        cop0.writePerformanceRegister(0U, kPccr);
+        cop0.writePerformanceRegister(1U, 100U);
+        EeMemoryBus bus(memory, cop0);
+        EeInterpreter interpreter(bus, cop0);
+
+        const std::uint32_t mfc0Pcr0ToZero =
+            (0x10U << 26U) | (1U << 11U) |
+            (static_cast<std::uint32_t>(EeCop0::PerfCnt) << 11U);
+        const std::uint32_t mfc0Pcr0ToR5 =
+            (0x10U << 26U) | (5U << 16U) |
+            (static_cast<std::uint32_t>(EeCop0::PerfCnt) << 11U) |
+            (1U << 6U);
+        const std::uint32_t program[] = {mfc0Pcr0ToZero, mfc0Pcr0ToR5};
+        writeProgram(memory, 0U, program, 2U);
+        interpreter.stateForTesting().pc = 0x80000000U;
+
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "MFC0 PCR0 with Rt=$zero executes as an architectural no-write");
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "MFC0 PCR0 to a nonzero GPR still executes");
+        check(interpreter.state().gpr[5].low == 101U,
+              "MFC0 PCR0 to $zero does not trigger an extra minimum-cycle update");
+    }
+
+    {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        EeMemoryBus bus(memory, cop0);
+        EeInterpreter interpreter(bus, cop0);
+
+        const std::uint32_t mfc0CountToZero =
+            (0x10U << 26U) |
+            (static_cast<std::uint32_t>(EeCop0::Count) << 11U);
+        check(memory.write32(0U, mfc0CountToZero),
+              "write MFC0 Count with Rt=$zero into the test program");
+        interpreter.stateForTesting().pc = 0x80000000U;
+        cop0.advanceCycles(7U);
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "MFC0 Count with Rt=$zero still executes");
+        check(cop0.readRegister(EeCop0::Count) == 7U,
+              "MFC0 Count updates Count even when Rt is $zero");
+    }
+}
+
 void testCop0PerformanceCounterMfc0Mtc0Selectors() {
     EeMemory memory;
     EeCop0 cop0;
@@ -2973,6 +3026,7 @@ void testVu0CoprocessorUnusableReportsCop2() {
 } // namespace
 
 int main() {
+    testCop0Mfc0ZeroRegisterSideEffects();
     testCop0PerformanceCounterMfc0Mtc0Selectors();
     testCop0DebugRegisterAccessIsIgnored();
     testCop0CountMfc0AndMtc0Instructions();

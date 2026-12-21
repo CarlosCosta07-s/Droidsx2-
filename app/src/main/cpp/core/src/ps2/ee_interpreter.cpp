@@ -1909,6 +1909,9 @@ EeStepResult EeInterpreter::step() noexcept {
     case 0x10U: { // COP0
         const std::uint8_t cop0Register = static_cast<std::uint8_t>(rd);
         if (rs == 0x00U) { // MFC0
+            // The reference only performs reads with Rt != 0, except Count:
+            // MFC0 Count must materialize its timer even when Rt is $zero.
+            if (rt == 0U && cop0Register != EeCop0::Count) break;
             // The reference breakpoint/debug register (rd=24) is a no-op:
             // it neither exposes a value nor overwrites Rt.
             if (cop0Register == 24U) break;
