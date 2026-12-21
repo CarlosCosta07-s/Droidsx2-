@@ -103,7 +103,7 @@ fun Ps2BootIntro(
                 val ready = CompletableDeferred<Unit>()
                 sound = BootSound.prepare { ready.complete(Unit) }
                 withTimeoutOrNull(1800) { ready.await() }
-                sound?.play()
+                sound.play()
             }
             val start = withFrameNanos { it }
             while (true) {
