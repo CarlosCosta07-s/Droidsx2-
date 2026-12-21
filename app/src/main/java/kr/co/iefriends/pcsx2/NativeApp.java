@@ -61,6 +61,9 @@ public final class NativeApp {
             throw new IllegalStateException("Não foi possível preparar os recursos Android do núcleo.", error);
         }
         initialize(dataPath, biosFolder, Build.VERSION.SDK_INT);
+        boolean adpfEnabled = context.getSharedPreferences("droidsx2", Context.MODE_PRIVATE)
+                .getBoolean("adpf_enabled", false);
+        setAdpfEnabled(adpfEnabled);
 
         // Match the working ARMSX2 Android host: after NativeApp.initialize(),
         // bind SDL3's Java controller callbacks and create its Android handlers.
@@ -134,6 +137,9 @@ public final class NativeApp {
     public static native float getFPS();
     /** Nominal emulated PS2 frame cadence in Hz, not the Android panel refresh rate. */
     public static native float getNominalFrameRate();
+
+    /** Optional Android PerformanceHintManager CPU scheduling hint (API 33+). */
+    public static native void setAdpfEnabled(boolean enabled);
 
     public static native void onNativeSurfaceCreated();
     public static native void onNativeSurfaceChanged(Surface surface, int width, int height);
