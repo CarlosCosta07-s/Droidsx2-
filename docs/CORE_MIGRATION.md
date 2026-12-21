@@ -63,7 +63,7 @@ Prioridade inicial: estado da CPU, decodificação/execução, memória, TLB, CO
 - [x] Atualizar as linhas INTC/DMAC de `Cause.IP` com o estado atual dos dispositivos na entrada da interrupção, removendo linhas externas obsoletas e preservando IP0/IP1 de software e o IP7 do timer.
 - [x] Implementar escrita de `MTC0 Config` no COP0 próprio: preservar os bits graváveis, limpar a faixa somente-leitura `0xFC0` e forçar o padrão fixo `0x440`, com testes para valores de entrada extremos e arbitrários.
 - [x] Implementar `Count/Compare` no COP0 próprio: leitura MFC0 sincroniza ciclos, escrita MTC0 Count reposiciona a base, IP7 é reconhecido na fronteira de instrução e o timer preserva a janela observada de 1000 ciclos do backend de referência; o relógio global ainda avança provisoriamente um ciclo por passo do interpretador.
-- [x] Avançar `Count` no ciclo de eventos mesmo com IE/EIE desabilitados ou EXL/ERL ativos; `Status.IM7` controla a solicitação IP7 e IE/EIE/EXL/ERL controlam apenas a aceitação da interrupção.
+- [x] Avançar `Count` no ciclo de eventos mesmo com IE/EIE desabilitados ou EXL/ERL ativos. Na revisão fixada, IM7 controla o evento do timer e seu `cpuException` não é bloqueado por IE/EIE (EXL gera entrada aninhada); INTC/DMAC continuam sujeitos às máscaras globais.
 - [x] RAM, scratchpad, BIOS principal, TLB de 48 entradas e primeiro banco COP0.
 - [x] Preservar o comportamento observado da revisão fixada para `COP0.Random`: `cpuReset()` zera o banco (Random inicia em 0), `MTC0 Random` escreve o registrador via caminho genérico, `MTC0 Wired` não o altera, não há decremento periódico e `TLBWR` consome `Random & 0x3f`.
 - [x] Subconjuntos inteiros, MMI, COP1/COP2 e exceções iniciais cobertos por testes próprios.

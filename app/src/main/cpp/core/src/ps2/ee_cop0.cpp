@@ -438,17 +438,26 @@ EeEretResult EeCop0::returnFromException() noexcept {
 bool EeCop0::hardwareInterruptsEnabled(
     std::uint32_t pendingMask) const noexcept {
     const std::uint32_t status = registers_[Status];
+
+    // The pinned reference runs its EE timer event directly from the event
+    // test: IM7 gates the timer, but global IE/EIE do not gate cpuException.
+    // EXL therefore permits a nested timer exception; ERL remains blocked by
+    // this level-0/1 entry path.
+    const bool timerPending =
+        (status & kStatusTimerInterruptEnable) != 0U &&
+        (status & kStatusErl) == 0U &&
+        (registers_[Cause] & kCauseTimerInterrupt) != 0U;
+    if (timerPending) {
+        return true;
+    }
+
     if ((status & (kStatusInterruptEnable | kStatusExtendedInterruptEnable)) !=
             (kStatusInterruptEnable | kStatusExtendedInterruptEnable) ||
         (status & (kStatusExl | kStatusErl)) != 0U) {
         return false;
     }
-    const bool timerPending =
-        (status & kStatusTimerInterruptEnable) != 0U &&
-        (registers_[Cause] & kCauseTimerInterrupt) != 0U;
-    const bool devicePending =
-        (status & pendingMask & kHardwareInterruptMask) != 0U;
-    return timerPending || devicePending;
+
+    return (status & pendingMask & kHardwareInterruptMask) != 0U;
 }
 
 EeExceptionResult EeCop0::enterHardwareInterrupt(

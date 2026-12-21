@@ -627,15 +627,19 @@ void testCountAndCompareAdvanceWhileGlobalInterruptsAreMasked() {
     check((cop0.readRegister(EeCop0::Cause) &
                EeCop0::kCauseTimerInterrupt) != 0U,
           "IM7 asserts the timer request even while global IE/EIE are masked");
-    check(!cop0.hardwareInterruptsEnabled(0U),
-          "a pending timer request is not accepted while IE/EIE are disabled");
+    check(cop0.hardwareInterruptsEnabled(0U),
+          "the pinned timer event enters its interrupt path even while IE/EIE are disabled");
 
     cop0.writeRegister(EeCop0::Status,
         EeCop0::kStatusTimerInterruptEnable |
-        EeCop0::kStatusInterruptEnable |
-        EeCop0::kStatusExtendedInterruptEnable);
+        EeCop0::kStatusExl);
     check(cop0.hardwareInterruptsEnabled(0U),
-          "unmasking IE/EIE exposes the still-pending timer request");
+          "a pending timer interrupt can enter the reference's nested EXL path");
+    const EeExceptionResult nestedTimer =
+        cop0.enterHardwareInterrupt(0U, 0x80004000U, false);
+    check(nestedTimer.entered && nestedTimer.nested &&
+              nestedTimer.vectorAddress == 0x80000180U,
+          "timer event while EXL is set uses the general nested exception vector");
 
     EeCop0 exceptionLevel;
     exceptionLevel.reset();
