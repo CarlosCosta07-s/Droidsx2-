@@ -2,7 +2,7 @@
 
 ## Produto
 
-Droidsx2 é um aplicativo de emulação de PlayStation 2 desenvolvido exclusivamente para Android. A sessão de jogo usa a VM Android/ARM64 integrada do submódulo ARMSX2, baseada no PCSX2. O código original do motor Droidsx2 permanece no repositório e em testes host, mas não é carregado como um segundo núcleo de execução no APK.
+Droidsx2 é um emulador de PlayStation 2 desenvolvido exclusivamente para Android. **Estado atual:** a sessão de jogo ainda usa a VM Android/ARM64 de ARMSX2/PCSX2. **Objetivo de arquitetura:** substituir progressivamente as implementações de hardware dessa VM por módulos próprios Droidsx2, função por função, preservando valores, tabelas e resultados observáveis. O processo e os critérios de paridade estão em docs/CORE_MIGRATION.md.
 
 ## Camadas
 
@@ -16,11 +16,11 @@ Responsável por navegação, biblioteca, configurações, seletor de documentos
 
 A superfície Android é criada e gerenciada pelo aplicativo. `NativeEmulationSurface` encaminha criação, alteração e destruição da `Surface` para o host nativo, que a entrega ao renderer GS. A passagem da superfície está conectada no código; o primeiro frame e a estabilidade gráfica ainda precisam de validação em aparelho.
 
-O host Android upstream inicializa a VM, executa o ciclo de vida de `VMManager` em um worker dedicado e recebe os controles de pausa, retomada e encerramento. A sessão aceita a BIOS armazenada pelo aplicativo e, quando há um jogo selecionado, entrega o URI persistente da imagem ao leitor nativo por meio do callback de descritor de arquivo. Os diagnósticos do interpretador original permanecem restritos aos testes do motor preservado; eles não representam a sessão de jogo atual.
+O host Android atual ainda inicializa a VM upstream e executa VMManager em um worker dedicado. A BIOS e a mídia do usuário são encaminhadas pelo contrato Android de armazenamento. Durante a migração, esse host e a superfície Android podem continuar como camada de plataforma; a substituição do hardware PS2 ocorrerá dentro do mesmo droids2-core, sem segunda VM ou dois estados ativos.
 
 ### Motor Droidsx2 — C++
 
-A biblioteca compartilhada `droids2-core` é o único motor carregado pelo aplicativo. Ela reúne a implementação de hardware PCSX2/ARMSX2 e o host Android upstream (`native-lib.cpp`, `remote_play.cpp` e `remote_play_upnp.cpp`). O target upstream `emucore` não é selecionado nem empacotado. O alvo local `droids2-original` fica separado para testes host e não é ligado ao APK.
+A biblioteca compartilhada droids2-core é a única biblioteca de runtime carregada pelo aplicativo. Atualmente, ela ainda liga o target PCSX2 e inclui o host Android upstream (native-lib.cpp, remote_play.cpp e remote_play_upnp.cpp); emucore não é empacotado como segunda biblioteca. Os módulos próprios em app/src/main/cpp/core são compilados como droids2-original para testes host e ainda não substituem as rotinas do jogo no APK. A migração deve conectá-los ao caminho ativo por fronteiras testadas e retirar a responsabilidade correspondente do backend upstream.
 
 Estrutura atual:
 

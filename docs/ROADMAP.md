@@ -1,6 +1,19 @@
 # Roteiro de desenvolvimento
 
+A prioridade atual é substituir o backend de hardware ARMSX2/PCSX2 por implementações próprias Droidsx2. Cada função será migrada individualmente, com paridade de valores, tabelas, efeitos colaterais e resultados observáveis antes de assumir a execução do jogo. O processo obrigatório está em docs/CORE_MIGRATION.md.
+
 A prioridade é construir um motor próprio e demonstrar cada subsistema com testes. O primeiro boot só será considerado concluído quando a BIOS executar código real do EE e a saída gráfica apresentar um frame produzido pelo GS.
+
+## Prioridade atual — substituição do núcleo
+
+- [x] Fixar a revisão ARMSX2/PCSX2 atualmente usada como referência de comparação.
+- [x] Centralizar dados factuais de hardware em tabelas locais e documentar sua procedência.
+- [x] Definir processo de substituição por função com testes de paridade e integração obrigatória no APK.
+- [ ] Concluir a matriz de dependências e cobertura por subsistema.
+- [ ] Migrar o EE/R5900 próprio para o caminho ativo do runtime Android.
+- [ ] Migrar o IOP/R3000A próprio e a interconexão de dispositivos.
+- [ ] Migrar VU, GS, SPU2 e CD/DVD por contratos e testes diferenciais.
+- [ ] Remover a dependência do núcleo PCSX2/ARMSX2 somente após substituir todas as responsabilidades de hardware.
 
 ## M0 — Fundação Android
 - [x] Criar projeto Android e módulo de aplicativo.

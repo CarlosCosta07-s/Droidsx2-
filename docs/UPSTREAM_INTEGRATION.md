@@ -1,12 +1,18 @@
 # Política de referências, procedência e licenças
 
-> **Diretriz vigente (20/12/2026):** para novas funcionalidades, correções da aplicação e otimizações, seguir `docs/DEVELOPMENT_POLICY.md`. O núcleo atualmente integrado em `droids2-core` permanece inalterado enquanto não houver um defeito reproduzível. Não serão importadas novas implementações do ARMSX2/PCSX2 nem criados runtimes paralelos. As seções históricas abaixo registram a procedência, os estudos e decisões da integração já existente; planos antigos de portar novos subsistemas externos estão superseded pela política vigente.
+> **Diretriz vigente:** o backend ARMSX2/PCSX2 é temporário. A prioridade agora é substituí-lo, função por função, por implementações próprias Droidsx2, preservando a compatibilidade observável. Não criar uma segunda VM. As seções abaixo descrevem a integração que existe hoje, a procedência das referências e as regras de licença; a sequência ativa de migração está em docs/CORE_MIGRATION.md.
 
 ## Identidade e arquitetura do núcleo
 
-Droidsx2 é um emulador independente para Android, e o único núcleo carregado pelo aplicativo é `droids2-core`, baseado na VM Android/ARM64 upstream. As implementações originais Droidsx2 continuam preservadas em `droids2-original` e nos testes host, mas não são ligadas ao APK nem executadas em paralelo.
+Droidsx2 é o produto e o destino final do núcleo. Hoje o APK ainda executa o hardware PCSX2/ARMSX2 dentro de droids2-core; as implementações próprias Droidsx2 permanecem em droids2-original e nos testes host. A migração deverá conectá-las ao runtime ativo em substituições pequenas, sem sobreposição de estados e sem carregar uma segunda VM.
 
 A identidade do produto e do núcleo é Droidsx2. Isso não elimina a procedência de código de terceiros: qualquer trecho copiado ou adaptado deve conservar os avisos de copyright, a licença e a referência ao arquivo/commit de origem. O nome Droidsx2 identifica o motor integrado, não uma alegação de autoria exclusiva sobre código upstream incorporado.
+
+## Status atual e direção da migração
+
+A integração Android/ARM64 atual continua funcional e é mantida como baseline temporária. O alvo final é eliminar a dependência do target de hardware PCSX2 por substituições equivalentes próprias. O host Android e a infraestrutura SDL podem permanecer durante a migração, desde que não mantenham uma segunda implementação/estado do hardware.
+
+As tabelas factuais em hardware_data.hpp e o catálogo docs/ARMSX2_DATA_CATALOG.md são preservados como referência. A revisão ativa do submódulo é um snapshot imutável para comparações; qualquer divergência deve ser investigada, nunca corrigida simplesmente alterando um valor para parecer igual.
 
 ## Fusão de implementações
 
@@ -16,7 +22,7 @@ O conjunto MMI0 também cobre agora PADDSH/PSUBSH, PADDSB/PSUBSB com NEON AArch6
 
 ## PCSX2 e ARMSX2 — integração do núcleo Android/ARM64
 
-PCSX2 é a base histórica de engenharia de hardware do ARMSX2. ARMSX2 é, portanto, uma fonte real de implementações de CPU/ARM64, GS, VIF e áudio, além da integração Android. O objetivo agora é aproveitar o núcleo completo Android/ARM64 do upstream para preencher as lacunas de hardware em menos tempo, sem importar a aplicação desktop e sem criar um segundo núcleo em runtime.
+PCSX2 é a base histórica de engenharia de hardware do ARMSX2. ARMSX2 é, portanto, uma fonte real de implementações de CPU/ARM64, GS, VIF e áudio, além da integração Android. O backend upstream é a referência funcional que já permite executar jogos enquanto o núcleo próprio evolui. O objetivo não é mantê-lo como implementação final: as rotinas de hardware serão substituídas por implementações independentes do Droidsx2, preservando contratos e saídas verificáveis.
 
 - O projeto final seleciona uma única biblioteca de núcleo: `libdroids2-core.so`.
 - O submódulo `external/ARMSX2` fornece a árvore C++ do núcleo e a configuração Android/ARM64 usada para compilar o host JNI e a VM dentro dessa biblioteca, sem criar `libemucore.so` para o app.
@@ -31,7 +37,7 @@ PCSX2 é a base histórica de engenharia de hardware do ARMSX2. ARMSX2 é, porta
 - Os arquivos comuns identificados usam avisos SPDX `GPL-3.0+` e o repositório distribui `COPYING.GPLv3`; isso não dispensa confirmar o aviso de cada arquivo e as licenças das suas dependências.
 - O Droidsx2 está sob AGPL-3.0. A seção 13 da AGPLv3 permite combinar uma obra coberta pela AGPLv3 com uma obra sob GPLv3; ainda assim, a compatibilidade deve ser verificada por arquivo e por dependência. Esta regra de engenharia não substitui aconselhamento jurídico.
 - É permitido adaptar utilitários genéricos, autocontidos e úteis ao alvo Android, por exemplo gestão RAII de recursos, operações de bits ou helpers de hash, desde que a importação passe pelos critérios deste documento.
-- A estratégia de aceleração é usar a VM upstream Android/ARM64 como backend único do app e manter o código original Droidsx2 isolado em `droids2-original`/testes host, sem duplicar estados de hardware em runtime.
+- A estratégia de transição é manter temporariamente a VM upstream como backend funcional e mover progressivamente cada responsabilidade para Droidsx2, mantendo um único estado ativo e um único caminho de execução no APK.
 - Não importar a interface Qt, host desktop, APIs exclusivas de Windows/Linux, backends desktop ou recompiladores x86 para o alvo Android. A importação deve seguir o build Android/ARM64 e suas dependências efetivamente necessárias.
 - Cada trecho reutilizado deve manter avisos de copyright/SPDX aplicáveis e registrar arquivo de origem, commit exato, autoria, licença, dependências, alterações locais e testes em `docs/UPSTREAM_CODE_IMPORTS.md`.
 
@@ -49,13 +55,9 @@ PCSX2 é a base histórica de engenharia de hardware do ARMSX2. ARMSX2 é, porta
 - A configuração Gradle sincroniza as dependências ausentes do Shaderc a partir do script oficial `utils/git-sync-deps`, seguindo as revisões imutáveis em `DEPS`.
 - Toda inclusão de código ARMSX2/PCSX2 deve preservar os avisos originais e ser registrada com commit, arquivo, autor, licença, dependências e testes. A licença raiz do ARMSX2 é GPL-3.0; confirmar o SPDX do arquivo exato e de cada dependência.
 
-## Plano de portabilidade do núcleo
+## Estratégia de migração para o núcleo próprio
 
-1. Núcleo Android/ARM64: estabilizar o build do conjunto upstream dentro de `droids2-core`; migrar a sessão JNI para `VMManager` e validar a primeira inicialização real da BIOS em aparelho.
-2. GS: usar a lógica de formatos, swizzle e otimizações Multi-ISA como fonte para completar leitura de textura, primitivas e rasterização, conectando tudo à memória GS/GIF que já existe.
-3. VIF/VU: implementar primeiro o contrato de comandos, estado e memória no núcleo original; depois portar o unpack NEON e o microVU ARM64 com fronteiras claras.
-4. SPU2 e CD/DVD: integrar processamento de áudio/mídia ao relógio e aos barramentos Droidsx2 antes de importar otimizações de mistura/ressamostragem.
-5. Em cada etapa, manter caminho de referência escalar, testes host, build NDK e validação em aparelho. Não marcar subsistema como completo apenas por compilar.
+Seguir a sequência EE/R5900, IOP/R3000A, barramentos/DMA/SIF/GIF/VIF/IPU, VU0/VU1, GS, SPU2 e CD/DVD documentada em docs/CORE_MIGRATION.md. Cada substituição deve ser implementada no código Droidsx2, comparada com a referência e ligada à sessão real antes de o caminho upstream correspondente ser retirado.
 
 
 ## Código próprio e código adaptado

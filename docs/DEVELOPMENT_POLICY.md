@@ -1,44 +1,40 @@
 # Política vigente de desenvolvimento
 
-Esta política define as próximas etapas do Droidsx2 e prevalece sobre planos antigos de portabilidade quando houver conflito.
+Esta política rege o desenvolvimento atual do Droidsx2. A prioridade técnica é substituir gradualmente o núcleo de emulação ARMSX2/PCSX2 por implementações próprias do Droidsx2, preservando o comportamento observável do PlayStation 2.
 
-## Núcleo de emulação
+## Objetivo do núcleo
 
-- Manter o núcleo de emulação atualmente integrado em `droids2-core` exatamente como está enquanto não houver um defeito reproduzível.
-- Não substituir o núcleo, não criar um segundo runtime e não manter dois estados de hardware do PS2 em paralelo.
-- Só alterar arquivos do núcleo quando houver um erro concreto que exija correção. A mudança deve ser mínima, isolada, acompanhada de reprodução/teste de regressão e documentada.
-- A existência de uma funcionalidade ausente, por si só, não autoriza importar ou reescrever partes internas do núcleo.
+- Transformar o Droidsx2 no proprietário das implementações de EE/R5900, IOP/R3000A, VU, DMA, GIF, VIF, GS, SPU2, CDVD e demais dispositivos.
+- Substituir as funções do backend atual uma por uma, conforme os contratos e critérios descritos em docs/CORE_MIGRATION.md.
+- Preservar os valores de hardware, endereços, registradores, máscaras, enums, tabelas de formato e resultados observáveis já usados como referência.
+- Manter o jogo inicializável durante a migração: o backend atual só perde uma responsabilidade depois que a implementação Droidsx2 correspondente passa nos testes diferenciais e está ligada ao caminho real do APK.
+- Manter uma única sessão de emulação e um único estado ativo por dispositivo. Não executar dois núcleos completos em paralelo nem manter cópias concorrentes de EE/IOP/GS/SPU2.
 
 ## Implementações próprias
 
-Todo desenvolvimento novo deve ser código original do Droidsx2, incluindo:
+- As implementações novas devem ser escritas no projeto Droidsx2, com interfaces, estados, testes e documentação próprios.
+- ARMSX2/PCSX2 podem ser consultados como referência comportamental e de compatibilidade. Dados factuais e tabelas de hardware podem ser registrados no Droidsx2 com fonte e revisão imutáveis.
+- Não copiar rotinas ou arquivos inteiros para apenas renomeá-los. A implementação deve ser independente; qualquer reutilização real de código exige revisão de licença, notices e registro em docs/UPSTREAM_CODE_IMPORTS.md.
+- Comparar resultados observáveis, e não exigir que a estrutura interna ou o algoritmo seja idêntico ao backend de referência.
 
-- subsistemas de Android, entrada, controles, armazenamento, biblioteca, configurações e ciclo de vida;
-- novos serviços e sistemas auxiliares que se integrem ao núcleo pela fronteira já existente;
-- correções de bugs da aplicação e da integração Android/JNI;
-- otimizações da aplicação, gerenciamento de recursos, sincronização, escalonamento e apresentação;
-- ferramentas de diagnóstico, telemetria, perfis por dispositivo e benchmarks.
+## Integração e substituição
 
-Referências externas podem ser consultadas para entender APIs públicas, formatos, protocolos e comportamento esperado. Não devem ser tratadas como fonte para importar novas implementações. Qualquer trecho externo só poderá ser incorporado quando for necessário para corrigir um defeito real do núcleo e após revisão de licença/procedência.
-
-## Arquitetura e integração
-
-- O aplicativo deve continuar carregando uma única biblioteca: `libdroids2-core.so`.
-- Novos módulos Droidsx2 devem ficar em camadas próprias e comunicar-se pelas interfaces existentes, sem introduzir outro emulador.
-- Preservar as implementações originais Droidsx2 e suas suítes de testes.
-- Não alterar o submódulo ou a revisão atual do núcleo como parte de uma funcionalidade nova.
-- Mudanças no wrapper JNI, no Kotlin/Java, no Compose, no CMake do aplicativo e nos serviços Android devem permanecer claramente separadas do código interno do emulador.
+- O aplicativo continua carregando uma única biblioteca: libdroids2-core.so.
+- O CMake atual ainda liga o target PCSX2; ele é um backend temporário de compatibilidade enquanto as responsabilidades são substituídas.
+- Os módulos próprios que hoje são compilados para testes host não são considerados substituições até que sejam conectados ao fluxo real de execução Android.
+- Cada migração deve substituir a chamada no caminho ativo, manter os estados e barramentos consistentes e demonstrar a mesma saída antes de remover a implementação antiga.
+- O host Android, a superfície SDL/Android e o ciclo de vida da Activity podem ser mantidos temporariamente como plataforma; isso não os torna donos do hardware PS2.
 
 ## Qualidade e validação
 
-- Cada sistema novo deve ter responsabilidade delimitada, tratamento de falhas e testes adequados.
-- Otimizações precisam de benchmark reproduzível e comparação antes/depois; não declarar ganho sem medição.
-- Bugs precisam de passos para reprodução e teste de regressão.
-- Uma compilação bem-sucedida não prova funcionamento em aparelho. Marcar separadamente testes host, testes Android, build APK e validação física em ARM64.
-- Atualizar documentação e roteiro de desenvolvimento quando uma entrega alterar o estado real do projeto.
+- Para cada função: definir entrada, saída, efeitos colaterais, flags, exceções, alinhamento, temporização e dependências.
+- Criar testes determinísticos antes da substituição. Comparar registradores, memória, IRQs, resultados de pixels/texturas, amostras de áudio e setores de mídia conforme o subsistema.
+- Manter testes host, testes Android, build APK e validação física separados. Compilar não significa equivalência funcional.
+- Não declarar desempenho melhor sem benchmark no mesmo aparelho, jogo, cena e configuração.
+- Atualizar docs/CORE_MIGRATION.md, docs/ROADMAP.md e a documentação da arquitetura em cada marco real.
 
 ## Fluxo de trabalho
 
-- Trabalhar diretamente na branch `main`.
+- Trabalhar diretamente na branch main.
 - Não criar branches adicionais.
-- Cada mudança deve ter um commit pequeno, com mensagem que descreva o resultado.
+- Fazer commits pequenos por unidade funcional, agrupando apenas mudanças que dependem umas das outras.

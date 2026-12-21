@@ -1,0 +1,112 @@
+# Migração para o núcleo próprio Droidsx2
+
+## Objetivo
+
+Substituir progressivamente o núcleo de execução ARMSX2/PCSX2 atualmente usado pelo APK por implementações próprias do Droidsx2. O resultado deve ser um único núcleo Droidsx2, uma única sessão PS2 e uma única fonte ativa de estado de hardware.
+
+A compatibilidade é definida pelo comportamento visível ao software de PS2: mesmos valores de registradores e tabelas, mesma ordem de efeitos na memória, mesmos resultados aritméticos/vetoriais, exceções e interrupções corretas, mesmas transferências, pixels/texturas equivalentes, áudio e resultados de leitura de mídia. O algoritmo interno pode ser diferente.
+
+## Estado inicial confirmado
+
+- Backend ativo do APK: droids2-core compila o host Android de ARMSX2 e liga o target PCSX2 em app/src/main/cpp/droids2_upstream_attach.cmake.
+- Host Android: NativeApp e NativeSession preparam BIOS/dados, ciclo de vida, superfície, entrada e chamam a VM upstream.
+- Núcleo próprio: app/src/main/cpp/core é compilado como droids2-original para a suíte de testes host; ele não substitui a sessão de jogo do APK.
+- Módulos próprios existentes incluem memória EE/IOP, TLB/COP0, barramentos, interpretadores EE/IOP, timers, INTC, DMAC/SIF, GIF, GS local memory e CLUT.
+- hardware_data.hpp centraliza dados factuais de hardware. docs/ARMSX2_DATA_CATALOG.md mantém referências e proveniência das tabelas.
+- Revisão fixada do backend em uso: ARMSX2/ARMSX2 commit e101b7feae6c0b0b55b8ef7121986691591e66af. Essa revisão é uma referência de comportamento e histórico, não o destino final do produto.
+- A função de memória de profundidade do GS adicionada em f45c65f permanece no motor próprio e nos testes host; ainda não está ligada ao renderer ativo.
+
+## Invariantes de compatibilidade
+
+1. **Valores factuais:** manter endereços, tamanhos, offsets, máscaras, reset values, enums e codificações de comandos. Uma alteração só ocorre quando houver evidência técnica documentada.
+2. **Estado da máquina:** preservar larguras de registradores, lanes, endianness, alinhamento, aliases, wrap, modos de exceção, delay slots, prioridades e regras de reset.
+3. **Efeitos colaterais:** a igualdade deve incluir escritas de memória/MMIO, flags, interrupções, consumo/produção de FIFO e progressão de ciclos; comparar somente o valor final de um registrador é insuficiente.
+4. **Saída audiovisual:** comparar buffers de pixels/formatos GS e PCM SPU2 com tolerâncias apenas quando o hardware ou o caminho de saída justificar arredondamento.
+5. **Disco e saves:** preservar respostas de setores, comandos, descritores e estado observável dos dispositivos.
+6. **Licenças e procedência:** implementar algoritmos de forma independente. Dados factuais não tornam código de terceiros livre de licença; qualquer código reutilizado deve preservar seus notices e ser inventariado.
+
+## Processo para cada função substituída
+
+Cada função ou unidade pequena passa pelo mesmo ciclo:
+
+1. Mapear assinatura, chamadores, estado lido/escrito, sincronização, threads e dependências.
+2. Descrever o contrato de hardware: entradas, saídas, exceções, máscaras, efeitos laterais e timing.
+3. Criar vetores de teste e snapshots de referência a partir de comportamento verificável do backend atual e/ou especificações de hardware.
+4. Implementar a função no módulo próprio Droidsx2, usando os dados/tabelas catalogados e sem copiar o corpo upstream.
+5. Executar testes unitários, testes de integração e comparação diferencial. Em caso de divergência, não trocar o caminho ativo.
+6. Ligar a implementação própria na fronteira real de droids2-core; a mesma operação não pode atualizar dois estados de hardware independentes.
+7. Executar CI Android e validar no aparelho. Só depois marcar a unidade como substituída e remover o uso upstream correspondente.
+
+Uma função só conta como **substituída** quando é chamada pelo caminho de jogo do APK. Estar em core/, compilar ou passar em testes host, isoladamente, significa apenas que a implementação existe.
+
+## Ordem de migração
+
+### Etapa 0 — Contratos, dados e observabilidade
+
+- [x] Fixar a revisão do backend atual usada para comparação.
+- [x] Consolidar dados factuais de hardware em tabelas tipadas locais e documentar sua origem.
+- [x] Definir processo de substituição por função com testes de paridade e integração obrigatória no APK.
+- [ ] Criar uma matriz completa de subsistemas, funções, dependências, cobertura de teste e estado de integração.
+- [ ] Criar uma forma repetível de capturar traces/snapshots de execução no backend atual para as unidades que serão substituídas.
+
+### Etapa 1 — Emotion Engine (EE/R5900)
+
+Prioridade inicial: estado da CPU, decodificação/execução, memória, TLB, COP0, exceções, interrupções e relógio. O Droidsx2 já possui uma base própria, mas o interpretador ainda é parcial e não executa a sessão real do APK.
+
+- [x] Estado inicial R5900, interpretador parcial e barramento EE próprio.
+- [x] RAM, scratchpad, BIOS principal, TLB de 48 entradas e primeiro banco COP0.
+- [x] Subconjuntos inteiros, MMI, COP1/COP2 e exceções iniciais cobertos por testes próprios.
+- [ ] Completar a cobertura restante de instruções e os comportamentos de cache/temporização.
+- [ ] Completar MMIO, interrupções, sincronização e integração com os dispositivos.
+- [ ] Integrar o EE próprio ao caminho ativo de execução do APK, em vez do EE do target PCSX2.
+- [ ] Remover os caminhos upstream do EE somente após equivalência de BIOS e jogos de teste.
+
+### Etapa 2 — IOP/R3000A
+
+- [x] Memória IOP e primeira fatia do interpretador próprio.
+- [ ] Completar ISA, exceções, timers, IRQs, hardware page e DMA IOP.
+- [ ] Integrar o IOP próprio com SIF/DMA e EE sem manter estados paralelos.
+- [ ] Substituir o R3000A upstream no caminho ativo.
+
+### Etapa 3 — Interconexão e unidades de transferência
+
+- [x] Primeiras camadas próprias de INTC, DMAC, SIF, GIF e FIFOs.
+- [ ] Completar canais DMA, tags, backpressure, arbitragem, VIF0/VIF1, IPU, path 1/2/3 e sincronização de ciclos.
+- [ ] Trocar cada canal/unidade no caminho real depois de testes de memória e traces diferenciais.
+
+### Etapa 4 — VU e GS
+
+- [x] Memória GS local própria, CLUT e primeiras operações de swizzle/formato, com testes host.
+- [ ] Completar VU0/VU1 macro/micro, memórias, flags, stalls e integração VIF.
+- [ ] Completar GS local memory, registradores, transferência, rasterizador e saída Android.
+- [ ] Substituir o GS upstream mantendo equivalência de pixel, textura, blending e frame.
+
+### Etapa 5 — SPU2 e CD/DVD
+
+- [ ] Implementar SPU2, vozes, ADSR, DMA, reverb, mixagem, resampling e saída Android.
+- [ ] Implementar CDVD e leitura de ISO/CHD/CSO/ZSO no núcleo próprio, preservando o contrato de armazenamento Android.
+- [ ] Comparar PCM, setores, comandos, timing e persistência antes de trocar cada serviço.
+
+### Etapa 6 — Desacoplamento final
+
+- [ ] Identificar e retirar do link os targets/fontes PCSX2/ARMSX2 já substituídos, sem remover dependências de plataforma ainda necessárias.
+- [ ] Manter somente o host/plataforma indispensável até que também tenha uma implementação própria.
+- [ ] Confirmar que libdroids2-core.so não depende mais do núcleo de hardware upstream.
+- [ ] Validar BIOS, jogos, áudio, vídeo, controles, pausas, suspensão e sessões prolongadas em aparelho ARM64.
+
+## Critério de conclusão por unidade
+
+| Verificação | Obrigatória |
+|---|---|
+| Contrato de estado/registradores documentado | Sim |
+| Testes determinísticos de entradas, limites e erros | Sim |
+| Comparação diferencial com a referência | Sim |
+| Efeitos colaterais e timing cobertos | Sim, quando aplicável |
+| Integrada à sessão real Android | Sim |
+| CI host e Android aprovados | Sim |
+| Smoke test em aparelho | Sim, quando a unidade afeta o runtime |
+| Código upstream correspondente removido do caminho ativo | Após aprovação dos itens anteriores |
+
+## Regra de desempenho
+
+Primeiro equivalência e estabilidade; depois otimização. Benchmarks devem usar o mesmo aparelho, BIOS/jogo, cena, resolução e configuração. Uma implementação própria mais rápida só será considerada melhor após medição repetível, sem perda de resultados ou compatibilidade.

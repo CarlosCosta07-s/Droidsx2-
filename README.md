@@ -6,6 +6,8 @@
 
 **Emulador de PlayStation 2 desenvolvido exclusivamente para Android.**
 
+O objetivo técnico atual é transformar gradualmente o backend de hardware ARMSX2/PCSX2 em um núcleo próprio Droidsx2. A substituição será feita função por função, preservando valores, tabelas e resultados observáveis, sem executar duas VMs nem manter estados de hardware duplicados. Até cada etapa passar pelos testes diferenciais e ser integrada ao caminho real do APK, o backend atual permanece como baseline funcional. Consulte [docs/CORE_MIGRATION.md](docs/CORE_MIGRATION.md).
+
 Droidsx2 preserva suas implementações originais e usa o motor Android/ARM64 do ARMSX2/PCSX2 como backend de execução. O aplicativo carrega uma única biblioteca nativa, `droids2-core`, que contém a VM e o host Android upstream sob uma interface Java mantida pelo Droidsx2. O interpretador original continua no repositório e nos testes host, mas não é carregado como um segundo emulador no APK. Todo código externo incorporado mantém avisos de autoria e licenças aplicáveis.
 
 ## Estado atual
