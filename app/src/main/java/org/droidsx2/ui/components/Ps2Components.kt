@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.droidsx2.ui.theme.Ps2Colors
@@ -161,7 +162,9 @@ fun Ps2PillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    primary: Boolean = true
+    primary: Boolean = true,
+    height: Dp = 42.dp,
+    icon: PsSymbol? = null
 ) {
     val shape = RoundedCornerShape(50)
     val bg = when {
@@ -176,23 +179,31 @@ fun Ps2PillButton(
     }
     Box(
         modifier = modifier
-            .height(42.dp)
+            .height(height)
             .clip(shape)
             .background(bg)
             .border(1.dp, if (primary && enabled) Color.Transparent else Ps2Colors.GlassBorder, shape)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 26.dp),
+            .padding(horizontal = 22.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            label,
-            style = TextStyle(
-                fontFamily = Ps2Fonts.Display,
-                fontSize = 11.sp,
-                letterSpacing = 2.5.sp,
-                color = fg
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (icon != null && enabled) PsSymbolIcon(symbol = icon, size = 18.dp)
+            Text(
+                label,
+                maxLines = 1,
+                softWrap = false,
+                style = TextStyle(
+                    fontFamily = Ps2Fonts.Display,
+                    fontSize = 11.sp,
+                    letterSpacing = 2.sp,
+                    color = fg
+                )
             )
-        )
+        }
     }
 }
 
@@ -201,11 +212,12 @@ fun Ps2PillButton(
 fun Ps2RoundButton(
     glyph: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    size: Dp = 42.dp
 ) {
     Box(
         modifier = modifier
-            .size(42.dp)
+            .size(size)
             .clip(CircleShape)
             .background(Ps2Colors.GlassStrong)
             .border(1.dp, Ps2Colors.GlassBorder, CircleShape)
@@ -232,17 +244,19 @@ fun Ps2Chip(text: String, color: Color, modifier: Modifier = Modifier) {
             .clip(shape)
             .background(Ps2Colors.Glass)
             .border(1.dp, Ps2Colors.GlassBorder, shape)
-            .padding(horizontal = 12.dp, vertical = 5.dp),
+            .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(color))
         Text(
             text,
+            maxLines = 1,
+            softWrap = false,
             style = TextStyle(
                 fontFamily = Ps2Fonts.Ui,
-                fontSize = 12.sp,
-                letterSpacing = 1.5.sp,
+                fontSize = 11.sp,
+                letterSpacing = 1.2.sp,
                 color = Ps2Colors.TextPrimary
             )
         )

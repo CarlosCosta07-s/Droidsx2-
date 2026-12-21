@@ -40,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -158,6 +159,15 @@ fun HomeScreen(
     }
 
     Ps2Backdrop(accent = accent) {
+        // Arte em tela cheia do item em foco (só na biblioteca).
+        Crossfade(
+            targetState = if (tab == HomeTab.Games) tile else null,
+            modifier = Modifier.fillMaxSize(),
+            animationSpec = tween(450),
+            label = "key-art"
+        ) { t ->
+            if (t != null) KeyArt(kind = tileKind(t), title = tileTitle(t))
+        }
         Column(Modifier.fillMaxSize()) {
             TopBar(
                 tab = tab,
@@ -240,30 +250,24 @@ private fun TopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(64.dp)
-            .padding(horizontal = 32.dp),
+            .height(42.dp)
+            .padding(horizontal = 28.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Marca: os quatro símbolos + wordmark.
-        PsEmblem(size = 34.dp)
-        Spacer(Modifier.width(12.dp))
+        PsEmblem(size = 26.dp)
+        Spacer(Modifier.width(10.dp))
         Text(
             "DROIDSX2",
+            maxLines = 1,
+            softWrap = false,
             style = TextStyle(
                 fontFamily = Ps2Fonts.Display,
-                fontSize = 12.sp,
-                letterSpacing = 4.sp,
+                fontSize = 11.sp,
+                letterSpacing = 3.sp,
                 color = Ps2Colors.TextPrimary
             )
         )
-        Spacer(Modifier.width(18.dp))
-        Box(
-            Modifier
-                .width(1.dp)
-                .height(26.dp)
-                .background(Ps2Colors.GlassBorder)
-        )
-        Spacer(Modifier.width(18.dp))
+        Spacer(Modifier.width(20.dp))
 
         HomeTab.entries.forEach { t ->
             val active = t == tab
@@ -271,49 +275,53 @@ private fun TopBar(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .clickable { onTab(t) }
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
                     t.label,
+                    maxLines = 1,
+                    softWrap = false,
                     style = TextStyle(
                         fontFamily = Ps2Fonts.Display,
-                        fontSize = 11.sp,
-                        letterSpacing = 3.sp,
+                        fontSize = 10.sp,
+                        letterSpacing = 2.5.sp,
                         color = if (active) Ps2Colors.TextPrimary else Ps2Colors.TextMuted
                     )
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
                 val underline by animateFloatAsState(if (active) 1f else 0f, label = "underline")
                 Box(
                     Modifier
-                        .width(28.dp)
+                        .width(24.dp)
                         .height(2.dp)
                         .graphicsLayer { alpha = underline; scaleX = underline }
                         .background(Ps2Colors.Cyan)
                 )
             }
-            Spacer(Modifier.width(20.dp))
+            Spacer(Modifier.width(10.dp))
         }
 
         Spacer(Modifier.weight(1f))
 
         Ps2Chip(
-            text = if (biosReady) "BIOS IMPORTADA" else "SEM BIOS",
+            text = if (biosReady) "BIOS OK" else "SEM BIOS",
             color = if (biosReady) Ps2Colors.Ok else Ps2Colors.Danger
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(8.dp))
         Ps2Chip(
-            text = if (engineAvailable) "NÚCLEO DISPONÍVEL" else "NÚCLEO OFF",
+            text = if (engineAvailable) "NÚCLEO OK" else "NÚCLEO OFF",
             color = if (engineAvailable) Ps2Colors.Ok else Ps2Colors.TextMuted
         )
-        Spacer(Modifier.width(18.dp))
+        Spacer(Modifier.width(14.dp))
         Text(
             rememberClock(),
+            maxLines = 1,
+            softWrap = false,
             style = TextStyle(
                 fontFamily = Ps2Fonts.Ui,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 18.sp,
+                fontSize = 16.sp,
                 letterSpacing = 1.sp,
                 color = Ps2Colors.TextPrimary
             )
@@ -343,51 +351,42 @@ private fun GamesTab(
     LaunchedEffect(Unit) { entered = true }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val cardSize: Dp = (maxHeight * 0.34f).coerceIn(92.dp, 160.dp)
+        val compact = maxHeight < 260.dp
+        val tileSize: Dp = (maxHeight * 0.27f).coerceIn(52.dp, 92.dp)
 
         Column(Modifier.fillMaxSize()) {
-            // Destaque: texto e ações à esquerda, arte do item em foco à direita.
-            Row(
+            // Texto e ações do item em foco, sobre a arte em tela cheia.
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 32.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.Bottom
+                    .padding(start = 32.dp, end = 32.dp, top = 2.dp, bottom = 8.dp),
+                contentAlignment = Alignment.BottomStart
             ) {
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    contentAlignment = Alignment.BottomStart
-                ) {
-                    Crossfade(targetState = tile, label = "hero") { t ->
-                        Hero(
-                            tile = t,
-                            biosFile = biosFile,
-                            engineAvailable = engineAvailable,
-                            onOpenSettings = onOpenSettings,
-                            onAddGame = onAddGame,
-                            onRemoveGame = onRemoveGame,
-                            onLaunch = onLaunch
-                        )
-                    }
-                }
-                Spacer(Modifier.width(24.dp))
                 Crossfade(
                     targetState = tile,
-                    modifier = Modifier.fillMaxHeight(),
-                    label = "hero-art"
+                    modifier = Modifier.fillMaxWidth(0.62f),
+                    label = "hero"
                 ) { t ->
-                    HeroArt(kind = tileKind(t), title = tileTitle(t))
+                    Hero(
+                        tile = t,
+                        compact = compact,
+                        biosFile = biosFile,
+                        engineAvailable = engineAvailable,
+                        onOpenSettings = onOpenSettings,
+                        onAddGame = onAddGame,
+                        onRemoveGame = onRemoveGame,
+                        onLaunch = onLaunch
+                    )
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
-
             LazyRow(
                 state = listState,
-                modifier = Modifier.fillMaxWidth().height(cardSize * 1.22f),
-                contentPadding = PaddingValues(horizontal = 36.dp),
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 32.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
                 itemsIndexed(
                     items = tiles,
@@ -402,7 +401,7 @@ private fun GamesTab(
                     val focused = i == index
                     val accentColor = tileAccent(t)
                     val scale by animateFloatAsState(
-                        if (focused) 1.14f else 0.93f,
+                        if (focused) 1.12f else 0.94f,
                         spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
                         label = "card-scale"
                     )
@@ -416,55 +415,77 @@ private fun GamesTab(
                         animationSpec = tween(520, delayMillis = (i * 70).coerceAtMost(500)),
                         label = "card-enter"
                     )
-                    val shape = RoundedCornerShape(14.dp)
-                    val (kind, title, tag) = when (t) {
-                        Tile.Bios -> Triple(CoverKind.Bios, "Menu do sistema", "PS2")
-                        Tile.Add -> Triple(CoverKind.Add, "Adicionar jogo", "NOVO")
-                        is Tile.Game -> Triple(
-                            CoverKind.Game,
-                            t.entry.title,
-                            GameLibrary.extensionLabel(t.entry.fileName)
+                    val shape = RoundedCornerShape(12.dp)
+                    val kind = tileKind(t)
+                    val title = tileTitle(t)
+                    Column(
+                        modifier = Modifier
+                            .width(tileSize)
+                            .graphicsLayer {
+                                alpha = enter
+                                translationY = (1f - enter) * 40f
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            Modifier
+                                .padding(vertical = 5.dp)
+                                .graphicsLayer {
+                                    scaleX = scale
+                                    scaleY = scale
+                                }
+                                // Brilho no "chão" sob o item em foco.
+                                .drawBehind {
+                                    if (glow > 0.01f) {
+                                        drawOval(
+                                            brush = Brush.radialGradient(
+                                                listOf(accentColor.copy(alpha = 0.55f * glow), Color.Transparent),
+                                                center = Offset(size.width / 2f, size.height),
+                                                radius = size.width * 0.62f
+                                            ),
+                                            topLeft = Offset(size.width * 0.04f, size.height * 0.88f),
+                                            size = Size(size.width * 0.92f, size.height * 0.24f)
+                                        )
+                                    }
+                                }
+                        ) {
+                            GameCover(
+                                kind = kind,
+                                title = title,
+                                tag = "",
+                                size = tileSize,
+                                showLabels = false,
+                                corner = 12.dp,
+                                modifier = Modifier
+                                    .border(2.dp, ring, shape)
+                                    .alpha(if (focused) 1f else 0.78f)
+                                    .clickable {
+                                        if (focused) {
+                                            onPrimary()
+                                        } else {
+                                            onSelect(i)
+                                            scope.launch {
+                                                listState.animateScrollToItem((i - 1).coerceAtLeast(0))
+                                            }
+                                        }
+                                    }
+                            )
+                        }
+                        Text(
+                            title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(
+                                fontFamily = Ps2Fonts.Ui,
+                                fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Medium,
+                                fontSize = 11.sp,
+                                color = if (focused) Ps2Colors.TextPrimary else Ps2Colors.TextMuted
+                            )
                         )
                     }
-                    GameCover(
-                        kind = kind,
-                        title = title,
-                        tag = tag,
-                        size = cardSize,
-                        modifier = Modifier
-                            .graphicsLayer {
-                                scaleX = scale
-                                scaleY = scale
-                                alpha = (if (focused) 1f else 0.72f) * enter
-                                translationY = (1f - enter) * 48f
-                            }
-                            // Brilho no "chão" sob o item em foco.
-                            .drawBehind {
-                                if (glow > 0.01f) {
-                                    drawOval(
-                                        brush = Brush.radialGradient(
-                                            listOf(accentColor.copy(alpha = 0.55f * glow), Color.Transparent),
-                                            center = Offset(size.width / 2f, size.height * 1.0f),
-                                            radius = size.width * 0.62f
-                                        ),
-                                        topLeft = Offset(size.width * 0.04f, size.height * 0.90f),
-                                        size = Size(size.width * 0.92f, size.height * 0.22f)
-                                    )
-                                }
-                            }
-                            .border(2.dp, ring, shape)
-                            .clickable {
-                                if (focused) {
-                                    onPrimary()
-                                } else {
-                                    onSelect(i)
-                                    scope.launch { listState.animateScrollToItem((i - 1).coerceAtLeast(0)) }
-                                }
-                            }
-                    )
                 }
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(2.dp))
         }
     }
 }
@@ -472,6 +493,7 @@ private fun GamesTab(
 @Composable
 private fun Hero(
     tile: Tile,
+    compact: Boolean,
     biosFile: File?,
     engineAvailable: Boolean,
     onOpenSettings: () -> Unit,
@@ -489,92 +511,101 @@ private fun Hero(
             kicker = "SISTEMA"
             title = "Menu do sistema"
             subtitle = when {
-                !engineAvailable -> "O núcleo de emulação ainda não está compilado nesta instalação."
+                !engineAvailable -> "O núcleo de emulação não está disponível nesta instalação."
                 biosFile == null -> "Importe uma BIOS em Ajustes para ligar o console."
-                else -> "Inicia a BIOS pela VM Android/ARM64 do núcleo integrado."
+                else -> "Inicia a BIOS pelo núcleo integrado."
             }
         }
         is Tile.Game -> {
             kicker = GameLibrary.extensionLabel(tile.entry.fileName)
             title = tile.entry.title
             subtitle = when {
-                !engineAvailable -> "O núcleo de emulação ainda não está compilado nesta instalação."
+                !engineAvailable -> "O núcleo de emulação não está disponível nesta instalação."
                 biosFile == null -> "Importe uma BIOS em Ajustes antes de jogar."
                 else -> if (GameMediaSupport.isLaunchable(tile.entry.fileName, tile.entry.uri)) {
-                    "Imagem validada para tentativa de inicialização pelo subsistema CD/DVD."
+                    "Imagem pronta para tentar a inicialização."
                 } else {
-                    "Este formato ainda não pode ser iniciado com segurança por este seletor."
+                    "Este formato ainda não pode ser iniciado por este seletor."
                 }
             }
         }
         Tile.Add -> {
             kicker = "BIBLIOTECA"
             title = "Adicionar jogo"
-            subtitle = "Escolha uma imagem ISO, BIN, IMG, MDF, NRG, CHD, CSO ou ZSO para adicionar à biblioteca."
+            subtitle = "ISO, BIN, IMG, MDF, NRG, CHD, CSO ou ZSO."
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 6.dp)) {
         Text(
             kicker,
+            maxLines = 1,
+            softWrap = false,
             style = TextStyle(
                 fontFamily = Ps2Fonts.Display,
-                fontSize = 10.sp,
+                fontSize = 9.sp,
                 letterSpacing = 4.sp,
                 color = tileAccent(tile)
             )
         )
         Text(
             title,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             style = TextStyle(
                 fontFamily = Ps2Fonts.Display,
-                fontSize = 20.sp,
-                letterSpacing = 1.5.sp,
+                fontSize = if (compact) 17.sp else 24.sp,
+                lineHeight = if (compact) 22.sp else 31.sp,
+                letterSpacing = 1.sp,
                 color = Ps2Colors.TextPrimary
             )
         )
         Text(
             subtitle,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth(),
             style = TextStyle(
                 fontFamily = Ps2Fonts.Ui,
-                fontSize = 14.sp,
+                fontSize = if (compact) 13.sp else 15.sp,
                 color = Ps2Colors.TextSecondary
             )
         )
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            val h = if (compact) 38.dp else 46.dp
             when (tile) {
                 Tile.Bios -> {
-                    if (ready) Ps2PillButton("TESTAR BIOS", onClick = { onLaunch(null) })
-                    else Ps2PillButton("AJUSTES", onClick = onOpenSettings)
+                    if (ready) {
+                        Ps2PillButton("INICIAR BIOS", onClick = { onLaunch(null) }, height = h, icon = PsSymbol.Cross)
+                    }
+                    Ps2PillButton(
+                        "AJUSTES",
+                        onClick = onOpenSettings,
+                        primary = !ready,
+                        height = h
+                    )
                 }
                 is Tile.Game -> {
-                    val launchable = GameMediaSupport.isLaunchable(
-                        tile.entry.fileName,
-                        tile.entry.uri
-                    )
+                    val launchable = GameMediaSupport.isLaunchable(tile.entry.fileName, tile.entry.uri)
                     if (ready && launchable) {
                         Ps2PillButton(
-                            "INICIAR JOGO",
-                            onClick = { onLaunch(tile.entry.uri) }
+                            "JOGAR",
+                            onClick = { onLaunch(tile.entry.uri) },
+                            height = h,
+                            icon = PsSymbol.Cross
                         )
+                        Ps2PillButton("AJUSTES", onClick = onOpenSettings, primary = false, height = h)
                     } else if (ready) {
-                        Ps2PillButton(
-                            "FORMATO NÃO SUPORTADO",
-                            onClick = {},
-                            enabled = false
-                        )
+                        Ps2PillButton("INDISPONÍVEL", onClick = {}, enabled = false, height = h)
                     } else {
-                        Ps2PillButton("AJUSTES", onClick = onOpenSettings)
+                        Ps2PillButton("AJUSTES", onClick = onOpenSettings, height = h)
                     }
                     var menu by remember { mutableStateOf(false) }
                     Box {
-                        Ps2RoundButton("⋯", onClick = { menu = true })
+                        Ps2RoundButton("⋯", onClick = { menu = true }, size = h)
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(
                                 text = { Text("Remover da biblioteca") },
@@ -586,7 +617,7 @@ private fun Hero(
                         }
                     }
                 }
-                Tile.Add -> Ps2PillButton("ADICIONAR", onClick = onAddGame)
+                Tile.Add -> Ps2PillButton("ADICIONAR", onClick = onAddGame, height = h, icon = PsSymbol.Cross)
             }
         }
     }
@@ -607,7 +638,7 @@ private fun ShortcutBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(38.dp)
+            .height(34.dp)
             .padding(horizontal = 32.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

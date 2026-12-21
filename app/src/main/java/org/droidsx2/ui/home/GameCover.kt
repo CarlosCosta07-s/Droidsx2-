@@ -1,10 +1,7 @@
 package org.droidsx2.ui.home
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -55,7 +52,14 @@ private fun deepOf(kind: CoverKind, title: String): Color =
  * título ganha a sua — gradiente, torres e um disco — gerada a partir do nome.
  * O item "Menu do sistema" mostra a marca dos quatro símbolos.
  */
-private fun DrawScope.drawCoverArt(kind: CoverKind, accent: Color, deep: Color, bottomShade: Boolean) {
+private fun DrawScope.drawCoverArt(
+    kind: CoverKind,
+    accent: Color,
+    deep: Color,
+    bottomShade: Boolean,
+    focusX: Float = 0.5f,
+    focusY: Float = 0.42f
+) {
     val w = size.width
     val h = size.height
     val unit = size.minDimension
@@ -80,7 +84,7 @@ private fun DrawScope.drawCoverArt(kind: CoverKind, accent: Color, deep: Color, 
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f * density, 8f * density))
                 )
             )
-            val c = Offset(w / 2f, h * 0.42f)
+            val c = Offset(w * focusX, h * focusY)
             val arm = unit * 0.13f
             drawLine(Ps2Colors.Ice, Offset(c.x - arm, c.y), Offset(c.x + arm, c.y), 3f * density)
             drawLine(Ps2Colors.Ice, Offset(c.x, c.y - arm), Offset(c.x, c.y + arm), 3f * density)
@@ -88,7 +92,7 @@ private fun DrawScope.drawCoverArt(kind: CoverKind, accent: Color, deep: Color, 
 
         CoverKind.Bios -> {
             // A marca do app: os quatro símbolos no losango dos botões.
-            val c = Offset(w / 2f, h * 0.42f)
+            val c = Offset(w * focusX, h * focusY)
             val r = unit * 0.20f
             PsSymbol.entries.forEach { s ->
                 drawPsSymbol(
@@ -139,16 +143,18 @@ fun GameCover(
     title: String,
     tag: String,
     size: Dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showLabels: Boolean = true,
+    corner: Dp = 14.dp
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(corner)
     val accent = accentOf(kind, title)
     val deep = deepOf(kind, title)
 
     Box(modifier.size(size).clip(shape)) {
         Canvas(Modifier.fillMaxSize()) { drawCoverArt(kind, accent, deep, bottomShade = true) }
 
-        Text(
+        if (showLabels) Text(
             tag,
             modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
             style = TextStyle(
@@ -158,7 +164,7 @@ fun GameCover(
                 color = Color.White.copy(alpha = 0.85f)
             )
         )
-        Text(
+        if (showLabels) Text(
             title,
             modifier = Modifier.align(Alignment.BottomStart).padding(10.dp),
             maxLines = 2,
@@ -175,36 +181,42 @@ fun GameCover(
 }
 
 /**
- * Arte de destaque (16:9) do item em foco, como a "key art" do menu do PS5.
- * A altura vem do espaço disponível; a largura acompanha a proporção.
+ * Arte de fundo em tela cheia do item em foco, como a "key art" dos menus do
+ * PS5: a arte ocupa a tela inteira e escurecimentos à esquerda, embaixo e no
+ * topo garantem a leitura do texto e dos controles por cima dela.
  */
 @Composable
-fun HeroArt(
+fun KeyArt(
     kind: CoverKind,
     title: String,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(18.dp)
     val accent = accentOf(kind, title)
     val deep = deepOf(kind, title)
-
-    Box(
-        modifier
-            .fillMaxHeight()
-            .aspectRatio(16f / 9f)
-            .clip(shape)
-            .border(1.dp, Ps2Colors.GlassBorder, shape)
-    ) {
-        Canvas(Modifier.fillMaxSize()) {
-            drawCoverArt(kind, accent, deep, bottomShade = false)
-            // Brilho de borda e reflexo suave no topo, no espírito de vidro do PS5.
-            drawRect(
-                Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.14f), Color.Transparent),
-                    startY = 0f,
-                    endY = size.height * 0.5f
-                )
+    Canvas(modifier.fillMaxSize()) {
+        drawCoverArt(kind, accent, deep, bottomShade = false, focusX = 0.74f, focusY = 0.40f)
+        // Escurece a esquerda (onde fica o texto).
+        drawRect(
+            Brush.horizontalGradient(
+                listOf(Color.Black.copy(alpha = 0.88f), Color.Black.copy(alpha = 0.45f), Color.Transparent),
+                startX = 0f,
+                endX = size.width * 0.78f
             )
-        }
+        )
+        // Escurece embaixo (fileira de capas e atalhos) e um pouco no topo.
+        drawRect(
+            Brush.verticalGradient(
+                listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)),
+                startY = size.height * 0.45f,
+                endY = size.height
+            )
+        )
+        drawRect(
+            Brush.verticalGradient(
+                listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent),
+                startY = 0f,
+                endY = size.height * 0.28f
+            )
+        )
     }
 }

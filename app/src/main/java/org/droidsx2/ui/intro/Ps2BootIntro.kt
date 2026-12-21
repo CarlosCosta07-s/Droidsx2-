@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -203,9 +205,24 @@ fun Ps2BootIntro(
                     fontFamily = Ps2Fonts.Display,
                     fontSize = 42.sp,
                     letterSpacing = 10.sp,
-                    color = Ps2Colors.TextPrimary,
+                    brush = Brush.verticalGradient(listOf(Color.White, Ps2Colors.Ice, Ps2Colors.Cyan)),
                     shadow = Shadow(Ps2Colors.Cyan.copy(alpha = 0.9f), blurRadius = 40f)
                 )
+            )
+            // Filete de luz que se abre sob o nome.
+            Box(
+                Modifier
+                    .width(220.dp)
+                    .height(2.dp)
+                    .graphicsLayer {
+                        scaleX = easeOutCubic((timeline.floatValue - IntroTimeline.LOGO - 0.4f) / 1.4f)
+                        alpha = smooth(0.4f, 1.0f, timeline.floatValue - IntroTimeline.LOGO)
+                    }
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color.Transparent, Ps2Colors.Cyan, Ps2Colors.Ice, Ps2Colors.Cyan, Color.Transparent)
+                        )
+                    )
             )
             Text(
                 "EMULADOR DE PLAYSTATION 2",
@@ -516,6 +533,54 @@ private fun DrawScope.drawIntro(t: Float, towers: List<Tower>, motes: List<Mote>
                 size = Size(half * 2f, 3f)
             )
         }
+
+        // Feixes de luz que se abrem a partir da marca.
+        val beamA = smooth(0f, 0.5f, lt) * (1f - smooth(1.4f, 3.8f, lt))
+        if (beamA > 0f) {
+            val len = max(w, h)
+            val beam = Path()
+            val beamBrush = Brush.radialGradient(
+                listOf(Ps2Colors.Ice.copy(alpha = 0.34f * beamA), Color.Transparent),
+                center = emblem,
+                radius = len * 0.75f
+            )
+            for (k in 0 until 5) {
+                val ang = (-90f + (k - 2) * 24f + sin(t * 0.7f + k) * 3f) * (PI.toFloat() / 180f)
+                val spread = 0.05f
+                beam.reset()
+                beam.moveTo(emblem.x, emblem.y)
+                beam.lineTo(emblem.x + cos(ang - spread) * len, emblem.y + sin(ang - spread) * len)
+                beam.lineTo(emblem.x + cos(ang + spread) * len, emblem.y + sin(ang + spread) * len)
+                beam.close()
+                drawPath(beam, brush = beamBrush)
+            }
+        }
+
+        // Faíscas que se espalham quando a marca se forma.
+        if (lt < 3f) {
+            val fade = (1f - lt / 3f).pow(1.5f)
+            val spreadR = easeOutCubic(lt / 3f) * min(w, h) * 0.9f
+            for (k in 0 until 48) {
+                val ang = k * 2.39996f
+                val speed = 0.35f + ((k * 37) % 100) / 100f * 0.9f
+                val c = if (k % 2 == 0) symbolOrder[(k / 2) % 4].color else Ps2Colors.Ice
+                drawCircle(
+                    color = c.copy(alpha = 0.75f * fade),
+                    radius = (1f + (k % 3)) * density,
+                    center = Offset(
+                        emblem.x + cos(ang) * spreadR * speed,
+                        emblem.y + sin(ang) * spreadR * speed
+                    )
+                )
+            }
+        }
+    }
+
+    // Faixas de cinema que se recolhem no começo.
+    val bar = h * 0.10f * (1f - smooth(0.2f, 2.4f, t))
+    if (bar > 0.5f) {
+        drawRect(Color.Black, Offset.Zero, Size(w, bar))
+        drawRect(Color.Black, Offset(0f, h - bar), Size(w, bar))
     }
 }
 

@@ -27,6 +27,8 @@ Três atos, com os símbolos dos botões (quadrado, triângulo, X e círculo) co
 | 4,7 – 8,3 s | Os símbolos decolam em sequência, orbitam a tela com rastro de luz colorida (iluminando as torres) e espiralam até o seu lugar |
 | 6,4 – 8,4 s | Varredura de luz e sopro de ar crescentes |
 | 8,4 s | Os símbolos já formam a marca (o losango dos botões de ação); clarão, onda de choque, anel tracejado e wordmark DROIDSX2 |
+| 0 – 2,4 s | Faixas de cinema que se recolhem no começo |
+| 8,4 – 12 s | Feixes de luz saindo da marca, faíscas coloridas que se espalham e filete de luz sob o nome |
 | 11,4 – 12,2 s | Fade para o preto e entrada no menu |
 
 Os símbolos são geometria simples (`ui/components/PsSymbols.kt`), a mesma usada
@@ -38,10 +40,12 @@ mesmo objeto, `IntroTimeline`, para ficarem sincronizados.
 
 ## Menu
 
-- **Topo:** marca (os quatro símbolos), abas JOGOS e AJUSTES, estado da BIOS e do núcleo e relógio.
-- **Destaque:** texto e ações do item em foco à esquerda e arte 16:9 à direita.
-- **Capas:** fileira horizontal; a capa em foco cresce, ganha anel e brilho no “chão”, e entram em sequência quando o menu abre.
-- **Barra de atalhos:** X (selecionar), círculo (voltar) e triângulo (ajustes), todos tocáveis.
+- **Fundo:** a arte do item em foco ocupa a tela inteira (`KeyArt`), com escurecimento à esquerda, embaixo e no topo para o texto e os controles ficarem legíveis; troca com fade ao mudar de item.
+- **Topo (42 dp):** marca, abas JOGOS e AJUSTES, estado da BIOS e do núcleo (etiquetas curtas, nunca quebram linha) e relógio.
+- **Destaque:** tipo do arquivo, título (até 2 linhas), uma linha de apoio e ações: botão branco grande **JOGAR** (com o X), botão de vidro **AJUSTES** e botão redondo “⋯”.
+- **Capas:** fileira de miniaturas sem texto por cima; o título fica embaixo de cada uma. A miniatura em foco cresce, ganha anel e brilho no “chão”.
+- **Atalhos (34 dp):** X, círculo e triângulo, todos tocáveis.
+- **Telas baixas:** abaixo de ~260 dp de altura o layout entra em modo compacto (fontes e botões menores) para tudo caber.
 - **Ajustes:** dois painéis, com categorias à esquerda e itens à direita.
 
 ## Fontes
