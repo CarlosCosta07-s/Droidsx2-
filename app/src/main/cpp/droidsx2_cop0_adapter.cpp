@@ -121,6 +121,7 @@ extern "C" bool Droidsx2RuntimeBuildTlbCacheKey(
     std::uint32_t entryLo0,
     std::uint32_t entryLo1,
     std::uint32_t* outputWords) {
+    (void)entryHi; // The cache removal key uses physical pages and PageMask only.
     constexpr std::uint32_t kOutputWordCount = 3U;
     if (outputWords == nullptr) {
         return false;

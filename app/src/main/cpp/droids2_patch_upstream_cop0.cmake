@@ -158,7 +158,7 @@ else()
 
     string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeBuildTlbCacheKey" _tlb_cache_key_declaration)
     if(_tlb_cache_key_declaration EQUAL -1)
-        set(_droids2_cache_plan_declaration "extern \"C\" bool Droidsx2RuntimeBuildTlbCachePlan(u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);")
+        set(_droids2_cache_plan_declaration "extern \"C\" bool Droidsx2RuntimeBuildTlbCachePlan(\n    u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);")
         string(REPLACE "${_droids2_cache_plan_declaration}"
             "${_droids2_cache_plan_declaration}\nextern \"C\" bool Droidsx2RuntimeBuildTlbCacheKey(u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);"
             _droids2_cop0_source "${_droids2_cop0_source}")

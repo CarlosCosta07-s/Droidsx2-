@@ -63,11 +63,6 @@ struct EeTlbMappingPlan final {
     std::uint8_t rangeCount = 0;
 };
 
-/**
- * Data consumed by the host fastmem/cache lookup table for one TLB slot.
- * The masks intentionally mirror the reference: each C bit is recorded even
- * if its V bit is clear, once the other half qualifies the entry for insertion.
- */
 /** Key used to find a matching fastmem record during TLB unmap. */
 struct EeTlbCacheKey final {
     std::uint32_t physicalBase0 = 0;
@@ -75,6 +70,11 @@ struct EeTlbCacheKey final {
     std::uint32_t pageMaskBytes = 0;
 };
 
+/**
+ * Data consumed by the host fastmem/cache lookup table for one TLB slot.
+ * The masks intentionally mirror the reference: each C bit is recorded even
+ * if its V bit is clear, once the other half qualifies the entry for insertion.
+ */
 struct EeTlbCachePlan final {
     bool enabled = false;
     std::uint32_t cacheEnabled0 = 0;
