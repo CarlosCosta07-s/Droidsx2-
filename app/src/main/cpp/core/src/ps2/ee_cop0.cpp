@@ -8,6 +8,8 @@ constexpr std::uint32_t kEntryHiAsidMask = 0xFFU;
 constexpr std::uint32_t kEntryHiReadMask = 0xFFFFE0FFU;
 constexpr std::uint32_t kEntryLo0ReadMask = ~0xFC000001U;
 constexpr std::uint32_t kEntryLo1ReadMask = ~0x7C000001U;
+constexpr std::uint32_t kConfigReadOnlyMask = 0x00000FC0U;
+constexpr std::uint32_t kConfigFixedBits = 0x00000440U;
 constexpr std::uint32_t kWiredMask = 0x3FU;
 constexpr std::uint32_t kLastTlbIndex = EeTlb::kEntryCount - 1U;
 constexpr std::uint32_t kCauseExceptionCodeMask = 0x0000007CU;
@@ -113,6 +115,11 @@ bool EeCop0::writeRegister(std::uint8_t index, std::uint32_t value) noexcept {
     }
     case PageMask:
         registers_[PageMask] = value & kPageMaskRegisterMask;
+        return true;
+    case Config:
+        // Match the R5900 hardware contract: bits 6..11 are read-only,
+        // with the fixed hardware pattern 0x440.
+        registers_[Config] = (value & ~kConfigReadOnlyMask) | kConfigFixedBits;
         return true;
     default:
         registers_[index] = value;

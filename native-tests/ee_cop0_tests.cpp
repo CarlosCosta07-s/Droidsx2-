@@ -14,6 +14,29 @@ void check(bool condition, const char* message) {
     }
 }
 
+void testConfigWritePreservesFixedHardwareFields() {
+    using namespace droidsx2::core::ps2;
+    EeCop0 cop0;
+    cop0.reset();
+
+    check(cop0.readRegister(EeCop0::Config) == 0x00000440U,
+          "Config reset exposes the fixed hardware bit pattern");
+    check(cop0.writeRegister(EeCop0::Config, 0xFFFFFFFFU),
+          "MTC0 Config accepts a write");
+    check(cop0.readRegister(EeCop0::Config) == 0xFFFFF47FU,
+          "MTC0 Config masks read-only bits and restores the fixed 0x440 pattern");
+
+    constexpr std::uint32_t arbitraryValue = 0xA5A55AA5U;
+    const std::uint32_t expected =
+        (arbitraryValue & ~0x00000FC0U) | 0x00000440U;
+    check(cop0.writeRegister(EeCop0::Config, arbitraryValue),
+          "MTC0 Config accepts a second arbitrary value");
+    check(cop0.readRegister(EeCop0::Config) == expected,
+          "Config preserves writable bits from an arbitrary MTC0 value");
+    check((cop0.readRegister(EeCop0::Config) & 0x00000FC0U) == 0x00000440U,
+          "Config always reports the hardware-fixed bits in positions 6..11");
+}
+
 void testCacheModeNormalization() {
     using namespace droidsx2::core::ps2;
     EeTlb tlb;
@@ -390,6 +413,7 @@ void testCompareTimerHonorsMaskAndReferencePollingWindow() {
 }
 
 int main() {
+    testConfigWritePreservesFixedHardwareFields();
     testCountRegisterCycleAccountingAndWraparound();
     testCompareTimerRaisesEeInterruptAtTheReferenceWindow();
     testCompareTimerHonorsMaskAndReferencePollingWindow();
