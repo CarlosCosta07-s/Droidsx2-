@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import androidx.compose.runtime.mutableStateOf
+import org.droidsx2.data.GameMediaSupport
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -109,7 +110,7 @@ object NativeSession {
         mainHandler.post { isSurfaceReady.value = false }
     }
 
-    fun boot(context: Context, biosFile: File, gameUri: String?) {
+    fun boot(context: Context, biosFile: File, gameUri: String?, gameFileName: String?) {
         if (!operationActive.compareAndSet(false, true)) return
         stopRequested.set(false)
         mainHandler.post {
@@ -124,9 +125,10 @@ object NativeSession {
                 if (!BiosImporter.isRawBiosFile(biosFile) || !biosFile.isFile) {
                     throw IOException("Selecione uma imagem binária de BIOS válida.")
                 }
-                gameUri?.takeIf { it.isNotBlank() }?.let {
+                val nativeGameUri = gameUri?.takeIf { it.isNotBlank() }?.let {
                     GameMediaAccess.requirePersistedReadAccess(app, it)
-                }
+                    GameMediaSupport.nativeLaunchUri(gameFileName.orEmpty(), it)
+                }.orEmpty()
 
                 val externalRoot = app.getExternalFilesDir(null) ?: app.filesDir
                 val biosDirectory = biosFile.parentFile
@@ -180,7 +182,7 @@ object NativeSession {
 
             vmWorker.execute {
                 val result = runCatching {
-                    val started = NativeApp.runVMThread(gameUri?.takeIf { it.isNotBlank() } ?: "")
+                    val started = NativeApp.runVMThread(nativeGameUri)
                     val bootError = NativeApp.getLastBootError()
                     if (!bootError.isNullOrBlank()) {
                         throw IOException(bootError)
