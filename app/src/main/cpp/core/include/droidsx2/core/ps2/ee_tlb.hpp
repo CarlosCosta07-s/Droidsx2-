@@ -42,7 +42,7 @@ struct EeTlbResult final {
 
 /**
  * A contiguous run of 4 KiB virtual pages published by one EntryLo half.
- * The range builder omits a half whose 32-bit page-end calculation wraps, matching the runtime iterator.
+ * Page indices and page-address expansion preserve the runtime's 32-bit arithmetic.
  */
 struct EeTlbMappingRange final {
     std::uint32_t virtualAddress = 0;

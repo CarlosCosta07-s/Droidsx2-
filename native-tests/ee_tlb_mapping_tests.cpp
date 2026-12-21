@@ -88,7 +88,7 @@ void testBasePageMaskAndEmptyEntry() {
           "invalid halves do not create virtual page mappings");
 }
 
-void testVirtualPageRangeDoesNotWrapAtFourGiB() {
+void testVirtualPageRangeReachesFourGiBBoundary() {
     using namespace droidsx2::core::ps2;
 
     EeTlbEntry entry{};
@@ -102,11 +102,16 @@ void testVirtualPageRangeDoesNotWrapAtFourGiB() {
           "top-of-address-space pair produces a mapping plan");
     check(plan.virtualAddress == 0xFFFF8000U,
           "VPN2 stays aligned at the highest pair");
-    check(plan.rangeCount == 1U &&
-              plan.ranges[0].virtualAddress == 0xFFFF8000U &&
+    check(plan.rangeCount == 2U,
+          "both halves are retained up to the 4 GiB boundary");
+    check(plan.ranges[0].virtualAddress == 0xFFFF8000U &&
               plan.ranges[0].pageCount == 4U,
-          "half whose 32-bit end page wraps is omitted like the host iterator");
+          "EntryLo0 covers its four final high pages");
+    check(plan.ranges[1].virtualAddress == 0xFFFFC000U &&
+              plan.ranges[1].pageCount == 4U,
+          "EntryLo1 reaches the final page at 0xFFFFF000");
 }
+
 
 void testLargestSupportedPageMask() {
     using namespace droidsx2::core::ps2;
@@ -268,7 +273,7 @@ int main() {
     testInvalidHalfIsNotPublished();
     testBasePageMaskAndEmptyEntry();
     testLargestSupportedPageMask();
-    testVirtualPageRangeDoesNotWrapAtFourGiB();
+    testVirtualPageRangeReachesFourGiBBoundary();
     testScratchpadUsesSingleSixteenKiBMapping();
     testCachePlanMatchesCacheEntryContract();
     testCachePlanPreservesCBitWithoutValidityMasking();
