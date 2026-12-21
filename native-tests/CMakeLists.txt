@@ -4,6 +4,12 @@ project(droidsx2_native_tests LANGUAGES CXX)
 include(CTest)
 add_subdirectory(../app/src/main/cpp/core droids2-original)
 
+add_executable(droidsx2_ps2_system_tests ps2_system_tests.cpp)
+target_link_libraries(droidsx2_ps2_system_tests PRIVATE droids2-original)
+target_compile_features(droidsx2_ps2_system_tests PRIVATE cxx_std_17)
+target_compile_options(droidsx2_ps2_system_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME droidsx2_ps2_system_tests COMMAND droidsx2_ps2_system_tests)
+
 add_executable(droidsx2_ee_interrupt_tests ee_interrupt_tests.cpp)
 target_link_libraries(droidsx2_ee_interrupt_tests PRIVATE droids2-original)
 target_compile_features(droidsx2_ee_interrupt_tests PRIVATE cxx_std_17)

@@ -53,6 +53,7 @@ Uma função só conta como **substituída** quando é chamada pelo caminho de j
 
 Prioridade inicial: estado da CPU, decodificação/execução, memória, TLB, COP0, exceções, interrupções e relógio. O Droidsx2 já possui uma base própria, mas o interpretador ainda é parcial e não executa a sessão real do APK.
 
+- [x] Adicionar teste de integração host do `Ps2System`: carregar BIOS sintética, executar quatro instruções desde o vetor de reset, verificar estado GPR/COP0 compartilhado, trace, limites de execução, falha de inicialização e encerramento.
 - [x] Estado inicial R5900, interpretador parcial e barramento EE próprio.
 - [x] Preservar a regra de destino nulo de MFC0: leituras para `$zero` não atualizam registradores normais/PCRs, mas `MFC0 Count` ainda materializa o contador.
 - [x] Tratar `MFC0/MTC0 rd=24` como no-op de compatibilidade: preservar Rt e não criar estado gravável para o registrador de depuração.

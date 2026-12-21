@@ -261,6 +261,11 @@ Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte 
 - [ ] Expandir o teste integrado para retomada por backpressure entre os processadores e validar arbitragem/ciclos reais.
 
 
+## M9 — Integração verificável do núcleo próprio
+- [x] Cobrir o ciclo de vida host de `Ps2System` com BIOS sintética e execução R5900 + COP0 em um único estado.
+- [ ] Comparar traços e efeitos colaterais do EE próprio com snapshots de referência em instruções e sequências de BIOS.
+- [ ] Integrar o EE próprio à sessão Android sem manter a VM upstream ativa em paralelo; ainda depende da migração do caminho MMIO, DMA, GS, IOP e dispositivos.
+
 ## M8 — Consolidação do núcleo upstream Android/ARM64
 - [x] Fixar o submódulo ARMSX2 em uma revisão upstream imutável e atualizada.
 - [x] Usar a configuração CMake Android/ARM64 upstream como base da compilação nativa.
