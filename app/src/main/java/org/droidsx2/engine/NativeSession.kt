@@ -121,11 +121,12 @@ object NativeSession {
 
         val app = context.applicationContext
         importWorker.execute {
+            var nativeGameUri = ""
             val preparation = runCatching {
                 if (!BiosImporter.isRawBiosFile(biosFile) || !biosFile.isFile) {
                     throw IOException("Selecione uma imagem binária de BIOS válida.")
                 }
-                val nativeGameUri = gameUri?.takeIf { it.isNotBlank() }?.let {
+                nativeGameUri = gameUri?.takeIf { it.isNotBlank() }?.let {
                     GameMediaAccess.requirePersistedReadAccess(app, it)
                     GameMediaSupport.nativeLaunchUri(gameFileName.orEmpty(), it)
                 }.orEmpty()
