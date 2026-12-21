@@ -365,8 +365,8 @@ void testCop0Mfc0ZeroRegisterSideEffects() {
         cop0.advanceCycles(7U);
         check(interpreter.step().status == EeStepStatus::Executed,
               "MFC0 Count with Rt=$zero still executes");
-        check(cop0.readRegister(EeCop0::Count) == 7U,
-              "MFC0 Count updates Count even when Rt is $zero");
+        check(cop0.readRegister(EeCop0::Count) == 8U,
+              "MFC0 Count updates Count and applies its minimum even when Rt is $zero");
     }
 }
 
@@ -470,8 +470,8 @@ void testCop0CountMfc0AndMtc0Instructions() {
     cop0.advanceCycles(1U);
     check(interpreter.step().status == EeStepStatus::Executed,
           "MFC0 Count executes through the EE interpreter");
-    check(interpreter.state().gpr[2].low == 101U,
-          "MFC0 Count returns elapsed EE cycles with the reference minimum increment");
+    check(interpreter.state().gpr[2].low == 102U,
+          "MFC0 Count returns event-updated cycles plus the reference minimum increment");
 }
 
 void testCop0TimerInterruptIsSampledAtInstructionBoundary() {

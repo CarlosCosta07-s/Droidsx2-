@@ -520,16 +520,16 @@ void testCountRegisterCycleAccountingAndWraparound() {
     cop0.reset();
 
     cop0.advanceCycles(10U);
-    check(cop0.readRegisterForCpu(EeCop0::Count) == 10U,
-          "MFC0 Count materializes elapsed EE cycles");
     check(cop0.readRegisterForCpu(EeCop0::Count) == 11U,
-          "MFC0 Count advances by at least one when read in the same cycle");
+          "MFC0 Count includes event-updated cycles and its minimum read increment");
+    check(cop0.readRegisterForCpu(EeCop0::Count) == 12U,
+          "MFC0 Count advances by at least one when read again in the same cycle");
 
     check(cop0.writeRegister(EeCop0::Count, 0xFFFFFFFEU),
           "MTC0 Count writes the 32-bit count and resets its cycle baseline");
     cop0.advanceCycles(3U);
-    check(cop0.readRegisterForCpu(EeCop0::Count) == 1U,
-          "Count wraps naturally at 32 bits after its baseline is reset");
+    check(cop0.readRegisterForCpu(EeCop0::Count) == 2U,
+          "Count wraps naturally before the reference minimum read increment");
 }
 
 void testHardwareInterruptCauseTracksCurrentDeviceLines() {
