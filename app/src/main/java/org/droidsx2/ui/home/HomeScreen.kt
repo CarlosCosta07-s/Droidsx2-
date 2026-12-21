@@ -1,5 +1,6 @@
 package org.droidsx2.ui.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -157,6 +158,9 @@ fun HomeScreen(
             Tile.Add -> onAddGame()
         }
     }
+
+    // O botão Voltar do sistema sai dos Ajustes em vez de fechar o app.
+    BackHandler(enabled = tab == HomeTab.Settings) { tab = HomeTab.Games }
 
     Ps2Backdrop(accent = accent) {
         // Arte em tela cheia do item em foco (só na biblioteca).
