@@ -259,6 +259,15 @@ object NativeSession {
             .onFailure { Log.w(TAG, "Falha ao retomar a VM upstream.", it) }
     }
 
+    /** Keeps the native audio/CPU background state synchronized with Activity lifecycle. */
+    fun onActivityBackgroundChanged(backgrounded: Boolean) {
+        if (!operationActive.get()) return
+        runCatching { NativeApp.setAppBackgrounded(backgrounded) }
+            .onFailure {
+                Log.w(TAG, "Falha ao atualizar estado de segundo plano da VM upstream.", it)
+            }
+    }
+
     /**
      * The original interpreter is intentionally not exposed as a runtime backend.
      * Its implementation and regression suite remain in droids2-original/native-tests.
