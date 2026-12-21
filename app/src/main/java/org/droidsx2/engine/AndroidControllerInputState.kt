@@ -61,7 +61,7 @@ internal class AndroidControllerInputState(
         val analogPressure = analogByDevice.values.maxOfOrNull { it[key] ?: 0 } ?: 0
         val pressure = if (digitallyPressed) maximumPressure else analogPressure
 
-        if (reportedPressure[key] == pressure) return null
+        if ((reportedPressure[key] ?: 0) == pressure) return null
         if (pressure > 0) {
             reportedPressure[key] = pressure
         } else {
