@@ -169,8 +169,8 @@ void testSystemLifecycle() {
           "system creates the IOP interpreter at its boot ROM vector");
     check(system.interpreter()->state().pc == 0xBFC00000U,
           "system initializes the EE program counter at the reset vector");
-    check(system.cop0()->readRegister(droidsx2::core::ps2::EeCop0::Random) == 47U,
-          "system initializes the EE COP0 register bank");
+    check(system.cop0()->readRegister(droidsx2::core::ps2::EeCop0::Random) == 0U,
+          "system initializes the EE COP0 register bank with the reference zeroed Random");
     std::uint32_t resetOpcode = 0;
     const auto resetFetch = system.memoryBus()->fetch32(0xBFC00000U, resetOpcode);
     check(resetFetch.succeeded() && resetOpcode == 0x2401002AU,
