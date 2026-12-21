@@ -31,7 +31,7 @@ object GameMediaSupport {
 
         // A query or fragment after the extension is still part of the path
         // passed to PCSX2 and can change its reader selection; bridge those URIs too.
-        if (sourceUri.endsWith(".$extension", ignoreCase = true)) return sourceUri
+        if (sourceUri.endsWith(".$extension")) return sourceUri
 
         val token = Base64.getUrlEncoder()
             .withoutPadding()
