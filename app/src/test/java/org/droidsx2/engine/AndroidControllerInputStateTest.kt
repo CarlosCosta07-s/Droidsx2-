@@ -11,7 +11,7 @@ class AndroidControllerInputStateTest {
 
         assertEquals(AndroidControllerInputState.Change(96, 32767), state.setDigital(10, 96, true))
         assertNull(state.setDigital(11, 96, true))
-        assertNull(state.removeDevice(10))
+        assertEquals(emptyList<AndroidControllerInputState.Change>(), state.removeDevice(10))
         assertEquals(
             listOf(AndroidControllerInputState.Change(96, 0)),
             state.removeDevice(11)
