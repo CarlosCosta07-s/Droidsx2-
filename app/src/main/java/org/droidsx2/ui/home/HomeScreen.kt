@@ -123,7 +123,7 @@ fun HomeScreen(
     onAddGame: () -> Unit,
     onRemoveGame: (GameEntry) -> Unit,
     onEditVirtualControls: () -> Unit,
-    onLaunch: (gameUri: String?) -> Unit
+    onLaunch: (gameUri: String?, gameFileName: String?) -> Unit
 ) {
     var tab by rememberSaveable { mutableStateOf(HomeTab.Games) }
     var selected by rememberSaveable { mutableIntStateOf(if (games.isNotEmpty()) 1 else 0) }
@@ -144,13 +144,13 @@ fun HomeScreen(
     fun primaryAction() {
         when (tile) {
             Tile.Bios -> {
-                if (biosFile != null && engineAvailable) onLaunch(null) else tab = HomeTab.Settings
+                if (biosFile != null && engineAvailable) onLaunch(null, null) else tab = HomeTab.Settings
             }
             is Tile.Game -> {
                 if (biosFile != null && engineAvailable &&
                     GameMediaSupport.isLaunchable(tile.entry.fileName, tile.entry.uri)
                 ) {
-                    onLaunch(tile.entry.uri)
+                    onLaunch(tile.entry.uri, tile.entry.fileName)
                 } else if (biosFile == null || !engineAvailable) {
                     tab = HomeTab.Settings
                 }
@@ -343,7 +343,7 @@ private fun GamesTab(
     onOpenSettings: () -> Unit,
     onAddGame: () -> Unit,
     onRemoveGame: (GameEntry) -> Unit,
-    onLaunch: (String?) -> Unit,
+    onLaunch: (String?, String?) -> Unit,
     onPrimary: () -> Unit
 ) {
     val tile = tiles[index]
@@ -503,7 +503,7 @@ private fun Hero(
     onOpenSettings: () -> Unit,
     onAddGame: () -> Unit,
     onRemoveGame: (GameEntry) -> Unit,
-    onLaunch: (String?) -> Unit
+    onLaunch: (String?, String?) -> Unit
 ) {
     val ready = biosFile != null && engineAvailable
 
@@ -583,7 +583,7 @@ private fun Hero(
             when (tile) {
                 Tile.Bios -> {
                     if (ready) {
-                        Ps2PillButton("INICIAR BIOS", onClick = { onLaunch(null) }, height = h, icon = PsSymbol.Cross)
+                        Ps2PillButton("INICIAR BIOS", onClick = { onLaunch(null, null) }, height = h, icon = PsSymbol.Cross)
                     }
                     Ps2PillButton(
                         "AJUSTES",
@@ -597,7 +597,7 @@ private fun Hero(
                     if (ready && launchable) {
                         Ps2PillButton(
                             "JOGAR",
-                            onClick = { onLaunch(tile.entry.uri) },
+                            onClick = { onLaunch(tile.entry.uri, tile.entry.fileName) },
                             height = h,
                             icon = PsSymbol.Cross
                         )
