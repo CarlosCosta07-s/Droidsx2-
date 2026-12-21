@@ -9,6 +9,7 @@ import android.view.Surface;
 
 import org.droidsx2.engine.AndroidRumbleFeedback;
 import org.droidsx2.engine.NativeBridge;
+import org.droidsx2.engine.NativeSession;
 import org.libsdl.app.Droidsx2SDLBridge;
 
 import java.io.File;
@@ -138,7 +139,8 @@ public final class NativeApp {
 
     /** Called by native code from the VM thread. */
     public static void vmSetPaused(boolean paused) {
-        // NativeSession owns Compose state and updates it when the user requests pause/resume.
+        // Reflect only the state confirmed by VMManager, not the user's request.
+        NativeSession.INSTANCE.onNativePausedChanged(paused);
     }
 
     /** Called by native IOP rumble callbacks; the Android router handles thread affinity. */
