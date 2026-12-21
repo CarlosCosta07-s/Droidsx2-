@@ -178,6 +178,14 @@ else()
     string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeSelectTlbWriteIndex" _tlb_index_select_declaration)
     if(_tlb_index_select_declaration EQUAL -1)
         set(_droids2_cache_key_declaration "extern \"C\" bool Droidsx2RuntimeBuildTlbCacheKey(u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);")
+        string(FIND "${_droids2_cop0_source}" "${_droids2_cache_key_declaration}" _droids2_cache_key_declaration_position)
+        if(_droids2_cache_key_declaration_position EQUAL -1)
+            set(_droids2_cache_key_declaration "extern \"C\" bool Droidsx2RuntimeBuildTlbCacheKey(\n    u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);")
+            string(FIND "${_droids2_cop0_source}" "${_droids2_cache_key_declaration}" _droids2_cache_key_declaration_position)
+        endif()
+        if(_droids2_cache_key_declaration_position EQUAL -1)
+            message(FATAL_ERROR "Droidsx2 COP0 migration: cache key declaration was not found.")
+        endif()
         string(REPLACE "${_droids2_cache_key_declaration}"
             "${_droids2_cache_key_declaration}\nextern \"C\" bool Droidsx2RuntimeSelectTlbWriteIndex(bool useRandom, u32* outputIndex);"
             _droids2_cop0_source "${_droids2_cop0_source}")
@@ -511,7 +519,7 @@ set(_droids2_new_tlbwi [=[
 			j = cpuRegs.CP0.n.Index & 0x3f;
 			if (j > 47)
 			{
-				Console.Warning("TLBWI with index > 47! (%d)", j);
+				Console.Warning("TLBWI with index > 47! (%d)", static_cast<int>(j));
 				return;
 			}
 		}
@@ -548,7 +556,7 @@ set(_droids2_new_tlbwr [=[
 			j = cpuRegs.CP0.n.Random & 0x3f;
 			if (j > 47)
 			{
-				Console.Warning("TLBWR with random > 47! (%d)", j);
+				Console.Warning("TLBWR with random > 47! (%d)", static_cast<int>(j));
 				return;
 			}
 		}
