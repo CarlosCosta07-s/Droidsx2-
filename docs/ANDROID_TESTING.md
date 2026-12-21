@@ -51,12 +51,18 @@ Para CHD, CSO e ZSO, o aplicativo preserva o URI SAF original e cria internament
 
 ## O que validar no aparelho
 
+### Resultado já observado
+
+Em 21/12/2026, o usuário confirmou em aparelho real que **Scooby-Doo! First Frights** iniciou e exibiu a tela de créditos iniciais. Isso valida um primeiro boot de jogo e a apresentação de vídeo nesse teste específico. Não comprova gameplay completo, áudio, estabilidade prolongada, bom desempenho ou compatibilidade com outros títulos.
+
+A tela de jogo agora expõe os FPS medidos pelo próprio núcleo. O ajuste experimental ADPF fica desativado por padrão e pode ser ativado em Ajustes; ele só atua em Android 13 ou superior e não garante aumento de FPS.
+
 O aplicativo usa a VM Android/ARM64 integrada ao Droidsx2, com o hardware PS2 e o host Android fornecidos pelo submódulo ARMSX2/PCSX2. A superfície Android é entregue ao renderer GS; a ponte de entrada atende controles virtuais e controles físicos compatíveis; o host SDL3 participa da integração Android.
 
 Ainda é necessário validar em aparelho real, separadamente:
 
 - Inicialização da BIOS até o menu do sistema.
-- Primeiro frame renderizado pelo GS e estabilidade de vídeo.
+- Continuidade da renderização GS além da tela inicial de créditos e estabilidade de vídeo.
 - Saída de áudio e sincronização.
 - Inicialização de jogos em cada formato.
 - Funcionamento de controles virtuais, controles físicos e vibração.
