@@ -75,6 +75,7 @@ Prioridade inicial: estado da CPU, decodificação/execução, memória, TLB, CO
 ### Etapa 2 — IOP/R3000A
 
 - [x] Memória IOP e primeira fatia do interpretador próprio.
+- [x] Criar uma ligação de COP0 sem banco duplicado: `EeCop0` pode operar diretamente sobre os arrays de registradores/performance e os contadores de ciclo pertencentes ao runtime ativo; teste nativo confirma que leituras/escritas alteram a mesma memória do host.
 - [ ] Completar ISA, exceções, timers, IRQs, hardware page e DMA IOP.
 - [ ] Integrar o IOP próprio com SIF/DMA e EE sem manter estados paralelos.
 - [ ] Substituir o R3000A upstream no caminho ativo.

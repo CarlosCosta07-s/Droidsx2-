@@ -3,6 +3,7 @@
 #include "droidsx2/core/ps2/ee_tlb.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 
 namespace droidsx2::core::ps2 {
@@ -104,6 +105,24 @@ public:
     };
 
     EeCop0() = default;
+    EeCop0(const EeCop0&) = delete;
+    EeCop0& operator=(const EeCop0&) = delete;
+
+    /**
+     * Bind the component to the live CPU register/cycle storage.
+     *
+     * This is the migration seam used by the Android gameplay runtime: the
+     * caller supplies its single authoritative COP0/performance/cycle banks.
+     * The default constructor still owns storage for isolated native tests.
+     */
+    bool bindExternalState(
+        std::uint32_t* registers,
+        std::size_t registerCount,
+        std::uint32_t* performanceRegisters,
+        std::size_t performanceRegisterCount,
+        std::uint64_t* eeCycles,
+        std::uint64_t* lastCop0Cycle,
+        std::uint64_t* lastPerformanceCycles) noexcept;
 
     void reset() noexcept;
     std::uint32_t readRegister(std::uint8_t index) const noexcept;
@@ -114,6 +133,8 @@ public:
     /** MTC0 rd=25 selectors, including the reference's ignored PCCR aliases. */
     bool writePerformanceRegister(std::uint8_t selector, std::uint32_t value) noexcept;
     bool writeRegister(std::uint8_t index, std::uint32_t value) noexcept;
+    /** Updates performance counters at the host EE event-test boundary. */
+    void updatePerformanceCountersForScheduler() noexcept;
     /** Advances the provisional EE clock and evaluates the reference Count/Compare timer rule. */
     void advanceCycles(std::uint64_t cycles) noexcept;
 
@@ -152,12 +173,20 @@ private:
     void updateCount(bool forceMinimumOneCycle) noexcept;
     void updatePerformanceCounters() noexcept;
 
-    std::array<std::uint32_t, kRegisterCount> registers_{};
-    std::uint64_t eeCycles_ = 0U;
-    std::uint64_t lastCop0Cycle_ = 0U;
-    std::uint32_t performanceControl_ = 0U;
-    std::array<std::uint32_t, 2> performanceCounters_{};
-    std::array<std::uint64_t, 2> lastPerformanceCycle_{};
+    std::array<std::uint32_t, kRegisterCount> ownedRegisters_{};
+    std::uint32_t* registers_ = ownedRegisters_.data();
+
+    // PCCR/PCR0/PCR1 occupy the first three words of the host PERF bank.
+    // The fourth word is reserved by the upstream CPU structure.
+    std::array<std::uint32_t, 3> ownedPerformanceRegisters_{};
+    std::uint32_t* performanceRegisters_ = ownedPerformanceRegisters_.data();
+
+    std::uint64_t ownedEeCycles_ = 0U;
+    std::uint64_t* eeCycles_ = &ownedEeCycles_;
+    std::uint64_t ownedLastCop0Cycle_ = 0U;
+    std::uint64_t* lastCop0Cycle_ = &ownedLastCop0Cycle_;
+    std::array<std::uint64_t, 2> ownedLastPerformanceCycle_{};
+    std::uint64_t* lastPerformanceCycle_ = ownedLastPerformanceCycle_.data();
     EeTlb tlb_{};
 };
 

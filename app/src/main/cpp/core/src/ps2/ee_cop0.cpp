@@ -34,13 +34,44 @@ bool performanceEventCountsCycles(std::uint32_t event) noexcept {
 }
 }
 
+bool EeCop0::bindExternalState(
+    std::uint32_t* registers,
+    std::size_t registerCount,
+    std::uint32_t* performanceRegisters,
+    std::size_t performanceRegisterCount,
+    std::uint64_t* eeCycles,
+    std::uint64_t* lastCop0Cycle,
+    std::uint64_t* lastPerformanceCycles) noexcept {
+    if (registers == nullptr || registerCount < kRegisterCount ||
+        performanceRegisters == nullptr || performanceRegisterCount < 3U ||
+        eeCycles == nullptr || lastCop0Cycle == nullptr ||
+        lastPerformanceCycles == nullptr) {
+        return false;
+    }
+
+    registers_ = registers;
+    performanceRegisters_ = performanceRegisters;
+    eeCycles_ = eeCycles;
+    lastCop0Cycle_ = lastCop0Cycle;
+    lastPerformanceCycle_ = lastPerformanceCycles;
+    return true;
+}
+
+void EeCop0::updatePerformanceCountersForScheduler() noexcept {
+    updatePerformanceCounters();
+}
+
 void EeCop0::reset() noexcept {
-    registers_.fill(0U);
-    eeCycles_ = 0U;
-    lastCop0Cycle_ = 0U;
-    performanceControl_ = 0U;
-    performanceCounters_.fill(0U);
-    lastPerformanceCycle_.fill(0U);
+    for (std::uint32_t index = 0U; index < kRegisterCount; ++index) {
+        registers_[index] = 0U;
+    }
+    *eeCycles_ = 0U;
+    *lastCop0Cycle_ = 0U;
+    performanceRegisters_[0] = 0U;
+    performanceRegisters_[1] = 0U;
+    performanceRegisters_[2] = 0U;
+    lastPerformanceCycle_[0] = 0U;
+    lastPerformanceCycle_[1] = 0U;
     registers_[Status] = 0x70400004U;
     registers_[Config] = 0x00000440U;
     registers_[Prid] = kEeProcessorId;
@@ -52,27 +83,28 @@ std::uint32_t EeCop0::readRegister(std::uint8_t index) const noexcept {
         return 0U;
     }
     if (index == PerfCnt) {
-        return performanceControl_;
+        return performanceRegisters_[0];
     }
     return registers_[index];
 }
 
 void EeCop0::updateCount(bool forceMinimumOneCycle) noexcept {
-    std::uint64_t elapsed = eeCycles_ - lastCop0Cycle_;
+    std::uint64_t elapsed = *eeCycles_ - *lastCop0Cycle_;
     if (elapsed == 0U && forceMinimumOneCycle) {
         // The Android/PCSX2 reference advances Count by at least one on MFC0,
         // even when two reads occur within the same published CPU cycle.
         elapsed = 1U;
     }
     registers_[Count] += static_cast<std::uint32_t>(elapsed);
-    lastCop0Cycle_ = eeCycles_;
+    *lastCop0Cycle_ = *eeCycles_;
 }
 
 void EeCop0::updatePerformanceCounters() noexcept {
     const std::uint32_t status = registers_[Status];
     if ((status & kStatusErl) != 0U ||
-        (performanceControl_ & kPerformanceCounterEnable) == 0U) {
-        lastPerformanceCycle_.fill(eeCycles_);
+        (performanceRegisters_[0] & kPerformanceCounterEnable) == 0U) {
+        lastPerformanceCycle_[0] = *eeCycles_;
+        lastPerformanceCycle_[1] = *eeCycles_;
         return;
     }
 
@@ -88,35 +120,36 @@ void EeCop0::updatePerformanceCounters() noexcept {
         (exl ? (1U << 11U) : 0U);
 
     const std::uint32_t event0 =
-        (performanceControl_ >> kPerformanceCounter0EventShift) &
+        (performanceRegisters_[0] >> kPerformanceCounter0EventShift) &
         kPerformanceEventMask;
     const std::uint32_t event1 =
-        (performanceControl_ >> kPerformanceCounter1EventShift) &
+        (performanceRegisters_[0] >> kPerformanceCounter1EventShift) &
         kPerformanceEventMask;
 
-    if ((performanceControl_ & counter0ModeMask) != 0U &&
+    if ((performanceRegisters_[0] & counter0ModeMask) != 0U &&
         performanceEventCountsCycles(event0)) {
         std::uint32_t elapsed =
-            static_cast<std::uint32_t>(eeCycles_ - lastPerformanceCycle_[0]);
+            static_cast<std::uint32_t>(*eeCycles_ - lastPerformanceCycle_[0]);
         // The reference guarantees a non-zero increment on an MFC0/MTC0
         // update even when no scheduler cycle has elapsed.
         if (elapsed == 0U) {
             elapsed = 1U;
         }
-        performanceCounters_[0] += elapsed;
+        performanceRegisters_[1] += elapsed;
     }
 
-    if ((performanceControl_ & counter1ModeMask) != 0U &&
+    if ((performanceRegisters_[0] & counter1ModeMask) != 0U &&
         performanceEventCountsCycles(event1)) {
         std::uint32_t elapsed =
-            static_cast<std::uint32_t>(eeCycles_ - lastPerformanceCycle_[1]);
+            static_cast<std::uint32_t>(*eeCycles_ - lastPerformanceCycle_[1]);
         if (elapsed == 0U) {
             elapsed = 1U;
         }
-        performanceCounters_[1] += elapsed;
+        performanceRegisters_[2] += elapsed;
     }
 
-    lastPerformanceCycle_.fill(eeCycles_);
+    lastPerformanceCycle_[0] = *eeCycles_;
+    lastPerformanceCycle_[1] = *eeCycles_;
 }
 
 std::uint32_t EeCop0::readPerformanceRegister(std::uint8_t selector) noexcept {
@@ -131,8 +164,8 @@ std::uint32_t EeCop0::readPerformanceRegister(std::uint8_t selector) noexcept {
     }
 
     updatePerformanceCounters();
-    return (selector & 2U) == 0U ? performanceCounters_[0]
-                                : performanceCounters_[1];
+    return (selector & 2U) == 0U ? performanceRegisters_[1]
+                                : performanceRegisters_[2];
 }
 
 bool EeCop0::writePerformanceRegister(
@@ -147,16 +180,16 @@ bool EeCop0::writePerformanceRegister(
             return true;
         }
         updatePerformanceCounters();
-        performanceControl_ = value;
+        performanceRegisters_[0] = value;
         return true;
     }
 
     if ((selector & 2U) == 0U) {
-        performanceCounters_[0] = value;
-        lastPerformanceCycle_[0] = eeCycles_;
+        performanceRegisters_[1] = value;
+        lastPerformanceCycle_[0] = *eeCycles_;
     } else {
-        performanceCounters_[1] = value;
-        lastPerformanceCycle_[1] = eeCycles_;
+        performanceRegisters_[2] = value;
+        lastPerformanceCycle_[1] = *eeCycles_;
     }
     return true;
 }
@@ -165,14 +198,18 @@ std::uint32_t EeCop0::readRegisterForCpu(std::uint8_t index) noexcept {
     if (index == Count) {
         updateCount(true);
     }
-    return readRegister(index);
+    std::uint32_t value = readRegister(index);
+    if (index == Status) {
+        value &= 0xF0C79C1FU;
+    }
+    return value;
 }
 
 void EeCop0::advanceCycles(std::uint64_t cycles) noexcept {
     if (cycles == 0U) {
         return;
     }
-    eeCycles_ += cycles;
+    *eeCycles_ += cycles;
 
     const std::uint32_t status = registers_[Status];
 
@@ -202,7 +239,7 @@ bool EeCop0::writeRegister(std::uint8_t index, std::uint32_t value) noexcept {
     switch (index) {
     case Count:
         registers_[Count] = value;
-        lastCop0Cycle_ = eeCycles_;
+        *lastCop0Cycle_ = *eeCycles_;
         return true;
     case Status:
         // Close the current interval using the old privilege/EXL state before

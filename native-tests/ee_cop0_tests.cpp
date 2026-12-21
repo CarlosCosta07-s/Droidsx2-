@@ -84,6 +84,70 @@ void testPerformanceCountersCountReferenceEventModesAndWrap() {
           "PCR0 wraps at 32 bits after exactly three elapsed cycles");
 }
 
+void testEeCop0BindsToLiveRuntimeState() {
+    using namespace droidsx2::core::ps2;
+
+    std::array<std::uint32_t, EeCop0::kRegisterCount> cpuRegisters{};
+    std::array<std::uint32_t, 4> performanceRegisters{};
+    std::uint64_t eeCycles = 100U;
+    std::uint64_t lastCop0Cycle = 100U;
+    std::array<std::uint64_t, 2> lastPerformanceCycles{100U, 100U};
+
+    EeCop0 cop0;
+    check(cop0.bindExternalState(
+              cpuRegisters.data(), cpuRegisters.size(),
+              performanceRegisters.data(), performanceRegisters.size(),
+              &eeCycles, &lastCop0Cycle, lastPerformanceCycles.data()),
+          "bind COP0 to the host CPU's authoritative register and cycle banks");
+
+    check(cop0.writeRegister(EeCop0::Status, 0x12345678U),
+          "write Status through the externally bound COP0");
+    check(cpuRegisters[EeCop0::Status] == 0x12345678U,
+          "Status writes update the host CPU register bank directly");
+
+    check(cop0.writeRegister(EeCop0::Config, 0xFFFFFFFFU),
+          "write Config through the externally bound COP0");
+    check(cpuRegisters[EeCop0::Config] == 0xFFFFF47FU,
+          "Config normalization is visible in the live host register bank");
+
+    cpuRegisters[EeCop0::Status] = 0xFFFFFFFFU;
+    check(cop0.readRegisterForCpu(EeCop0::Status) == 0xF0C79C1FU,
+          "MFC0 Status applies the reference read mask to the shared register bank");
+
+    cpuRegisters[EeCop0::Status] = 0U;
+    cpuRegisters[EeCop0::Count] = 10U;
+    eeCycles = 125U;
+    check(cop0.readRegisterForCpu(EeCop0::Count) == 35U,
+          "MFC0 Count uses the host EE cycle clock and the shared Count register");
+    check(lastCop0Cycle == 125U,
+          "MFC0 Count updates the host's lastCOP0Cycle baseline in place");
+
+    check(cop0.writeRegister(EeCop0::Count, 0xFFFFFFFEU),
+          "MTC0 Count writes the shared Count register");
+    check(cpuRegisters[EeCop0::Count] == 0xFFFFFFFEU &&
+              lastCop0Cycle == eeCycles,
+          "MTC0 Count updates both the live register and shared timing baseline");
+
+    check(cop0.writePerformanceRegister(0U,
+              (1U << 31U) | (1U << 2U) | (1U << 5U)),
+          "MTC0 PCCR updates the external performance bank");
+    check(performanceRegisters[0] ==
+              ((1U << 31U) | (1U << 2U) | (1U << 5U)),
+          "PCCR value is stored in the host performance register bank");
+    eeCycles += 8U;
+    check(cop0.readPerformanceRegister(1U) == 8U,
+          "MFC0 PCR0 counts from the host cycle source");
+    check(performanceRegisters[1] == 8U &&
+              lastPerformanceCycles[0] == eeCycles,
+          "PCR0 and its last-cycle baseline update in the shared host state");
+
+    check(!cop0.bindExternalState(
+              nullptr, cpuRegisters.size(),
+              performanceRegisters.data(), performanceRegisters.size(),
+              &eeCycles, &lastCop0Cycle, lastPerformanceCycles.data()),
+          "reject an invalid external register-bank binding");
+}
+
 void testPerformanceCountersApplyMinimumOnlyForZeroElapsedCycles() {
     using namespace droidsx2::core::ps2;
     constexpr std::uint32_t kPccr =
@@ -753,6 +817,7 @@ void testCompareTimerHonorsMaskAndReferencePollingWindow() {
 }
 
 int main() {
+    testEeCop0BindsToLiveRuntimeState();
     testPerformanceCountersApplyMinimumOnlyForZeroElapsedCycles();
     testPerformanceCountersCloseIntervalsBeforeExceptionLevelChanges();
     testHardwareInterruptCauseTracksCurrentDeviceLines();
