@@ -1,88 +1,77 @@
 # Teste do Droidsx2 no Android
 
-## Build de teste disponível
+## Build de teste
 
-- Commit: `d16e530872ea4cf8aedf6010f63020c47035c419`
-- Workflow: [Android build — 18/12/2026](https://github.com/CarlosCosta07-s/Droidsx2-/actions/runs/50403746763)
-- Artefato: `droidsx2-android-arm64-debug`
-- Conteúdo: `app-debug.apk`, dentro do ZIP do artefato.
-- Estado do CI nesta atualização: os testes nativos passaram; a compilação Android Debug/Release ainda está em andamento. O ZIP do APK aparecerá na seção **Artifacts** quando o workflow terminar com sucesso.
-- Retenção configurada no workflow: 7 dias após a publicação do artefato.
+O Droidsx2 é distribuído para teste somente em Android ARM64 (`arm64-v8a`). O workflow gera APKs Debug e Release; o artefato publicado para instalação é o APK Debug.
 
-## Requisitos do aparelho
+- Workflow mais recente desta atualização: [Android build — execução 50723373027](https://github.com/CarlosCosta07-s/Droidsx2-/actions/runs/50723373027).
+- Artefato: `droidsx2-android-arm64-debug`.
+- Arquivo dentro do ZIP: `app-debug.apk`.
+- O artefato só aparece em **Artifacts** depois que o workflow termina com sucesso.
+- Retenção configurada: 7 dias.
+
+Uma execução concluída com sucesso comprova compilação e testes automatizados, não compatibilidade completa nem funcionamento em todos os aparelhos.
+
+## Requisitos
 
 - Android 10 (API 29) ou posterior.
-- CPU e sistema Android de 64 bits ARM64 (`arm64-v8a`).
-- Espaço livre para baixar o ZIP, extrair o APK e instalar o aplicativo.
-- Uma BIOS de PS2 obtida legalmente pelo próprio usuário.
+- Sistema e processador ARM64 (`arm64-v8a`).
+- Espaço livre para baixar o ZIP, extrair o APK e instalar.
+- BIOS de PS2 e imagens de jogos obtidas legalmente pelo próprio usuário.
 
-Esta build não tem suporte a x86/x86-64 e não é uma versão para PC.
+Não há build para Windows, Linux ou Android x86 nesta configuração.
 
-## Instalar
+## Instalação
 
-1. Abra o link do workflow acima.
-2. Na seção **Artifacts**, toque em `droidsx2-android-arm64-debug` para baixar o ZIP.
-3. Extraia o ZIP e localize `app-debug.apk`.
-4. Abra o APK no Android e conclua a instalação pelo instalador do sistema.
-5. Abra o Droidsx2.
+1. Abra o workflow acima e confirme que a execução terminou com sucesso.
+2. Em **Artifacts**, baixe `droidsx2-android-arm64-debug`.
+3. Extraia o ZIP e instale `app-debug.apk`.
+4. Abra o Droidsx2.
 
-O artefato é uma build Debug para testes, não uma versão pública estável ou assinada para distribuição.
+A build Debug é destinada a testes. Ela não é uma versão pública estável.
 
-## Executar o diagnóstico da BIOS
+## Primeiro início
 
-1. Na tela inicial, entre em **AJUSTES**.
-2. Na área **BIOS do PlayStation 2**, toque em **IMPORTAR**.
-3. Selecione o arquivo de BIOS já extraído e obtido legalmente. O carregador espera uma imagem binária de 4 a 8 MiB; não selecione o ZIP compactado.
-4. Aguarde a confirmação de cópia para o armazenamento privado do aplicativo.
-5. Volte para **JOGOS**, selecione **Menu do sistema** e toque em **TESTAR BIOS**.
-6. Aguarde o diagnóstico limitado do EE. O app executa até 250.000 instruções no worker Android, fora da thread da interface.
-7. A tela **DIAGNÓSTICO PARCIAL** apresenta o motivo da parada, a quantidade de instruções, PCs e, se ocorrer exceção, o opcode e os registradores relevantes.
+1. Abra **Ajustes** e importe uma BIOS própria. É possível selecionar a imagem diretamente ou um ZIP que contenha exatamente uma imagem candidata de BIOS.
+2. Volte à biblioteca. O item **Menu do sistema** inicia a BIOS sem montar um disco.
+3. Para testar um jogo, adicione a imagem à biblioteca e selecione o item correspondente.
+4. Para CHDs que dependem de outros arquivos CHD, abra **Ajustes** e selecione a pasta que contém os arquivos relacionados.
+5. Ao iniciar uma sessão, mantenha o aplicativo aberto enquanto o host Android/ARM64 prepara a VM e a superfície de vídeo.
 
-Uma parada por instrução não implementada ou exceção do EE pode acontecer nesta fase e é um resultado útil para depuração. Isso não significa, por si só, que a instalação do APK falhou. Uma mensagem **FALHA NO DIAGNÓSTICO** indica um problema de importação/inicialização ou um erro de execução que precisa ser investigado.
+A integração passa o URI persistente do seletor de documentos ao host nativo. O aplicativo verifica a permissão de leitura e se o provedor oferece busca aleatória, necessária para a leitura de setores. Se o provedor entregar um fluxo não pesquisável, copie a imagem para um local compatível e adicione-a novamente.
 
-## O que esta build permite testar
+## Formatos aceitos pela biblioteca Android
 
-- A instalação e abertura do APK no Android ARM64.
-- A importação de uma BIOS binária ou de um ZIP pelo seletor de documentos.
-- A inspeção das entradas do ZIP e a extração segura da única imagem candidata.
-- A cópia da BIOS extraída para a área privada do app.
-- A inicialização da memória, COP0, TLB e barramento do EE.
-- O lote diagnóstico do interpretador R5900 parcial.
-- A apresentação do resultado e a estabilidade do app após o lote.
-- O registro técnico no Android Logcat, tag `Droidsx2EE`.
+O fluxo atual habilita imagens com as extensões:
 
-## O que ainda não está pronto
+- Imagens planas: ISO, BIN, IMG, MDF e NRG.
+- Imagens comprimidas: CHD, CSO e ZSO.
 
-- Boot completo da BIOS/OSD.
-- Leitura de CD/DVD, ISO ou CHD pelo motor.
-- CPU IOP, VUs, GS e renderer de vídeo.
-- SPU2 e saída de áudio.
-- Controles de jogo e execução de jogos.
-- Chamadas às páginas ARM64 geradas. A cache executável RW→RX existe, mas o JIT continua desativado; o interpretador é o único backend executado.
+Para CHD, CSO e ZSO, o URI retornado pelo provedor também precisa preservar a extensão no final do endereço, pois o leitor nativo escolhe o formato por essa extensão. Um nome de arquivo visível correto não basta quando o provedor substitui o caminho por um identificador opaco.
 
-Adicionar uma imagem à biblioteca só testa o seletor e o catálogo. O arquivo de jogo não é aberto pelo motor nesta build. Por isso, os botões das imagens ficam indisponíveis até o subsistema CD/DVD existir.
+## O que validar no aparelho
 
-## Jogo homebrew recomendado para uma etapa posterior
+O aplicativo usa a VM Android/ARM64 integrada ao Droidsx2, com o hardware PS2 e o host Android fornecidos pelo submódulo ARMSX2/PCSX2. A superfície Android é entregue ao renderer GS; a ponte de entrada atende controles virtuais e controles físicos compatíveis; o host SDL3 participa da integração Android.
 
-**Tetris (PS2, versão inicial / tech demo)** é um bom primeiro alvo futuro por ser descrito pelo autor como uma conversão simples, sem áudio e com várias funções removidas. A página de recurso está no [PSX-Place](https://psx-place.com/resources/tetris.431/). A página informa que o teste original foi feito em um PS2 PAL e que o autor esperava compatibilidade com CD/DVD.
+Ainda é necessário validar em aparelho real, separadamente:
 
-Não tente usá-lo como prova de compatibilidade nesta build: o Droidsx2 ainda não implementa o carregador CD/DVD nem executa jogos. Guarde o homebrew para quando esse caminho estiver pronto. Evite baixar imagens comerciais de sites não autorizados.
+- Inicialização da BIOS até o menu do sistema.
+- Primeiro frame renderizado pelo GS e estabilidade de vídeo.
+- Saída de áudio e sincronização.
+- Inicialização de jogos em cada formato.
+- Funcionamento de controles virtuais, controles físicos e vibração.
+- Pausa, retomada e encerramento da sessão sem travar ou fechar o aplicativo.
+- Consumo de memória, temperatura e desempenho em sessões prolongadas.
 
-## Informações para relatar um teste
+Não interprete a presença do jogo na biblioteca ou o sucesso do build como prova de que ele é compatível. A compatibilidade deve ser registrada por jogo, aparelho e versão do Android.
 
-Ao enviar o resultado, inclua:
+## Diagnóstico e logs
 
-- Modelo do aparelho e versão do Android.
-- Se a instalação foi concluída.
-- Se a BIOS foi importada ou qual mensagem apareceu.
-- O texto exibido em **DIAGNÓSTICO PARCIAL** ou **FALHA NO DIAGNÓSTICO**.
-- Se o app fechou sozinho, travou ou permaneceu responsivo.
-
-Para obter o log completo com um computador conectado via ADB:
+Ao relatar uma falha, informe o modelo do aparelho, versão do Android, formato da imagem e a etapa em que o problema ocorreu. Copie a mensagem apresentada pelo aplicativo e, quando possível, os logs:
 
 ```bash
 adb logcat -c
-adb logcat -s Droidsx2EE Droidsx2Session
+adb logcat -v time -s Droidsx2Session Droidsx2Media SDL
 ```
 
-Não envie nem publique o arquivo da BIOS ou uma imagem de jogo protegida por direitos autorais.
+Não envie nem publique o arquivo da BIOS ou imagens de jogos protegidas por direitos autorais.
