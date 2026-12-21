@@ -138,11 +138,19 @@ bool EeTlb::buildMappingPlan(const EeTlbEntry& entry,
             return;
         }
 
+        // The pinned runtime computes eaddr as a 32-bit page index and loops
+        // only while addr < eaddr. If this addition wraps, that half publishes
+        // no pages; do not invent a circular range.
+        const std::uint32_t endPage = virtualPage + pagesPerHalf;
+        if (endPage <= virtualPage) {
+            return;
+        }
+
         EeTlbMappingRange& range = plan.ranges[plan.rangeCount++];
         range.virtualAddress = virtualPage << 12U;
         range.physicalAddress =
             (entryLoPfn(entryLo) & ~pageMask) << 12U;
-        range.pageCount = pagesPerHalf;
+        range.pageCount = endPage - virtualPage;
     };
 
     // Each range is a contiguous sequence of 4 KiB pages. Consumers must

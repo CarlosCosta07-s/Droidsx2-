@@ -88,6 +88,26 @@ void testBasePageMaskAndEmptyEntry() {
           "invalid halves do not create virtual page mappings");
 }
 
+void testVirtualPageRangeDoesNotWrapAtFourGiB() {
+    using namespace droidsx2::core::ps2;
+
+    EeTlbEntry entry{};
+    entry.pageMask = 0x00006000U; // Four 4 KiB pages per half.
+    entry.entryHi = 0xFFFF8000U; // Last 32 KiB pair in the 32-bit address space.
+    entry.entryLo0 = (0x00100U << 6U) | (1U << 1U);
+    entry.entryLo1 = (0x00200U << 6U) | (1U << 1U);
+
+    EeTlbMappingPlan plan{};
+    check(EeTlb::buildMappingPlan(entry, plan),
+          "top-of-address-space pair produces a mapping plan");
+    check(plan.virtualAddress == 0xFFFF8000U,
+          "VPN2 stays aligned at the highest pair");
+    check(plan.rangeCount == 1U &&
+              plan.ranges[0].virtualAddress == 0xFFFF8000U &&
+              plan.ranges[0].pageCount == 4U,
+          "half whose 32-bit end page wraps is omitted like the host iterator");
+}
+
 void testLargestSupportedPageMask() {
     using namespace droidsx2::core::ps2;
 
@@ -248,6 +268,7 @@ int main() {
     testInvalidHalfIsNotPublished();
     testBasePageMaskAndEmptyEntry();
     testLargestSupportedPageMask();
+    testVirtualPageRangeDoesNotWrapAtFourGiB();
     testScratchpadUsesSingleSixteenKiBMapping();
     testCachePlanMatchesCacheEntryContract();
     testCachePlanPreservesCBitWithoutValidityMasking();
