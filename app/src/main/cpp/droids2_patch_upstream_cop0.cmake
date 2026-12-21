@@ -10,14 +10,17 @@ if(NOT EXISTS "${_droids2_upstream_cop0}")
 endif()
 
 file(READ "${_droids2_upstream_cop0}" _droids2_cop0_source)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V3" _droids2_patch_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V4" _droids2_patch_marker)
 if(NOT _droids2_patch_marker EQUAL -1)
     message(STATUS "Droidsx2 COP0 migration patch already applied.")
     return()
 endif()
 string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V1" _droids2_previous_v1_marker)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V2" _droids2_previous_v2_marker)
-if(NOT _droids2_previous_v1_marker EQUAL -1 OR NOT _droids2_previous_v2_marker EQUAL -1)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V2" _droidsx2_previous_v2_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V3" _droids2_previous_v3_marker)
+if(NOT _droids2_previous_v1_marker EQUAL -1 OR
+   NOT _droidsx2_previous_v2_marker EQUAL -1 OR
+   NOT _droids2_previous_v3_marker EQUAL -1)
     set(_droids2_previous_patch_marker 0)
 else()
     set(_droids2_previous_patch_marker -1)
@@ -51,7 +54,7 @@ set(_droids2_new_includes [=[
 #include "Common.h"
 #include "COP0.h"
 
-// DROIDSX2_COP0_MIGRATION_V3
+// DROIDSX2_COP0_MIGRATION_V4
 extern "C" bool Droidsx2RuntimeBindCop0(
     u32* registers, u32* performanceRegisters,
     u64* eeCycles, u64* lastCop0Cycle, u64* lastPerformanceCycles);
@@ -64,6 +67,7 @@ extern "C" bool Droidsx2RuntimeReadTlbEntry(
     u32 index, u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1);
 extern "C" void Droidsx2RuntimeProbeTlb(const u32* entryWords, u32 entryCount);
 extern "C" void Droidsx2RuntimeNormalizeTlbEntry(u32* entryLo0, u32* entryLo1);
+extern "C" u32 Droidsx2RuntimeReturnFromException();
 
 static bool Droidsx2BindRuntimeCop0()
 {
@@ -101,9 +105,18 @@ else()
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V1" "DROIDSX2_COP0_MIGRATION_V3"
+    string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeReturnFromException" _eret_declaration)
+    if(_eret_declaration EQUAL -1)
+        string(REPLACE "${_droids2_previous_declaration}"
+            "${_droids2_previous_declaration}\\nextern \"C\" u32 Droidsx2RuntimeReturnFromException();"
+            _droids2_cop0_source "${_droids2_cop0_source}")
+    endif()
+
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V1" "DROIDSX2_COP0_MIGRATION_V4"
         _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V2" "DROIDSX2_COP0_MIGRATION_V3"
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V2" "DROIDSX2_COP0_MIGRATION_V4"
+        _droids2_cop0_source "${_droids2_cop0_source}")
+    string(REPLACE "DROIDSX2_COP0_MIGRATION_V3" "DROIDSX2_COP0_MIGRATION_V4"
         _droids2_cop0_source "${_droids2_cop0_source}")
 endif()
 
@@ -226,6 +239,29 @@ _droids2_replace_between(
     "\n\tvoid MFC0()"
     "${_droids2_new_tlbp}"
     "TLBP")
+
+set(_droids2_new_eret [=[
+		if (Droidsx2BindRuntimeCop0())
+		{
+			cpuRegs.pc = Droidsx2RuntimeReturnFromException();
+		}
+		else if (cpuRegs.CP0.n.Status.b.ERL)
+		{
+			cpuRegs.pc = cpuRegs.CP0.n.ErrorEPC;
+			cpuRegs.CP0.n.Status.b.ERL = 0;
+		}
+		else
+		{
+			cpuRegs.pc = cpuRegs.CP0.n.EPC;
+			cpuRegs.CP0.n.Status.b.EXL = 0;
+		}
+]=])
+_droids2_replace_between(
+    _droids2_cop0_source
+    "\\t\\tif (cpuRegs.CP0.n.Status.b.ERL)\\n\\t\\t{"
+    "\\n\\t\\tcpuUpdateOperationMode();"
+    "${_droids2_new_eret}"
+    "ERET")
 
 set(_droids2_new_mfc0 [=[
     void MFC0()
