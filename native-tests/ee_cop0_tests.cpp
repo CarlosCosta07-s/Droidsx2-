@@ -584,6 +584,46 @@ void testCompareTimerRaisesEeInterruptAtTheReferenceWindow() {
           "timer IP7 remains visible in Cause after exception entry");
 }
 
+void testCountAndCompareAdvanceWhileGlobalInterruptsAreMasked() {
+    using namespace droidsx2::core::ps2;
+
+    EeCop0 cop0;
+    cop0.reset();
+    cop0.writeRegister(EeCop0::Status, EeCop0::kStatusTimerInterruptEnable);
+    cop0.writeRegister(EeCop0::Compare, 3U);
+
+    cop0.advanceCycles(2U);
+    check(cop0.readRegister(EeCop0::Count) == 2U,
+          "EE Count advances while global IE/EIE interrupt acceptance is disabled");
+    check((cop0.readRegister(EeCop0::Cause) &
+               EeCop0::kCauseTimerInterrupt) == 0U,
+          "timer request remains clear before the Compare value");
+
+    cop0.advanceCycles(1U);
+    check(cop0.readRegister(EeCop0::Count) == 3U,
+          "EE Count reaches Compare without global interrupt enable bits");
+    check((cop0.readRegister(EeCop0::Cause) &
+               EeCop0::kCauseTimerInterrupt) != 0U,
+          "IM7 asserts the timer request even while global IE/EIE are masked");
+    check(!cop0.hardwareInterruptsEnabled(0U),
+          "a pending timer request is not accepted while IE/EIE are disabled");
+
+    cop0.writeRegister(EeCop0::Status,
+        EeCop0::kStatusTimerInterruptEnable |
+        EeCop0::kStatusInterruptEnable |
+        EeCop0::kStatusExtendedInterruptEnable);
+    check(cop0.hardwareInterruptsEnabled(0U),
+          "unmasking IE/EIE exposes the still-pending timer request");
+
+    EeCop0 exceptionLevel;
+    exceptionLevel.reset();
+    exceptionLevel.writeRegister(EeCop0::Status,
+        EeCop0::kStatusExl | EeCop0::kStatusErl);
+    exceptionLevel.advanceCycles(5U);
+    check(exceptionLevel.readRegister(EeCop0::Count) == 5U,
+          "EE Count continues advancing while EXL and ERL are set");
+}
+
 void testCompareTimerHonorsMaskAndReferencePollingWindow() {
     using namespace droidsx2::core::ps2;
     EeCop0 cop0;
@@ -626,6 +666,7 @@ int main() {
     testConfigWritePreservesFixedHardwareFields();
     testCountRegisterCycleAccountingAndWraparound();
     testCompareTimerRaisesEeInterruptAtTheReferenceWindow();
+    testCountAndCompareAdvanceWhileGlobalInterruptsAreMasked();
     testCompareTimerHonorsMaskAndReferencePollingWindow();
     testCacheModeNormalization();
     testCop0TlbInstructions();

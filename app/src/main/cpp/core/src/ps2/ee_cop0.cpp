@@ -180,16 +180,10 @@ void EeCop0::advanceCycles(std::uint64_t cycles) noexcept {
     eeCycles_ += cycles;
 
     const std::uint32_t status = registers_[Status];
-    // Match the currently used reference's timer event gate:
-    // IE=1, EIE=1, EXL=0 and ERL=0.
-    constexpr std::uint32_t kTimerEventGate =
-        kStatusInterruptEnable | kStatusExtendedInterruptEnable |
-        kStatusExl | kStatusErl;
-    if ((status & kTimerEventGate) !=
-            (kStatusInterruptEnable | kStatusExtendedInterruptEnable)) {
-        return;
-    }
 
+    // The reference advances Count in its EE event test independently of IE,
+    // EIE, EXL and ERL. Those bits gate interrupt acceptance, not the timer's
+    // clock. IM7 controls whether a Compare match asserts the timer request.
     updateCount(false);
     if ((status & kStatusTimerInterruptEnable) == 0U) {
         return;
