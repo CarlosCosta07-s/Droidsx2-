@@ -514,6 +514,21 @@ EeEretResult EeCop0::returnFromException() noexcept {
     return {true, false, registers_[Epc]};
 }
 
+bool EeCop0::externalInterruptsEnabledForStatus(
+    std::uint32_t status,
+    std::uint32_t interruptMask) noexcept {
+    const bool interruptTypeEnabled = (status & interruptMask) != 0U;
+    const bool globalInterruptsEnabled =
+        (status & (kStatusInterruptEnable | kStatusExtendedInterruptEnable)) ==
+        (kStatusInterruptEnable | kStatusExtendedInterruptEnable);
+    const bool exceptionLevelAllowsInterrupts =
+        (status & (kStatusExl | kStatusErl)) == 0U;
+
+    return interruptTypeEnabled &&
+           globalInterruptsEnabled &&
+           exceptionLevelAllowsInterrupts;
+}
+
 bool EeCop0::hardwareInterruptsEnabled(
     std::uint32_t pendingMask) const noexcept {
     const std::uint32_t status = registers_[Status];
@@ -529,13 +544,8 @@ bool EeCop0::hardwareInterruptsEnabled(
         return true;
     }
 
-    if ((status & (kStatusInterruptEnable | kStatusExtendedInterruptEnable)) !=
-            (kStatusInterruptEnable | kStatusExtendedInterruptEnable) ||
-        (status & (kStatusExl | kStatusErl)) != 0U) {
-        return false;
-    }
-
-    return (status & pendingMask & kHardwareInterruptMask) != 0U;
+    return externalInterruptsEnabledForStatus(
+        status, pendingMask & kHardwareInterruptMask);
 }
 
 EeExceptionResult EeCop0::enterHardwareInterrupt(
