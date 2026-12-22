@@ -20,11 +20,14 @@ class VirtualPadOutputStateTest {
     fun axisDirectionChangesReleaseTheOldSideAndPressTheNewSide() {
         val state = VirtualPadOutputState()
 
-        assertTrue(state.shouldDispatch(113, 16_000))
-        assertTrue(state.shouldDispatch(111, 0))
-        assertTrue(state.shouldDispatch(113, 0))
+        // Positive X: the right-side virtual key is pressed.
         assertTrue(state.shouldDispatch(111, 16_000))
-        assertFalse(state.shouldDispatch(111, 16_000))
+        assertFalse(state.shouldDispatch(113, 0))
+
+        // Cross through center, release the old side, then press the new side.
+        assertTrue(state.shouldDispatch(111, 0))
+        assertTrue(state.shouldDispatch(113, 16_000))
+        assertFalse(state.shouldDispatch(113, 16_000))
     }
 
     @Test
