@@ -31,6 +31,12 @@ public:
                        std::uint8_t width,
                        std::uint64_t value) noexcept;
 
+    static bool hasPendingCpuInterruptCause(
+        std::uint32_t status,
+        std::uint32_t mask) noexcept {
+        return (status & mask) != 0U;
+    }
+
     void raise(std::uint8_t source) noexcept;
     bool interruptPending() const noexcept {
         return (status_ & mask_ & kSourceMask) != 0U;
