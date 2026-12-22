@@ -1074,6 +1074,50 @@ void testCountAndCompareAdvanceWhileGlobalInterruptsAreMasked() {
           "EE Count continues advancing while EXL and ERL are set");
 }
 
+void testSchedulerTimerPollUsesTheHostCycleAndRegisterBanks() {
+    using namespace droidsx2::core::ps2;
+    std::array<std::uint32_t, EeCop0::kRegisterCount> registers{};
+    std::array<std::uint32_t, 4> performanceRegisters{};
+    std::uint64_t eeCycles = 200U;
+    std::uint64_t lastCop0Cycle = 100U;
+    std::array<std::uint64_t, 2> lastPerformanceCycles{200U, 200U};
+
+    EeCop0 cop0;
+    check(cop0.bindExternalState(
+              registers.data(), registers.size(),
+              performanceRegisters.data(), performanceRegisters.size(),
+              &eeCycles, &lastCop0Cycle, lastPerformanceCycles.data()),
+          "bind scheduler timer polling to the host's single COP0 state");
+
+    registers[EeCop0::Status] = EeCop0::kStatusTimerInterruptEnable;
+    registers[EeCop0::Count] = 10U;
+    registers[EeCop0::Compare] = 15U;
+    check(cop0.updateTimerAndShouldInterrupt(),
+          "scheduler timer poll reports a Compare match in the active window");
+    check(registers[EeCop0::Count] == 110U && lastCop0Cycle == 200U,
+          "scheduler timer poll advances Count from the authoritative host cycle baseline");
+    check(registers[EeCop0::Cause] == 0U,
+          "scheduler timer predicate does not dispatch or synthesize an exception");
+
+    registers[EeCop0::Status] = 0U;
+    registers[EeCop0::Count] = 2U;
+    registers[EeCop0::Compare] = 1U;
+    eeCycles = 250U;
+    check(!cop0.updateTimerAndShouldInterrupt(),
+          "scheduler timer poll respects IM7 when deciding whether to raise");
+    check(registers[EeCop0::Count] == 52U && lastCop0Cycle == 250U,
+          "Count still advances when IM7 is disabled");
+
+    registers[EeCop0::Status] = EeCop0::kStatusTimerInterruptEnable;
+    registers[EeCop0::Count] = 0U;
+    registers[EeCop0::Compare] = 10U;
+    eeCycles = 1'260U;
+    check(!cop0.updateTimerAndShouldInterrupt(),
+          "scheduler timer poll preserves the exclusive Compare plus 1000 boundary");
+    check(registers[EeCop0::Count] == 1'010U && lastCop0Cycle == 1'260U,
+          "expired Compare polling still synchronizes the host Count baseline");
+}
+
 void testCompareTimerHonorsMaskAndReferencePollingWindow() {
     using namespace droidsx2::core::ps2;
     EeCop0 cop0;
@@ -1122,6 +1166,7 @@ int main() {
     testCompareTimerRaisesEeInterruptAtTheReferenceWindow();
     testCountAndCompareAdvanceWhileGlobalInterruptsAreMasked();
     testCompareTimerHonorsMaskAndReferencePollingWindow();
+    testSchedulerTimerPollUsesTheHostCycleAndRegisterBanks();
     testCacheModeNormalization();
     testRuntimeTlbCacheModeNormalizationIsSideEffectFree();
     testCop0TlbWriteIndexSelection();
