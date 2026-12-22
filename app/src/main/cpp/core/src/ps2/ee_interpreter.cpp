@@ -1,4 +1,5 @@
 #include "droidsx2/core/ps2/ee_interpreter.hpp"
+#include "droidsx2/core/ps2/ee_integer_alu.hpp"
 
 #include <cstdint>
 #include <cstddef>
@@ -1744,10 +1745,10 @@ EeStepResult EeInterpreter::step() noexcept {
             writeGpr(state_, rd, signExtend32(static_cast<std::uint32_t>(difference)));
             break;
         }
-        case 0x24U: writeGpr(state_, rd, rsValue & rtValue); break; // AND
-        case 0x25U: writeGpr(state_, rd, rsValue | rtValue); break; // OR
-        case 0x26U: writeGpr(state_, rd, rsValue ^ rtValue); break; // XOR
-        case 0x27U: writeGpr(state_, rd, ~(rsValue | rtValue)); break; // NOR
+        case 0x24U: writeGpr(state_, rd, EeIntegerAlu::bitAnd(rsValue, rtValue)); break; // AND
+        case 0x25U: writeGpr(state_, rd, EeIntegerAlu::bitOr(rsValue, rtValue)); break; // OR
+        case 0x26U: writeGpr(state_, rd, EeIntegerAlu::bitXor(rsValue, rtValue)); break; // XOR
+        case 0x27U: writeGpr(state_, rd, EeIntegerAlu::bitNor(rsValue, rtValue)); break; // NOR
         case 0x28U: writeGpr(state_, rd, state_.sa); break; // MFSA
         case 0x29U: state_.sa = static_cast<std::uint32_t>(rsValue) & 0x0FU; break; // MTSA
         case 0x2AU: writeGpr(state_, rd, signedValue64(rsValue) < signedValue64(rtValue)); break; // SLT
@@ -1778,7 +1779,7 @@ EeStepResult EeInterpreter::step() noexcept {
             break;
         case 0x2CU: // DADD
         case 0x2DU: { // DADDU
-            const std::uint64_t sum = rsValue + rtValue;
+            const std::uint64_t sum = EeIntegerAlu::addUnsigned(rsValue, rtValue);
             if (function == 0x2CU && addOverflow64(rsValue, rtValue, sum)) {
                 return raiseException(EeExceptionCode::Overflow,
                                       instructionPc, inDelaySlot, instruction);
@@ -1788,7 +1789,7 @@ EeStepResult EeInterpreter::step() noexcept {
         }
         case 0x2EU: // DSUB
         case 0x2FU: { // DSUBU
-            const std::uint64_t difference = rsValue - rtValue;
+            const std::uint64_t difference = EeIntegerAlu::subtractUnsigned(rsValue, rtValue);
             if (function == 0x2EU && subOverflow64(rsValue, rtValue, difference)) {
                 return raiseException(EeExceptionCode::Overflow,
                                       instructionPc, inDelaySlot, instruction);
@@ -1906,11 +1907,10 @@ EeStepResult EeInterpreter::step() noexcept {
         writeGpr(state_, rt, rsValue < static_cast<std::uint64_t>(
             static_cast<std::int64_t>(immediate)));
         break;
-    case 0x0CU: writeGpr(state_, rt, rsValue & static_cast<std::uint16_t>(instruction)); break; // ANDI
-    case 0x0DU: writeGpr(state_, rt, rsValue | static_cast<std::uint16_t>(instruction)); break; // ORI
-    case 0x0EU: writeGpr(state_, rt, rsValue ^ static_cast<std::uint16_t>(instruction)); break; // XORI
-    case 0x0FU: writeGpr(state_, rt, signExtend32(
-        static_cast<std::uint32_t>(static_cast<std::uint16_t>(instruction)) << 16U)); break; // LUI
+    case 0x0CU: writeGpr(state_, rt, EeIntegerAlu::andImmediate(rsValue, static_cast<std::uint16_t>(instruction))); break; // ANDI
+    case 0x0DU: writeGpr(state_, rt, EeIntegerAlu::orImmediate(rsValue, static_cast<std::uint16_t>(instruction))); break; // ORI
+    case 0x0EU: writeGpr(state_, rt, EeIntegerAlu::xorImmediate(rsValue, static_cast<std::uint16_t>(instruction))); break; // XORI
+    case 0x0FU: writeGpr(state_, rt, EeIntegerAlu::loadUpperImmediate(static_cast<std::uint16_t>(instruction))); break; // LUI
     case 0x10U: { // COP0
         const std::uint8_t cop0Register = static_cast<std::uint8_t>(rd);
         if (rs == 0x00U) { // MFC0
@@ -2877,9 +2877,8 @@ EeStepResult EeInterpreter::step() noexcept {
         break;
     }
     case 0x19U: { // DADDIU
-        const std::uint64_t rhs = static_cast<std::uint64_t>(
-            static_cast<std::int64_t>(immediate));
-        writeGpr(state_, rt, rsValue + rhs);
+        writeGpr(state_, rt, EeIntegerAlu::addImmediateUnsigned(
+            rsValue, static_cast<std::uint16_t>(instruction)));
         break;
     }
 

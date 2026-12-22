@@ -125,3 +125,9 @@ target_link_libraries(droidsx2_ee_tlb_fastmem_cache_tests PRIVATE droids2-origin
 target_compile_features(droidsx2_ee_tlb_fastmem_cache_tests PRIVATE cxx_std_17)
 target_compile_options(droidsx2_ee_tlb_fastmem_cache_tests PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME droidsx2_ee_tlb_fastmem_cache_tests COMMAND droidsx2_ee_tlb_fastmem_cache_tests)
+
+add_executable(droidsx2_ee_integer_alu_tests ee_integer_alu_tests.cpp)
+target_link_libraries(droidsx2_ee_integer_alu_tests PRIVATE droids2-original)
+target_compile_features(droidsx2_ee_integer_alu_tests PRIVATE cxx_std_17)
+target_compile_options(droidsx2_ee_integer_alu_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME droidsx2_ee_integer_alu_tests COMMAND droidsx2_ee_integer_alu_tests)

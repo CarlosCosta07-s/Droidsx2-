@@ -16,6 +16,7 @@ if(NOT DROIDS2_ATTACH_SCHEDULED)
     include("${DROIDS2_CPP_SOURCE_DIR}/droids2_patch_upstream_cop0.cmake")
     include("${DROIDS2_CPP_SOURCE_DIR}/droids2_patch_upstream_interrupts.cmake")
     include("${DROIDS2_CPP_SOURCE_DIR}/droids2_patch_upstream_timer.cmake")
+    include("${DROIDS2_CPP_SOURCE_DIR}/droids2_patch_upstream_ee_alu.cmake")
 
     # add_subdirectory() cannot run from CMake's deferred-call phase. Declare
     # the original Droidsx2 target now; it remains isolated from the APK link.
@@ -41,6 +42,11 @@ if(NOT DROIDS2_ATTACH_SCHEDULED)
             "${ARMSX2_ROOT}/platforms/android/app/src/main/cpp/remote_play_upnp.cpp"
             "${DROIDS2_CPP_SOURCE_DIR}/droidsx2_jni.cpp"
             "${DROIDS2_CPP_SOURCE_DIR}/droidsx2_cop0_adapter.cpp"
+        )
+
+        # The active R5900 opcode handlers use the shared Droidsx2 ALU.
+        target_include_directories(PCSX2 PRIVATE
+            "${DROIDS2_CPP_SOURCE_DIR}/core/include"
         )
 
         target_include_directories(droids2-core PRIVATE
