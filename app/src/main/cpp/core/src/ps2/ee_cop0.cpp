@@ -205,28 +205,29 @@ std::uint32_t EeCop0::readRegisterForCpu(std::uint8_t index) noexcept {
     return value;
 }
 
+bool EeCop0::updateTimerAndShouldInterrupt() noexcept {
+    // Count advances at every EE event test, independently of IE, EIE, EXL
+    // and ERL. Those bits gate exception acceptance, not the timer clock.
+    updateCount(false);
+
+    if ((registers_[Status] & kStatusTimerInterruptEnable) == 0U) {
+        return false;
+    }
+
+    const std::uint32_t count = registers_[Count];
+    const std::uint32_t compare = registers_[Compare];
+    // Preserve the pinned runtime's polling window. The general EE cycle
+    // model is still provisional (one cycle per interpreter step).
+    return count >= compare &&
+           count < compare + kTimerCompareWindowCycles;
+}
+
 void EeCop0::advanceCycles(std::uint64_t cycles) noexcept {
     if (cycles == 0U) {
         return;
     }
     *eeCycles_ += cycles;
-
-    const std::uint32_t status = registers_[Status];
-
-    // The reference advances Count in its EE event test independently of IE,
-    // EIE, EXL and ERL. Those bits gate interrupt acceptance, not the timer's
-    // clock. IM7 controls whether a Compare match asserts the timer request.
-    updateCount(false);
-    if ((status & kStatusTimerInterruptEnable) == 0U) {
-        return;
-    }
-
-    const std::uint32_t count = registers_[Count];
-    const std::uint32_t compare = registers_[Compare];
-    // Keep the observed reference window for its timer poll. The general EE
-    // cycle model is still provisional (one cycle per interpreter step).
-    if (count >= compare &&
-        count < compare + kTimerCompareWindowCycles) {
+    if (updateTimerAndShouldInterrupt()) {
         registers_[Cause] |= kCauseTimerInterrupt;
     }
 }
