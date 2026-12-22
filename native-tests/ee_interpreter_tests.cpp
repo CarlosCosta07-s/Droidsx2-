@@ -124,6 +124,84 @@ void testIntegerArithmeticAndZeroRegister() {
     check(state.instructionsExecuted == 6U, "instruction counter advances per executed instruction");
 }
 
+void testSignedWordArithmetic() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    cop0.writeRegister(EeCop0::Status,
+        cop0.readRegister(EeCop0::Status) & ~EeCop0::kStatusErl);
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const std::uint32_t program[] = {
+        encodeI(0x09U, 0U, 1U, -12),             // ADDIU r1,r0,-12
+        encodeI(0x08U, 1U, 2U, 5),               // ADDI r2,r1,5 -> -7
+        encodeR(1U, 2U, 3U, 0U, 0x20U),          // ADD r3,r1,r2 -> -19
+        encodeR(2U, 1U, 4U, 0U, 0x22U),          // SUB r4,r2,r1 -> 5
+        encodeR(1U, 2U, 5U, 0U, 0x21U),          // ADDU r5,r1,r2 -> -19
+        encodeR(2U, 1U, 6U, 0U, 0x23U)           // SUBU r6,r2,r1 -> 5
+    };
+    writeProgram(memory, 0U, program,
+                 sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+
+    for (std::size_t index = 0U;
+         index < sizeof(program) / sizeof(program[0]); ++index) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "signed word arithmetic instruction executes");
+    }
+
+    check(interpreter.state().gpr[2].low == 0xFFFFFFFFFFFFFFF9ULL,
+          "ADDI sign-extends the 32-bit result");
+    check(interpreter.state().gpr[3].low == 0xFFFFFFFFFFFFFFEDULL,
+          "ADD sign-extends the 32-bit result");
+    check(interpreter.state().gpr[4].low == 5U,
+          "SUB produces a positive signed word result");
+    check(interpreter.state().gpr[5].low == 0xFFFFFFFFFFFFFFEDULL,
+          "ADDU keeps 32-bit wrap and sign extension");
+    check(interpreter.state().gpr[6].low == 5U,
+          "SUBU keeps 32-bit wrap and sign extension");
+}
+
+void testSignedWordOverflowExceptions() {
+    const auto runOverflow = [](std::uint32_t instruction,
+                                std::uint64_t lhs,
+                                std::uint64_t rhs,
+                                const char* label) {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        cop0.writeRegister(EeCop0::Status,
+            cop0.readRegister(EeCop0::Status) & ~EeCop0::kStatusErl);
+        EeMemoryBus bus(memory, cop0);
+        EeInterpreter interpreter(bus, cop0);
+
+        check(memory.write32(0U, instruction),
+              "write signed word overflow instruction");
+        interpreter.stateForTesting().pc = 0x80000000U;
+        interpreter.stateForTesting().gpr[1].low = lhs;
+        interpreter.stateForTesting().gpr[2].low = rhs;
+        interpreter.stateForTesting().gpr[3].low = 0xA55AA55AA55AA55AULL;
+
+        const auto result = interpreter.step();
+        check(result.status == EeStepStatus::Exception, label);
+        check(((cop0.readRegister(EeCop0::Cause) >> 2U) & 0x1FU) == 12U,
+              "signed word overflow reports the R5900 Overflow exception");
+        check(interpreter.state().gpr[3].low == 0xA55AA55AA55AA55AULL,
+              "word overflow suppresses the destination GPR write");
+    };
+
+    runOverflow(encodeR(1U, 2U, 3U, 0U, 0x20U),
+                0x7FFFFFFFULL, 1U,
+                "ADD raises an exception at signed maximum plus one");
+    runOverflow(encodeR(1U, 2U, 3U, 0U, 0x22U),
+                0x80000000ULL, 1U,
+                "SUB raises an exception below signed minimum");
+    runOverflow(encodeI(0x08U, 1U, 3U, 1),
+                0x7FFFFFFFULL, 0U,
+                "ADDI raises an exception at signed maximum plus one");
+}
+
 void testSignedDoublewordOverflowExceptions() {
     const auto runOverflow = [](std::uint32_t instruction,
                                 std::uint64_t lhs,
@@ -3090,6 +3168,8 @@ int main() {
     testCop0CountMfc0AndMtc0Instructions();
     testCop0TimerInterruptIsSampledAtInstructionBoundary();
     testIntegerArithmeticAndZeroRegister();
+    testSignedWordArithmetic();
+    testSignedWordOverflowExceptions();
     testSignedDoublewordOverflowExceptions();
     testRealResetProbeUsesEeProcessorId();
     testBiosUsedPadduwMmi1Instruction();

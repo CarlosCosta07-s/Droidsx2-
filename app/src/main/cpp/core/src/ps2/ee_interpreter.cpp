@@ -1708,30 +1708,26 @@ EeStepResult EeInterpreter::step() noexcept {
         }
         case 0x20U: // ADD
         case 0x21U: { // ADDU
-            const std::int64_t lhs = signedValue32(static_cast<std::uint32_t>(rsValue));
-            const std::int64_t rhs = signedValue32(static_cast<std::uint32_t>(rtValue));
-            const std::int64_t sum = lhs + rhs;
-            if (function == 0x20U &&
-                (sum < std::numeric_limits<std::int32_t>::min() ||
-                 sum > std::numeric_limits<std::int32_t>::max())) {
+            const auto sum = EeIntegerAlu::addSigned32(
+                static_cast<std::uint32_t>(rsValue),
+                static_cast<std::uint32_t>(rtValue));
+            if (function == 0x20U && sum.overflow) {
                 return raiseException(EeExceptionCode::Overflow,
                                       instructionPc, inDelaySlot, instruction);
             }
-            writeGpr(state_, rd, signExtend32(static_cast<std::uint32_t>(sum)));
+            writeGpr(state_, rd, sum.value);
             break;
         }
         case 0x22U: // SUB
         case 0x23U: { // SUBU
-            const std::int64_t lhs = signedValue32(static_cast<std::uint32_t>(rsValue));
-            const std::int64_t rhs = signedValue32(static_cast<std::uint32_t>(rtValue));
-            const std::int64_t difference = lhs - rhs;
-            if (function == 0x22U &&
-                (difference < std::numeric_limits<std::int32_t>::min() ||
-                 difference > std::numeric_limits<std::int32_t>::max())) {
+            const auto difference = EeIntegerAlu::subtractSigned32(
+                static_cast<std::uint32_t>(rsValue),
+                static_cast<std::uint32_t>(rtValue));
+            if (function == 0x22U && difference.overflow) {
                 return raiseException(EeExceptionCode::Overflow,
                                       instructionPc, inDelaySlot, instruction);
             }
-            writeGpr(state_, rd, signExtend32(static_cast<std::uint32_t>(difference)));
+            writeGpr(state_, rd, difference.value);
             break;
         }
         case 0x24U: writeGpr(state_, rd, EeIntegerAlu::bitAnd(rsValue, rtValue)); break; // AND
@@ -1871,15 +1867,14 @@ EeStepResult EeInterpreter::step() noexcept {
     case 0x06U: return scheduleBranch(signedValue64(rsValue) <= 0, false, branchTarget(nextPc, immediate)); // BLEZ
     case 0x07U: return scheduleBranch(signedValue64(rsValue) > 0, false, branchTarget(nextPc, immediate)); // BGTZ
     case 0x08U: { // ADDI
-        const std::int64_t sum =
-            signedValue32(static_cast<std::uint32_t>(rsValue)) +
-            static_cast<std::int32_t>(immediate);
-        if (sum < std::numeric_limits<std::int32_t>::min() ||
-            sum > std::numeric_limits<std::int32_t>::max()) {
+        const auto sum = EeIntegerAlu::addSigned32Immediate(
+            static_cast<std::uint32_t>(rsValue),
+            static_cast<std::uint16_t>(instruction));
+        if (sum.overflow) {
             return raiseException(EeExceptionCode::Overflow,
                                   instructionPc, inDelaySlot, instruction);
         }
-        writeGpr(state_, rt, signExtend32(static_cast<std::uint32_t>(sum)));
+        writeGpr(state_, rt, sum.value);
         break;
     }
     case 0x09U: { // ADDIU

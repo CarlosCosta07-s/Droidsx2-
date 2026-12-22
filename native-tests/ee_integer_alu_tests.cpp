@@ -23,6 +23,46 @@ void arithmetic() {
               std::numeric_limits<std::uint64_t>::max(),
           "DSUBU wraps at 64 bits");
 
+    constexpr std::uint32_t kWordMax = 0x7FFFFFFFU;
+    constexpr std::uint32_t kWordMin = 0x80000000U;
+    const auto wordAddOverflow = EeIntegerAlu::addSigned32(kWordMax, 1U);
+    check(wordAddOverflow.overflow &&
+              wordAddOverflow.value == 0xFFFFFFFF80000000ULL,
+          "ADD detects positive 32-bit overflow and sign-extends result");
+    const auto wordAddNegativeOverflow =
+        EeIntegerAlu::addSigned32(kWordMin, 0xFFFFFFFFU);
+    check(wordAddNegativeOverflow.overflow &&
+              wordAddNegativeOverflow.value == 0x7FFFFFFFULL,
+          "ADD detects negative 32-bit overflow");
+    const auto wordAddNormal = EeIntegerAlu::addSigned32(0xFFFFFFFEU, 1U);
+    check(!wordAddNormal.overflow &&
+              wordAddNormal.value == 0xFFFFFFFFFFFFFFFFULL,
+          "ADD returns a sign-extended negative 32-bit result");
+
+    const auto wordSubUnderflow = EeIntegerAlu::subtractSigned32(kWordMin, 1U);
+    check(wordSubUnderflow.overflow &&
+              wordSubUnderflow.value == 0x7FFFFFFFULL,
+          "SUB detects underflow below signed 32-bit minimum");
+    const auto wordSubOverflow =
+        EeIntegerAlu::subtractSigned32(kWordMax, 0xFFFFFFFFU);
+    check(wordSubOverflow.overflow &&
+              wordSubOverflow.value == 0xFFFFFFFF80000000ULL,
+          "SUB detects overflow above signed 32-bit maximum");
+    const auto wordSubNormal =
+        EeIntegerAlu::subtractSigned32(0xFFFFFFFBU, 2U);
+    check(!wordSubNormal.overflow &&
+              wordSubNormal.value == 0xFFFFFFFFFFFFFFF9ULL,
+          "SUB returns a sign-extended negative 32-bit result");
+
+    const auto addiWordOverflow =
+        EeIntegerAlu::addSigned32Immediate(kWordMax, 1U);
+    check(addiWordOverflow.overflow,
+          "ADDI detects overflow with a positive word immediate");
+    const auto addiWordNegative =
+        EeIntegerAlu::addSigned32Immediate(10U, 0xFFFDU);
+    check(!addiWordNegative.overflow && addiWordNegative.value == 7U,
+          "ADDI sign-extends its negative 16-bit immediate in word mode");
+
     constexpr std::uint64_t kSignedMax = 0x7FFFFFFFFFFFFFFFULL;
     constexpr std::uint64_t kSignedMin = 0x8000000000000000ULL;
     const auto positiveOverflow = EeIntegerAlu::addSigned(kSignedMax, 1U);

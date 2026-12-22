@@ -39,6 +39,38 @@ public:
         return {value, overflow};
     }
 
+    // Word-width arithmetic wraps at 32 bits and sign-extends the result
+    // into the EE's 64-bit GPR lane.
+    static constexpr SignedResult addSigned32(
+        std::uint32_t lhs, std::uint32_t rhs) noexcept {
+        const std::uint32_t value = lhs + rhs;
+        const bool overflow =
+            ((~(lhs ^ rhs) & (lhs ^ value)) & 0x80000000U) != 0U;
+        const std::uint64_t extended = (value & 0x80000000U) != 0U
+            ? (0xFFFFFFFF00000000ULL | value)
+            : static_cast<std::uint64_t>(value);
+        return {extended, overflow};
+    }
+
+    static constexpr SignedResult subtractSigned32(
+        std::uint32_t lhs, std::uint32_t rhs) noexcept {
+        const std::uint32_t value = lhs - rhs;
+        const bool overflow =
+            (((lhs ^ rhs) & (lhs ^ value)) & 0x80000000U) != 0U;
+        const std::uint64_t extended = (value & 0x80000000U) != 0U
+            ? (0xFFFFFFFF00000000ULL | value)
+            : static_cast<std::uint64_t>(value);
+        return {extended, overflow};
+    }
+
+    static constexpr SignedResult addSigned32Immediate(
+        std::uint32_t lhs, std::uint16_t immediate) noexcept {
+        const std::uint32_t rhs = (immediate & 0x8000U) != 0U
+            ? (0xFFFF0000U | static_cast<std::uint32_t>(immediate))
+            : static_cast<std::uint32_t>(immediate);
+        return addSigned32(lhs, rhs);
+    }
+
     static constexpr std::uint64_t signExtendImmediate(
         std::uint16_t immediate) noexcept {
         return (immediate & 0x8000U) != 0U
