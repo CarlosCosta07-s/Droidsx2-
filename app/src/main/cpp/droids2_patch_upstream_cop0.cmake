@@ -10,7 +10,7 @@ if(NOT EXISTS "${_droids2_upstream_cop0}")
 endif()
 
 file(READ "${_droids2_upstream_cop0}" _droids2_cop0_source)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V19" _droids2_patch_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V18" _droids2_patch_marker)
 if(NOT _droids2_patch_marker EQUAL -1)
     message(STATUS "Droidsx2 COP0 migration patch already applied.")
     return()
@@ -18,7 +18,7 @@ endif()
 
 set(_droids2_previous_patch_marker -1)
 set(_droids2_previous_marker_version "")
-foreach(_droids2_candidate_version RANGE 18 1 -1)
+foreach(_droids2_candidate_version RANGE 17 1 -1)
     string(FIND "${_droids2_cop0_source}"
         "DROIDSX2_COP0_MIGRATION_V${_droids2_candidate_version}"
         _droids2_candidate_marker)
@@ -1089,18 +1089,11 @@ set(_droids2_new_mtc0 [=[
         switch (_Rd_)
         {
             case 12:
-                // EeCop0 closes the previous performance-counter interval and
-                // writes the shared Status bank. The host retains interrupt
-                // re-evaluation after the register transition.
-                if (!Droidsx2RuntimeWriteCop0(12U, value))
-                    return;
-                cpuTestIntsAfterStatusChange();
+                WriteCP0Status(value);
                 break;
 
             case 16:
-                // Config normalization is owned by EeCop0; this register has
-                // no additional host scheduler or MMIO side effects.
-                Droidsx2RuntimeWriteCop0(16U, value);
+                WriteCP0Config(value);
                 break;
 
             case 24:
@@ -1159,4 +1152,4 @@ string(REPLACE "${_droids2_old_bc0_true}"
     _droids2_cop0_source "${_droids2_cop0_source}")
 
 file(WRITE "${_droids2_upstream_cop0}" "${_droids2_cop0_source}")
-message(STATUS "Droidsx2 COP0 migration V19 patch applied to the pinned Android CPU source.")
+message(STATUS "Droidsx2 COP0 migration V18 patch applied to the pinned Android CPU source.")
