@@ -10,7 +10,7 @@ if(NOT EXISTS "${_droids2_upstream_cop0}")
 endif()
 
 file(READ "${_droids2_upstream_cop0}" _droids2_cop0_source)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V16" _droids2_patch_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V17" _droids2_patch_marker)
 if(NOT _droids2_patch_marker EQUAL -1)
     message(STATUS "Droidsx2 COP0 migration patch already applied.")
     return()
@@ -18,7 +18,7 @@ endif()
 
 set(_droids2_previous_patch_marker -1)
 set(_droids2_previous_marker_version "")
-foreach(_droids2_candidate_version RANGE 15 1 -1)
+foreach(_droids2_candidate_version RANGE 16 1 -1)
     string(FIND "${_droids2_cop0_source}"
         "DROIDSX2_COP0_MIGRATION_V${_droids2_candidate_version}"
         _droids2_candidate_marker)
@@ -57,7 +57,7 @@ set(_droids2_new_includes [=[
 #include "Common.h"
 #include "COP0.h"
 
-// DROIDSX2_COP0_MIGRATION_V16
+// DROIDSX2_COP0_MIGRATION_V17
 extern "C" bool Droidsx2RuntimeBindCop0(
     u32* registers, u32* performanceRegisters,
     u64* eeCycles, u64* lastCop0Cycle, u64* lastPerformanceCycles);
@@ -84,6 +84,7 @@ extern "C" bool Droidsx2RuntimeReadTlbWriteEntry(u32* outputWords);
 extern "C" bool Droidsx2RuntimePrepareTlbWrite(bool useRandom, u32* outputWords);
 extern "C" u32 Droidsx2RuntimeReturnFromException();
 extern "C" bool Droidsx2RuntimeSetExtendedInterruptEnable(bool enable);
+extern "C" bool Droidsx2RuntimeEvaluateDmacCondition0(u32 completionFlags, u32 channelSelection);
 extern "C" bool Droidsx2RuntimeAppendTlbCacheEntry(
     u32* count, u32* cacheEnabled0, u32* cacheEnabled1,
     u32* physicalBase0, u32* physicalBase1, u32* pageMaskBytes,
@@ -255,6 +256,16 @@ extern "C" bool Droidsx2RuntimeRemoveTlbCacheEntry(
 ]=])
 
 if(NOT _droids2_previous_patch_marker EQUAL -1)
+    string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeEvaluateDmacCondition0"
+        _droids2_dmac_condition_declaration)
+    if(_droids2_dmac_condition_declaration EQUAL -1)
+        set(_droids2_set_ei_declaration [=[extern "C" bool Droidsx2RuntimeSetExtendedInterruptEnable(bool enable);]=])
+        string(REPLACE "${_droids2_set_ei_declaration}"
+            "${_droids2_set_ei_declaration}
+extern \"C\" bool Droidsx2RuntimeEvaluateDmacCondition0(u32 completionFlags, u32 channelSelection);"
+            _droids2_cop0_source "${_droids2_cop0_source}")
+    endif()
+
     string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeAppendTlbCacheEntry"
         _droids2_append_cache_declaration)
     if(_droids2_append_cache_declaration EQUAL -1)
@@ -388,10 +399,10 @@ ${_droids2_restore_plan_declaration}"
 
     endif()
 
-    foreach(_droids2_old_version RANGE 15 1 -1)
+    foreach(_droids2_old_version RANGE 16 1 -1)
         string(REPLACE
             "DROIDSX2_COP0_MIGRATION_V${_droids2_old_version}"
-            "DROIDSX2_COP0_MIGRATION_V16"
+            "DROIDSX2_COP0_MIGRATION_V17"
             _droids2_cop0_source "${_droids2_cop0_source}")
     endforeach()
 endif()
@@ -809,7 +820,7 @@ void RestoreTLBMappings(const tlbs (&previous)[48])
 _droids2_replace_between(
     _droids2_cop0_source
     "void RestoreTLBMappings(const tlbs (&previous)[48])\n{"
-    "\n\nvoid WriteTLB(int i)"
+    "\n\nvoid WriteTLB(int i, const u32* preparedEntryWords)"
     "${_droids2_new_restore_tlb_mappings}"
     "RestoreTLBMappings")
 
@@ -1091,5 +1102,19 @@ _droids2_replace_between(
     "${_droids2_new_mtc0}"
     "MTC0")
 
+set(_droids2_new_cpc_cond0 [=[
+	int CPCOND0()
+	{
+		return Droidsx2RuntimeEvaluateDmacCondition0(
+			dmacRegs.stat.CIS, dmacRegs.pcr.CPC) ? 1 : 0;
+	}
+]=])
+_droids2_replace_between(
+    _droids2_cop0_source
+    "\tint CPCOND0()\n\t{"
+    "\n\tvoid BC0F()"
+    "${_droids2_new_cpc_cond0}"
+    "CPCOND0")
+
 file(WRITE "${_droids2_upstream_cop0}" "${_droids2_cop0_source}")
-message(STATUS "Droidsx2 COP0 migration V15 patch applied to the pinned Android CPU source.")
+message(STATUS "Droidsx2 COP0 migration V17 patch applied to the pinned Android CPU source.")
