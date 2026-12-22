@@ -22,6 +22,21 @@ class VirtualControlsDefaultsTest {
     }
 
     @Test
+    fun classicLayoutKeepsBothSticksAndDpadOnTheirIntendedSides() {
+        val settings = VirtualControlsDefaults.create(VirtualControlsProfile.CLASSIC)
+        val dpad = settings.placements.getValue(VirtualControlGroup.DPAD)
+        val leftStick = settings.placements.getValue(VirtualControlGroup.LEFT_STICK)
+        val rightStick = settings.placements.getValue(VirtualControlGroup.RIGHT_STICK)
+        val faceButtons = settings.placements.getValue(VirtualControlGroup.FACE_BUTTONS)
+
+        assertEquals(0.16f, dpad.x, 0.0001f)
+        assertEquals(0.16f, leftStick.x, 0.0001f)
+        assertTrue(dpad.y < leftStick.y)
+        assertTrue(rightStick.x < faceButtons.x)
+        assertTrue(faceButtons.x > 0.85f)
+    }
+
+    @Test
     fun compactProfileUsesSmallerAndMoreTransparentControls() {
         val classic = VirtualControlsDefaults.create(VirtualControlsProfile.CLASSIC)
         val compact = VirtualControlsDefaults.create(VirtualControlsProfile.COMPACT)
