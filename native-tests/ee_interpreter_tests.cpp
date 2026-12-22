@@ -2360,6 +2360,16 @@ void testCop1BranchDelayAndCoprocessorUnusable() {
 }
 
 void testCop0DmacConditionBranches() {
+    check(EeDmac::evaluateCop0Condition0(0U, 0U),
+          "CPCOND0 is true when no channels are selected");
+    check(!EeDmac::evaluateCop0Condition0(1U << 8U, (1U << 8U) | (1U << 9U)),
+          "CPCOND0 is false when one selected channel has not completed");
+    check(EeDmac::evaluateCop0Condition0((1U << 8U) | (1U << 9U),
+                                         (1U << 8U) | (1U << 9U)),
+          "CPCOND0 becomes true when every selected channel is complete");
+    check(EeDmac::evaluateCop0Condition0(0xFFFFFFFFU, 0U),
+          "CPCOND0 ignores completion flags outside the ten channel bits");
+
     EeMemory memory;
     EeCop0 cop0;
     cop0.reset();

@@ -57,6 +57,17 @@ constexpr bool isValidVif1DestinationQword(std::uint32_t address) noexcept {
 }
 } // namespace
 
+bool EeDmac::evaluateCop0Condition0(
+    std::uint32_t completionFlags,
+    std::uint32_t channelSelection) noexcept {
+    constexpr std::uint32_t mask =
+        hardware_data::ee::kDmacPcrFields[0].mask;
+    constexpr std::uint32_t channelMask =
+        hardware_data::ee::kDmacStatusFields[0].mask;
+    return ((completionFlags & channelMask) |
+            (~channelSelection & mask)) == channelMask;
+}
+
 void EeDmac::reset() noexcept {
     vif1Chcr_ = 0U;
     vif1Madr_ = 0U;
