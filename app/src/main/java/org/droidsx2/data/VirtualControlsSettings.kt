@@ -17,13 +17,13 @@ enum class VirtualControlGroup(
     val defaultX: Float,
     val defaultY: Float
 ) {
-    DPAD("dpad", "Direcional", 116f, 116f, 0.10f, 0.70f),
-    LEFT_STICK("left_stick", "Analógico esquerdo", 104f, 136f, 0.28f, 0.79f),
-    RIGHT_STICK("right_stick", "Analógico direito", 104f, 136f, 0.72f, 0.79f),
-    FACE_BUTTONS("face_buttons", "Botões de ação", 116f, 116f, 0.90f, 0.70f),
-    LEFT_SHOULDERS("left_shoulders", "L2 / L1", 150f, 48f, 0.16f, 0.17f),
-    RIGHT_SHOULDERS("right_shoulders", "R1 / R2", 150f, 48f, 0.84f, 0.17f),
-    SYSTEM("system", "Select / Start", 140f, 48f, 0.50f, 0.91f)
+    DPAD("dpad", "Direcional", 116f, 116f, 0.16f, 0.44f),
+    LEFT_STICK("left_stick", "Analógico esquerdo", 104f, 136f, 0.16f, 0.80f),
+    RIGHT_STICK("right_stick", "Analógico direito", 104f, 136f, 0.68f, 0.81f),
+    FACE_BUTTONS("face_buttons", "Botões de ação", 116f, 116f, 0.89f, 0.69f),
+    LEFT_SHOULDERS("left_shoulders", "L2 / L1", 150f, 48f, 0.14f, 0.15f),
+    RIGHT_SHOULDERS("right_shoulders", "R1 / R2", 150f, 48f, 0.86f, 0.15f),
+    SYSTEM("system", "Select / Start", 140f, 48f, 0.50f, 0.92f)
 }
 
 data class VirtualControlPlacement(
