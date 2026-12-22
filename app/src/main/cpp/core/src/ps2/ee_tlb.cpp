@@ -152,6 +152,66 @@ bool EeTlb::buildMappingPlan(const EeTlbEntry& entry,
     return true;
 }
 
+bool EeTlb::visitMappingOperations(const EeTlbMappingPlan& plan,
+                                     void* context,
+                                     EeTlbMappingVisitor visitor) noexcept {
+    constexpr std::uint32_t kPageSizeBytes = 0x1000U;
+    constexpr std::uint32_t kScratchpadSizeBytes = 0x4000U;
+    constexpr std::uint32_t kMaximumPagesPerRange = 4096U;
+
+    if (visitor == nullptr || plan.rangeCount > plan.ranges.size()) {
+        return false;
+    }
+
+    if (plan.scratchpad) {
+        if (plan.rangeCount != 0U ||
+            plan.scratchpadSizeBytes != kScratchpadSizeBytes) {
+            return false;
+        }
+
+        visitor(context,
+                static_cast<std::uint32_t>(EeTlbMappingOperationKind::Scratchpad),
+                plan.virtualAddress,
+                0U,
+                plan.scratchpadSizeBytes);
+        return true;
+    }
+
+    if (plan.scratchpadSizeBytes != 0U) {
+        return false;
+    }
+
+    // Validate the entire plan before publishing any host-side operation.
+    for (std::uint32_t rangeIndex = 0U;
+         rangeIndex < plan.rangeCount;
+         ++rangeIndex) {
+        const EeTlbMappingRange& range = plan.ranges[rangeIndex];
+        if (range.pageCount == 0U ||
+            range.pageCount > kMaximumPagesPerRange) {
+            return false;
+        }
+    }
+
+    for (std::uint32_t rangeIndex = 0U;
+         rangeIndex < plan.rangeCount;
+         ++rangeIndex) {
+        const EeTlbMappingRange& range = plan.ranges[rangeIndex];
+        for (std::uint32_t pageIndex = 0U;
+             pageIndex < range.pageCount;
+             ++pageIndex) {
+            // Unsigned arithmetic intentionally preserves the 32-bit wrap
+            // that the previous host-side page expansion performed.
+            const std::uint32_t pageOffset = pageIndex * kPageSizeBytes;
+            visitor(context,
+                    static_cast<std::uint32_t>(EeTlbMappingOperationKind::Page),
+                    range.virtualAddress + pageOffset,
+                    range.physicalAddress + pageOffset,
+                    kPageSizeBytes);
+        }
+    }
+    return true;
+}
+
 bool EeTlb::buildCacheKey(const EeTlbEntry& entry,
                            EeTlbCacheKey& key) noexcept {
     key = {};

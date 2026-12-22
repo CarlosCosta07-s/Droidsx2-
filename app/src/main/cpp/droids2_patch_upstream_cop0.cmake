@@ -10,7 +10,7 @@ if(NOT EXISTS "${_droids2_upstream_cop0}")
 endif()
 
 file(READ "${_droids2_upstream_cop0}" _droids2_cop0_source)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V13" _droids2_patch_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V14" _droids2_patch_marker)
 if(NOT _droids2_patch_marker EQUAL -1)
     message(STATUS "Droidsx2 COP0 migration patch already applied.")
     return()
@@ -18,7 +18,7 @@ endif()
 
 set(_droids2_previous_patch_marker -1)
 set(_droids2_previous_marker_version "")
-foreach(_droids2_candidate_version RANGE 12 1 -1)
+foreach(_droids2_candidate_version RANGE 13 1 -1)
     string(FIND "${_droids2_cop0_source}"
         "DROIDSX2_COP0_MIGRATION_V${_droids2_candidate_version}"
         _droids2_candidate_marker)
@@ -57,7 +57,7 @@ set(_droids2_new_includes [=[
 #include "Common.h"
 #include "COP0.h"
 
-// DROIDSX2_COP0_MIGRATION_V13
+// DROIDSX2_COP0_MIGRATION_V14
 extern "C" bool Droidsx2RuntimeBindCop0(
     u32* registers, u32* performanceRegisters,
     u64* eeCycles, u64* lastCop0Cycle, u64* lastPerformanceCycles);
@@ -72,6 +72,9 @@ extern "C" void Droidsx2RuntimeProbeTlb(const u32* entryWords, u32 entryCount);
 extern "C" void Droidsx2RuntimeNormalizeTlbEntry(u32* entryLo0, u32* entryLo1);
 extern "C" bool Droidsx2RuntimeBuildTlbMappingPlan(
     u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);
+extern "C" bool Droidsx2RuntimeVisitTlbMappingPlan(
+    u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1,
+    void* context, void (*visitor)(void*, u32, u32, u32, u32));
 extern "C" bool Droidsx2RuntimeBuildTlbCachePlan(
     u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);
 extern "C" bool Droidsx2RuntimeBuildTlbCacheKey(
@@ -148,6 +151,26 @@ else()
         set(_droids2_normalize_declaration "extern \"C\" void Droidsx2RuntimeNormalizeTlbEntry(u32* entryLo0, u32* entryLo1);")
         string(REPLACE "${_droids2_normalize_declaration}"
             "${_droids2_normalize_declaration}\nextern \"C\" bool Droidsx2RuntimeBuildTlbMappingPlan(u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);"
+            _droids2_cop0_source "${_droids2_cop0_source}")
+    endif()
+
+    string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeVisitTlbMappingPlan" _tlb_mapping_visitor_declaration)
+    if(_tlb_mapping_visitor_declaration EQUAL -1)
+        set(_droids2_mapping_plan_multiline_declaration [=[extern "C" bool Droidsx2RuntimeBuildTlbMappingPlan(
+    u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);]=])
+        set(_droids2_mapping_plan_oneline_declaration [=[extern "C" bool Droidsx2RuntimeBuildTlbMappingPlan(u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);]=])
+        string(FIND "${_droids2_cop0_source}" "${_droids2_mapping_plan_multiline_declaration}" _droids2_mapping_plan_declaration_position)
+        if(_droids2_mapping_plan_declaration_position EQUAL -1)
+            string(FIND "${_droids2_cop0_source}" "${_droids2_mapping_plan_oneline_declaration}" _droids2_mapping_plan_declaration_position)
+            set(_droids2_mapping_plan_declaration "${_droids2_mapping_plan_oneline_declaration}")
+        else()
+            set(_droids2_mapping_plan_declaration "${_droids2_mapping_plan_multiline_declaration}")
+        endif()
+        if(_droids2_mapping_plan_declaration_position EQUAL -1)
+            message(FATAL_ERROR "Droidsx2 COP0 migration: mapping plan declaration was not found for visitor upgrade.")
+        endif()
+        string(REPLACE "${_droids2_mapping_plan_declaration}"
+            "${_droids2_mapping_plan_declaration}\nextern \"C\" bool Droidsx2RuntimeVisitTlbMappingPlan(u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, void* context, void (*visitor)(void*, u32, u32, u32, u32));"
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
@@ -327,7 +350,7 @@ extern "C" bool Droidsx2RuntimeResetTlbCacheTable(
     foreach(_droids2_old_version RANGE 12 1 -1)
         string(REPLACE
             "DROIDSX2_COP0_MIGRATION_V${_droids2_old_version}"
-            "DROIDSX2_COP0_MIGRATION_V13"
+            "DROIDSX2_COP0_MIGRATION_V14"
             _droids2_cop0_source "${_droids2_cop0_source}")
     endforeach()
 endif()
@@ -461,6 +484,27 @@ _droids2_replace_between(
     "CacheTLBEntry")
 
 set(_droids2_new_map_tlb [=[
+static void Droidsx2ApplyTlbMapOperation(void* context,
+                                          u32 operationKind,
+                                          u32 virtualAddress,
+                                          u32 physicalAddress,
+                                          u32 sizeBytes)
+{
+    (void)context;
+    if (operationKind == 1U)
+    {
+        if (virtualAddress != 0x70000000U)
+            Console.Warning("COP0: Mapping Scratchpad to non-default address 0x%08X", virtualAddress);
+        vtlb_VMapBuffer(virtualAddress, eeMem->Scratch, sizeBytes);
+        return;
+    }
+
+    // The core already expanded this operation to one 4 KiB page.
+    (void)sizeBytes;
+    memSetPageAddr(virtualAddress, physicalAddress);
+    Cpu->Clear(virtualAddress, 0x400);
+}
+
 void MapTLB(const tlbs& t, int i)
 {
     u32 mask, addr;
@@ -470,37 +514,10 @@ void MapTLB(const tlbs& t, int i)
         i, t.VPN2(), t.PFN0(), t.PFN1(), t.isSPR() >> 31, t.isGlobal(), t.EntryHi.ASID,
         t.Mask(), t.EntryLo0.PFN, t.EntryLo0.C, t.EntryLo1.PFN, t.EntryLo1.C, t.VPN2());
 
-    u32 mappingPlan[10] = {};
-    if (Droidsx2RuntimeBuildTlbMappingPlan(
+    if (Droidsx2RuntimeVisitTlbMappingPlan(
             t.PageMask.UL, t.EntryHi.UL, t.EntryLo0.UL, t.EntryLo1.UL,
-            mappingPlan) && mappingPlan[3] <= 2U)
-    {
-        if (mappingPlan[0] != 0U)
-        {
-            if (mappingPlan[1] != 0x70000000U)
-                Console.Warning("COP0: Mapping Scratchpad to non-default address 0x%08X", mappingPlan[1]);
-            vtlb_VMapBuffer(
-                mappingPlan[1], eeMem->Scratch, mappingPlan[2]);
-        }
-        else
-        {
-            for (u32 rangeIndex = 0; rangeIndex < mappingPlan[3]; ++rangeIndex)
-            {
-                const u32 offset = 4U + rangeIndex * 3U;
-                const u32 virtualStart = mappingPlan[offset];
-                const u32 physicalStart = mappingPlan[offset + 1U];
-                const u32 pageCount = mappingPlan[offset + 2U];
-                for (u32 pageIndex = 0; pageIndex < pageCount; ++pageIndex)
-                {
-                    const u32 pageOffset = pageIndex << 12U;
-                    const u32 virtualAddress = virtualStart + pageOffset;
-                    memSetPageAddr(virtualAddress, physicalStart + pageOffset);
-                    Cpu->Clear(virtualAddress, 0x400);
-                }
-            }
-        }
+            nullptr, Droidsx2ApplyTlbMapOperation))
         return;
-    }
 
     // Unsupported PageMask encodings retain the exact reference fallback.
     if (t.isSPR())
@@ -541,8 +558,7 @@ void MapTLB(const tlbs& t, int i)
             }
         }
     }
-}
-]=])
+}]=])
 _droids2_replace_between(
     _droids2_cop0_source
     "void MapTLB(const tlbs& t, int i)\n{"
@@ -551,33 +567,43 @@ _droids2_replace_between(
     "MapTLB")
 
 set(_droids2_new_unmap_tlb [=[
+struct Droidsx2TlbUnmapContext
+{
+    bool scratchpad = false;
+};
+
+static void Droidsx2ApplyTlbUnmapOperation(void* context,
+                                            u32 operationKind,
+                                            u32 virtualAddress,
+                                            u32 physicalAddress,
+                                            u32 sizeBytes)
+{
+    (void)physicalAddress;
+    auto* unmapContext = static_cast<Droidsx2TlbUnmapContext*>(context);
+    if (operationKind == 1U)
+    {
+        unmapContext->scratchpad = true;
+        vtlb_VMapUnmap(virtualAddress, sizeBytes);
+        return;
+    }
+
+    // The core already expanded this operation to one 4 KiB page.
+    (void)sizeBytes;
+    memClearPageAddr(virtualAddress);
+    Cpu->Clear(virtualAddress, 0x400);
+}
+
 void UnmapTLB(const tlbs& t, int i)
 {
     (void)i;
 
-    u32 mappingPlan[10] = {};
-    if (Droidsx2RuntimeBuildTlbMappingPlan(
+    Droidsx2TlbUnmapContext unmapContext{};
+    if (Droidsx2RuntimeVisitTlbMappingPlan(
             t.PageMask.UL, t.EntryHi.UL, t.EntryLo0.UL, t.EntryLo1.UL,
-            mappingPlan) && mappingPlan[3] <= 2U)
+            &unmapContext, Droidsx2ApplyTlbUnmapOperation))
     {
-        if (mappingPlan[0] != 0U)
-        {
-            vtlb_VMapUnmap(mappingPlan[1], mappingPlan[2]);
+        if (unmapContext.scratchpad)
             return;
-        }
-
-        for (u32 rangeIndex = 0; rangeIndex < mappingPlan[3]; ++rangeIndex)
-        {
-            const u32 offset = 4U + rangeIndex * 3U;
-            const u32 virtualStart = mappingPlan[offset];
-            const u32 pageCount = mappingPlan[offset + 2U];
-            for (u32 pageIndex = 0; pageIndex < pageCount; ++pageIndex)
-            {
-                const u32 virtualAddress = virtualStart + (pageIndex << 12U);
-                memClearPageAddr(virtualAddress);
-                Cpu->Clear(virtualAddress, 0x400);
-            }
-        }
     }
     else
     {
@@ -635,8 +661,7 @@ void UnmapTLB(const tlbs& t, int i)
             cachedTlbs.PageMasks.data(),
             static_cast<u32>(cachedTlbs.PageMasks.size()),
             cacheKey))
-        return;
-]=])
+        return;]=])
 _droids2_replace_between(
     _droids2_cop0_source
     "void UnmapTLB(const tlbs& t, int i)\n{"
@@ -968,4 +993,4 @@ _droids2_replace_between(
     "MTC0")
 
 file(WRITE "${_droids2_upstream_cop0}" "${_droids2_cop0_source}")
-message(STATUS "Droidsx2 COP0 migration V13 patch applied to the pinned Android CPU source.")
+message(STATUS "Droidsx2 COP0 migration V14 patch applied to the pinned Android CPU source.")

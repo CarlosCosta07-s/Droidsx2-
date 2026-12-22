@@ -1,11 +1,41 @@
 #include "droidsx2/core/ps2/ee_tlb.hpp"
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <iostream>
 
 namespace {
 
 int failures = 0;
+
+struct CapturedMappingOperation final {
+    std::uint32_t kind = 0U;
+    std::uint32_t virtualAddress = 0U;
+    std::uint32_t physicalAddress = 0U;
+    std::uint32_t sizeBytes = 0U;
+};
+
+struct MappingOperationCapture final {
+    std::array<CapturedMappingOperation, 16> operations{};
+    std::size_t count = 0U;
+    bool overflow = false;
+};
+
+void captureMappingOperation(void* context,
+                              std::uint32_t kind,
+                              std::uint32_t virtualAddress,
+                              std::uint32_t physicalAddress,
+                              std::uint32_t sizeBytes) {
+    auto& capture = *static_cast<MappingOperationCapture*>(context);
+    if (capture.count >= capture.operations.size()) {
+        capture.overflow = true;
+        return;
+    }
+    capture.operations[capture.count++] = {
+        kind, virtualAddress, physicalAddress, sizeBytes
+    };
+}
 
 void check(bool condition, const char* message) {
     if (!condition) {
@@ -151,6 +181,101 @@ void testScratchpadUsesSingleSixteenKiBMapping() {
           "scratchpad is represented as one contiguous 16 KiB buffer");
     check(plan.rangeCount == 0U,
           "scratchpad is not split into ordinary EntryLo page ranges");
+}
+
+void testVisitorExpandsRangesIntoOrderedFourKiBOperations() {
+    using namespace droidsx2::core::ps2;
+
+    EeTlbEntry entry{};
+    entry.pageMask = 0x00006000U; // Four pages per half.
+    entry.entryHi = 0x00407A2AU;
+    entry.entryLo0 = (0x00123U << 6U) | (1U << 1U);
+    entry.entryLo1 = (0x00456U << 6U) | (1U << 1U);
+
+    EeTlbMappingPlan plan{};
+    MappingOperationCapture capture{};
+    check(EeTlb::buildMappingPlan(entry, plan),
+          "visitor fixture builds a valid mapping plan");
+    check(EeTlb::visitMappingOperations(plan, &capture, captureMappingOperation),
+          "visitor accepts a valid page mapping plan");
+    check(!capture.overflow && capture.count == 8U,
+          "visitor emits one operation for each of eight 4 KiB pages");
+
+    check(capture.operations[0].kind == 0U &&
+              capture.operations[0].virtualAddress == 0x00400000U &&
+              capture.operations[0].physicalAddress == 0x00120000U &&
+              capture.operations[0].sizeBytes == 0x1000U,
+          "first operation maps the first EntryLo0 page");
+    check(capture.operations[3].virtualAddress == 0x00403000U &&
+              capture.operations[3].physicalAddress == 0x00123000U,
+          "EntryLo0 operations advance virtual and physical addresses by 4 KiB");
+    check(capture.operations[4].virtualAddress == 0x00404000U &&
+              capture.operations[4].physicalAddress == 0x00454000U,
+          "EntryLo1 operations follow EntryLo0 in plan order");
+    check(capture.operations[7].virtualAddress == 0x00407000U &&
+              capture.operations[7].physicalAddress == 0x00457000U,
+          "last operation reaches the final EntryLo1 page");
+}
+
+void testVisitorPreservesUnsignedThirtyTwoBitWrap() {
+    using namespace droidsx2::core::ps2;
+
+    EeTlbMappingPlan plan{};
+    plan.rangeCount = 1U;
+    plan.ranges[0] = {0xFFFFF000U, 0xFFFFF000U, 3U};
+
+    MappingOperationCapture capture{};
+    check(EeTlb::visitMappingOperations(plan, &capture, captureMappingOperation),
+          "visitor accepts a valid range at the end of 32-bit space");
+    check(capture.count == 3U,
+          "visitor emits every page across the 32-bit boundary");
+    check(capture.operations[0].virtualAddress == 0xFFFFF000U &&
+              capture.operations[1].virtualAddress == 0x00000000U &&
+              capture.operations[2].virtualAddress == 0x00001000U,
+          "virtual addresses wrap using unsigned 32-bit arithmetic");
+    check(capture.operations[0].physicalAddress == 0xFFFFF000U &&
+              capture.operations[1].physicalAddress == 0x00000000U &&
+              capture.operations[2].physicalAddress == 0x00001000U,
+          "physical addresses preserve the same unsigned wrap");
+}
+
+void testVisitorEmitsOneScratchpadBufferOperation() {
+    using namespace droidsx2::core::ps2;
+
+    EeTlbMappingPlan plan{};
+    plan.scratchpad = true;
+    plan.virtualAddress = 0x70000000U;
+    plan.scratchpadSizeBytes = 0x4000U;
+
+    MappingOperationCapture capture{};
+    check(EeTlb::visitMappingOperations(plan, &capture, captureMappingOperation),
+          "visitor accepts a complete scratchpad operation");
+    check(capture.count == 1U && !capture.overflow,
+          "scratchpad is emitted as one operation instead of page callbacks");
+    check(capture.operations[0].kind == 1U &&
+              capture.operations[0].virtualAddress == 0x70000000U &&
+              capture.operations[0].physicalAddress == 0U &&
+              capture.operations[0].sizeBytes == 0x4000U,
+          "scratchpad callback carries the original base and 16 KiB size");
+}
+
+void testVisitorRejectsInvalidPlansBeforeCallingHost() {
+    using namespace droidsx2::core::ps2;
+
+    EeTlbMappingPlan plan{};
+    plan.rangeCount = 1U;
+    plan.ranges[0] = {0x1000U, 0x2000U, 4097U};
+    MappingOperationCapture capture{};
+    check(!EeTlb::visitMappingOperations(plan, &capture, captureMappingOperation),
+          "visitor rejects a range larger than the maximum supported half");
+    check(capture.count == 0U,
+          "invalid plans do not partially publish host operations");
+
+    plan = {};
+    check(!EeTlb::visitMappingOperations(plan, &capture, nullptr),
+          "visitor rejects a null callback");
+    check(capture.count == 0U,
+          "null callbacks never mutate the host mapping");
 }
 
 void testCacheKeyMatchesUnmapComparisonFields() {
@@ -313,6 +438,10 @@ int main() {
     testLargestSupportedPageMask();
     testVirtualPageRangeReachesFourGiBBoundary();
     testScratchpadUsesSingleSixteenKiBMapping();
+    testVisitorExpandsRangesIntoOrderedFourKiBOperations();
+    testVisitorPreservesUnsignedThirtyTwoBitWrap();
+    testVisitorEmitsOneScratchpadBufferOperation();
+    testVisitorRejectsInvalidPlansBeforeCallingHost();
     testCacheKeyMatchesUnmapComparisonFields();
     testCacheKeyRetainsPopcountSemanticsAndRejectsInvalidCounts();
     testCachePlanMatchesCacheEntryContract();

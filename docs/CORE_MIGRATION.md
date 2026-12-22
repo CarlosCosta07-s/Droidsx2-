@@ -72,6 +72,7 @@ Prioridade inicial: estado da CPU, decodificação/execução, memória, TLB, CO
 - [ ] Validar no APK Android e em aparelho ARM64 o caminho de `ERET` migrado.
 - [ ] Validar no APK Android e em aparelho ARM64 os caminhos `EI/DI` migrados.
 - [x] Implementar no `EeTlb` o plano de mapeamento e consumi-lo no runtime Android em `MapTLB/UnmapTLB`: faixas de 4 KiB por EntryLo válido e SPR contíguo de 16 KiB; publicação VTLB e invalidação JIT continuam nos callbacks do host.
+- [ ] Mover a expansão de cada faixa para operações individuais de página para `EeTlb::visitMappingOperations`; o host recebe endereços já calculados e continua responsável somente por publicar/remover páginas VTLB, mapear SPR e invalidar o JIT. A validação nativa e Android deste recorte ainda está pendente.
 - [x] Migrar o cálculo de `CacheTLBEntry` para `EeTlb::buildCachePlan` e a inserção/remoção/compactação da tabela de fastmem para `EeTlbFastmemTable`, operando diretamente nos arrays autoritativos do host.
 - [x] Migrar também a chave PFN/PageMask usada na remoção de registros fastmem (`UnmapTLB`); o host mantém apenas a estrutura de armazenamento, que é passada por ponteiros sem criar uma segunda tabela.
 - [x] Migrar o reset de `cachedTlbs.count` em `RestoreTLBMappings` para `EeTlbFastmemTable::reset`; a rotina zera somente o contador, preserva os arrays e mantém a ordem original antes de `UnmapTLB` e do recache.

@@ -63,6 +63,22 @@ struct EeTlbMappingPlan final {
     std::uint8_t rangeCount = 0;
 };
 
+/** Operation kind passed to the mapping visitor: 0=4 KiB page, 1=scratchpad buffer. */
+enum class EeTlbMappingOperationKind : std::uint32_t {
+    Page = 0U,
+    Scratchpad = 1U
+};
+
+/**
+ * Receives one host-side mapping action. Page operations have a 0x1000 size;
+ * scratchpad operations carry the complete contiguous buffer size.
+ */
+using EeTlbMappingVisitor = void (*)(void* context,
+                                     std::uint32_t operationKind,
+                                     std::uint32_t virtualAddress,
+                                     std::uint32_t physicalAddress,
+                                     std::uint32_t sizeBytes);
+
 /** Key used to find a matching fastmem record during TLB unmap. */
 struct EeTlbCacheKey final {
     std::uint32_t physicalBase0 = 0;
@@ -105,6 +121,15 @@ public:
      */
     static bool buildMappingPlan(const EeTlbEntry& entry,
                                  EeTlbMappingPlan& plan) noexcept;
+
+    /**
+     * Expand a validated plan into individual 4 KiB page operations, or one
+     * 16 KiB scratchpad-buffer operation. The visitor performs host side
+     * effects; Droidsx2 owns address expansion and 32-bit wrap semantics.
+     */
+    static bool visitMappingOperations(const EeTlbMappingPlan& plan,
+                                       void* context,
+                                       EeTlbMappingVisitor visitor) noexcept;
 
     /**
      * Build the fastmem cache record. Unsupported PageMask on a cached entry

@@ -237,6 +237,28 @@ extern "C" bool Droidsx2RuntimeBuildTlbCacheKey(
     return true;
 }
 
+extern "C" bool Droidsx2RuntimeVisitTlbMappingPlan(
+    std::uint32_t pageMask,
+    std::uint32_t entryHi,
+    std::uint32_t entryLo0,
+    std::uint32_t entryLo1,
+    void* context,
+    droidsx2::core::ps2::EeTlbMappingVisitor visitor) {
+    if (visitor == nullptr) {
+        return false;
+    }
+
+    const droidsx2::core::ps2::EeTlbEntry entry{
+        pageMask, entryHi, entryLo0, entryLo1
+    };
+    droidsx2::core::ps2::EeTlbMappingPlan plan{};
+    if (!droidsx2::core::ps2::EeTlb::buildMappingPlan(entry, plan)) {
+        return false;
+    }
+    return droidsx2::core::ps2::EeTlb::visitMappingOperations(
+        plan, context, visitor);
+}
+
 extern "C" bool Droidsx2RuntimeBuildTlbCachePlan(
     std::uint32_t pageMask,
     std::uint32_t entryHi,
