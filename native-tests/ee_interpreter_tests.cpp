@@ -128,11 +128,12 @@ void testSignedDoublewordOverflowExceptions() {
     const auto runOverflow = [](std::uint32_t instruction,
                                 std::uint64_t lhs,
                                 std::uint64_t rhs,
-                                bool immediate,
                                 const char* label) {
         EeMemory memory;
         EeCop0 cop0;
         cop0.reset();
+        cop0.writeRegister(EeCop0::Status,
+            cop0.readRegister(EeCop0::Status) & ~EeCop0::kStatusErl);
         EeMemoryBus bus(memory, cop0);
         EeInterpreter interpreter(bus, cop0);
 
@@ -149,17 +150,16 @@ void testSignedDoublewordOverflowExceptions() {
               "signed doubleword overflow reports the R5900 Overflow exception");
         check(interpreter.state().gpr[3].low == 0xA55AA55AA55AA55AULL,
               "overflow exception suppresses the destination GPR write");
-        (void)immediate;
     };
 
     runOverflow(encodeR(1U, 2U, 3U, 0U, 0x2CU),
-                0x7FFFFFFFFFFFFFFFULL, 1U, false,
+                0x7FFFFFFFFFFFFFFFULL, 1U,
                 "DADD raises an exception at signed maximum plus one");
     runOverflow(encodeR(1U, 2U, 3U, 0U, 0x2EU),
-                0x8000000000000000ULL, 1U, false,
+                0x8000000000000000ULL, 1U,
                 "DSUB raises an exception below signed minimum");
     runOverflow(encodeI(0x18U, 1U, 3U, 1),
-                0x7FFFFFFFFFFFFFFFULL, 0U, true,
+                0x7FFFFFFFFFFFFFFFULL, 0U,
                 "DADDI raises an exception at signed maximum plus one");
 }
 
