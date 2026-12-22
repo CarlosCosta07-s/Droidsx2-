@@ -165,25 +165,24 @@ fun VirtualControlsOverlay(
             }
         }
 
-        // This small tab remains available when the user temporarily hides the pad.
-        Row(
+        // The centered menu control remains available while the touch pad is hidden.
+        Box(
             modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(10.dp)
-                .clip(RoundedCornerShape(50))
-                .background(Color(0x99050B1F))
-                .border(1.dp, Ps2Colors.GlassBorder, RoundedCornerShape(50))
-                .clickable { onVisibilityChange(!visible) }
-                .padding(horizontal = 12.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .align(Alignment.TopCenter)
+                .padding(top = 10.dp)
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.18f))
+                .border(1.5.dp, Color(0xFFBEC5CE).copy(alpha = 0.92f), CircleShape)
+                .clickable { onVisibilityChange(!visible) },
+            contentAlignment = Alignment.Center
         ) {
             Text(
-                if (visible && settings.enabled) "OCULTAR PAD" else "CONTROLES",
+                "☰",
                 style = TextStyle(
                     fontFamily = Ps2Fonts.Display,
-                    fontSize = 8.sp,
-                    letterSpacing = 1.2.sp,
-                    color = Ps2Colors.TextPrimary
+                    fontSize = 19.sp,
+                    color = Color(0xFFE1E5EA)
                 )
             )
         }
@@ -343,6 +342,7 @@ private fun DpadControl(
             Modifier.align(Alignment.TopCenter).size(38.dp),
             interactive && !glideEnabled,
             onPress,
+            rounded = true,
             pressedOverride = if (glideEnabled) VirtualDpadDirection.UP in activeDirections else null
         )
         ControlButton(
@@ -351,6 +351,7 @@ private fun DpadControl(
             Modifier.align(Alignment.BottomCenter).size(38.dp),
             interactive && !glideEnabled,
             onPress,
+            rounded = true,
             pressedOverride = if (glideEnabled) VirtualDpadDirection.DOWN in activeDirections else null
         )
         ControlButton(
@@ -359,6 +360,7 @@ private fun DpadControl(
             Modifier.align(Alignment.CenterStart).size(38.dp),
             interactive && !glideEnabled,
             onPress,
+            rounded = true,
             pressedOverride = if (glideEnabled) VirtualDpadDirection.LEFT in activeDirections else null
         )
         ControlButton(
@@ -367,6 +369,7 @@ private fun DpadControl(
             Modifier.align(Alignment.CenterEnd).size(38.dp),
             interactive && !glideEnabled,
             onPress,
+            rounded = true,
             pressedOverride = if (glideEnabled) VirtualDpadDirection.RIGHT in activeDirections else null
         )
         Box(
@@ -440,7 +443,7 @@ private fun ControlButton(
 ) {
     var pressed by remember(nativeKey) { mutableStateOf(false) }
     val isPressed = pressedOverride ?: pressed
-    val shape = if (rounded) RoundedCornerShape(12.dp) else CircleShape
+    val shape = if (rounded) RoundedCornerShape(7.dp) else CircleShape
     val pressHandler by rememberUpdatedState(onPress)
     val touchModifier = if (interactive) {
         Modifier.pointerInput(nativeKey) {
@@ -466,11 +469,11 @@ private fun ControlButton(
             .then(touchModifier)
             .clip(shape)
             .background(
-                if (isPressed) Color(0xAA6FD3FF) else Color(0xAA0A1636)
+                if (isPressed) Color(0x553C6A87) else Color.Transparent
             )
             .border(
-                1.dp,
-                if (isPressed) Ps2Colors.Ice.copy(alpha = 0.9f) else Ps2Colors.GlassBorder,
+                1.35.dp,
+                if (isPressed) Color(0xFFF0F3F6) else Color(0xB9C2CC),
                 shape
             ),
         contentAlignment = Alignment.Center
@@ -479,9 +482,9 @@ private fun ControlButton(
             label,
             style = TextStyle(
                 fontFamily = Ps2Fonts.Ui,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = if (label.length > 2) 8.sp else 14.sp,
-                color = Ps2Colors.TextPrimary
+                fontWeight = FontWeight.Medium,
+                fontSize = if (label.length > 2) 9.sp else 18.sp,
+                color = Color(0xFFE0E4E9)
             )
         )
     }
@@ -544,29 +547,30 @@ private fun VirtualStick(
     Canvas(modifier.then(touchModifier)) {
         val center = Offset(size.width / 2f, size.height / 2f)
         val radius = size.minDimension * 0.47f
-        drawCircle(Color(0xA50A1636), radius = radius, center = center)
+        val thumbCenter = Offset(
+            center.x + axisX * radius * 0.55f,
+            center.y + axisY * radius * 0.55f
+        )
+        val thumbRadius = radius * 0.75f
+
+        // Transparent rings keep the game visible underneath, like a physical
+        // controller silhouette rather than a filled mobile-game button.
         drawCircle(
-            Ps2Colors.GlassBorder,
+            Color(0xB9C2CC),
             radius = radius,
             center = center,
-            style = Stroke(width = 2.dp.toPx())
+            style = Stroke(width = 1.8.dp.toPx())
         )
         drawCircle(
-            Color(0xCC6FD3FF),
-            radius = size.minDimension * 0.19f,
-            center = Offset(
-                center.x + axisX * radius * 0.55f,
-                center.y + axisY * radius * 0.55f
-            )
+            Color.White.copy(alpha = if (axisX == 0f && axisY == 0f) 0.025f else 0.08f),
+            radius = thumbRadius,
+            center = thumbCenter
         )
         drawCircle(
-            Ps2Colors.Ice.copy(alpha = 0.7f),
-            radius = size.minDimension * 0.19f,
-            center = Offset(
-                center.x + axisX * radius * 0.55f,
-                center.y + axisY * radius * 0.55f
-            ),
-            style = Stroke(width = 1.dp.toPx())
+            Color(0xD4DCE4),
+            radius = thumbRadius,
+            center = thumbCenter,
+            style = Stroke(width = 1.8.dp.toPx())
         )
     }
 }
