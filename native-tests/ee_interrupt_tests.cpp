@@ -1,5 +1,7 @@
 #include "droidsx2/core/ps2/ee_cop0.hpp"
 #include "droidsx2/core/ps2/ee_interpreter.hpp"
+#include "droidsx2/core/ps2/ee_intc.hpp"
+#include "droidsx2/core/ps2/ee_dmac.hpp"
 #include "droidsx2/core/ps2/ee_memory.hpp"
 #include "droidsx2/core/ps2/ee_memory_bus.hpp"
 
@@ -14,6 +16,27 @@ void check(bool condition, const char* message) {
         ++failures;
         std::cerr << "[FAIL] " << message << '\n';
     }
+}
+
+void testRawIntcAndDmacPendingCausePredicates() {
+    using namespace droidsx2::core::ps2;
+
+    check(EeIntc::hasPendingCpuInterruptCause(0x00000004U, 0x00000004U),
+          "raw INTC gate accepts a status bit selected by INTC_MASK");
+    check(!EeIntc::hasPendingCpuInterruptCause(0x00000004U, 0x00000002U),
+          "raw INTC gate rejects a status bit excluded by INTC_MASK");
+    check(EeIntc::hasPendingCpuInterruptCause(0x00100000U, 0x00100000U),
+          "raw INTC gate preserves the pinned runtime's full-width bitwise contract");
+
+    check(EeDmac::hasPendingCpuInterruptCause(0x00000008U, 0x00000008U),
+          "raw DMAC gate accepts a status bit selected by the upper mask half");
+    check(!EeDmac::hasPendingCpuInterruptCause(0x00000008U, 0x00000004U),
+          "raw DMAC gate rejects a masked channel cause");
+    check(EeDmac::hasPendingCpuInterruptCause(
+              EeDmac::kBusErrorInterruptMask, 0U),
+          "DMAC bus-error cause is pending independently of channel masks");
+    check(!EeDmac::hasPendingCpuInterruptCause(0U, 0U),
+          "raw DMAC gate rejects an empty status and mask");
 }
 
 void testIntcRegistersAndMasking() {
@@ -332,6 +355,7 @@ void testInterpreterDefersInterruptUntilAfterDelaySlot() {
 } // namespace
 
 int main() {
+    testRawIntcAndDmacPendingCausePredicates();
     testIntcRegistersAndMasking();
     testTimerEventsFeedIntc();
     testAllTimerOverflowSourcesReachTheirMatchingIntcBits();
