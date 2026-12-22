@@ -11,12 +11,14 @@ Marco de interface concluído nesta etapa:
 - [x] Reorganizar o layout horizontal padrão com ombros no topo, direcional e analógico esquerdo à esquerda, botões de ação e analógico direito à direita e Select/Start na região inferior central.
 - [x] Manter o editor existente de posição, escala, opacidade, visibilidade, calibração dos analógicos e deslize do direcional.
 - [x] Posicionar o contador de FPS no canto superior direito e reduzir a frequência de consulta visual para uma atualização por segundo.
+- [x] Coalescer pressões repetidas do analógico virtual antes da JNI, com liberação de teclas e testes de regressão.
+- [x] Adicionar opção Android de desempenho sustentado, opt-in e limitada a sessões em aparelhos que declaram suporte.
 - [ ] Validar o novo layout em aparelhos físicos de diferentes proporções e densidades; os valores padrão são apenas ponto de partida e o editor continua sendo a opção para ajustar posições.
 - [ ] Medir frame time, custo de CPU/GPU, temperatura e estabilidade de FPS durante sessões longas antes de declarar ganho de desempenho.
 - [ ] Integrar opções reais de escala interna do GS, fila de comandos, VSync e frameskip somente quando houver APIs funcionais no renderer Android e testes por jogo.
 - [ ] Adicionar atalho de velocidade/fast-forward apenas depois de existir uma chamada nativa segura para controlar a velocidade da VM e o áudio em conjunto.
 
-**Limite desta etapa:** o ADPF continua sendo a única dica de agendamento de CPU exposta ao usuário. A mudança do contador de FPS e o redesenho dos controles não demonstram aumento de FPS nem substituem otimizações do renderer. A sessão de gameplay ainda usa o host PCSX2/ARMSX2 integrado; o núcleo próprio Droidsx2 permanece em diagnóstico.
+**Limite desta etapa:** o ADPF continua sendo a única dica de agendamento de CPU exposta ao usuário; o modo sustentado é uma solicitação separada ao perfil de desempenho da janela. A redução de chamadas JNI redundantes melhora o caminho de entrada, mas não demonstra aumento do FPS do jogo. A mudança do contador e o redesenho dos controles também não substituem otimizações do renderer. A sessão de gameplay ainda usa o host PCSX2/ARMSX2 integrado; o núcleo próprio Droidsx2 permanece em diagnóstico.
 
 ## Prioridade atual — substituição do núcleo
 
