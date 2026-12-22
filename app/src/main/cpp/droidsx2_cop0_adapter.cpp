@@ -198,6 +198,32 @@ extern "C" bool Droidsx2RuntimeReadTlbWriteEntry(
     return true;
 }
 
+extern "C" bool Droidsx2RuntimePrepareTlbWrite(
+    bool useRandom,
+    std::uint32_t* outputWords) {
+    constexpr std::uint32_t kOutputWordCount = 5U;
+    if (outputWords == nullptr) {
+        return false;
+    }
+    for (std::uint32_t word = 0U; word < kOutputWordCount; ++word) {
+        outputWords[word] = 0U;
+    }
+
+    std::uint32_t index = 0U;
+    droidsx2::core::ps2::EeTlbEntry entry{};
+    if (!g_runtimeCop0.prepareTlbWrite(useRandom, index, entry)) {
+        outputWords[0] = index;
+        return false;
+    }
+
+    outputWords[0] = index;
+    outputWords[1] = entry.pageMask;
+    outputWords[2] = entry.entryHi;
+    outputWords[3] = entry.entryLo0;
+    outputWords[4] = entry.entryLo1;
+    return true;
+}
+
 extern "C" bool Droidsx2RuntimeSelectTlbWriteIndex(
     bool useRandom,
     std::uint32_t* outputIndex) {

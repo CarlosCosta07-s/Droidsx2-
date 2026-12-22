@@ -303,6 +303,18 @@ EeTlbEntry EeCop0::prepareTlbWriteEntry() const noexcept {
     return EeTlb::normalizeCacheModes(entry);
 }
 
+bool EeCop0::prepareTlbWrite(bool useRandom,
+                             std::uint32_t& index,
+                             EeTlbEntry& entry) const noexcept {
+    entry = {};
+    if (!selectTlbWriteIndex(useRandom, index)) {
+        return false;
+    }
+
+    entry = prepareTlbWriteEntry();
+    return true;
+}
+
 bool EeCop0::tlbWriteIndexed() noexcept {
     std::uint32_t index = 0U;
     if (!selectTlbWriteIndex(false, index)) {

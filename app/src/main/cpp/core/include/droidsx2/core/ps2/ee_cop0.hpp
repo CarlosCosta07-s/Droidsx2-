@@ -143,6 +143,10 @@ public:
     bool tlbWriteIndexed() noexcept;
     bool selectTlbWriteIndex(bool useRandom, std::uint32_t& index) const noexcept;
     EeTlbEntry prepareTlbWriteEntry() const noexcept;
+    /** Atomically prepares the destination index and normalized live entry for TLBWI/TLBWR. */
+    bool prepareTlbWrite(bool useRandom,
+                         std::uint32_t& index,
+                         EeTlbEntry& entry) const noexcept;
     bool tlbWriteRandom() noexcept;
     void tlbProbe() noexcept;
     void tlbProbe(const EeTlbEntry* liveEntries, std::size_t entryCount) noexcept;

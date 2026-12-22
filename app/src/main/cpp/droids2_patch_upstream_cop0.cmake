@@ -10,7 +10,7 @@ if(NOT EXISTS "${_droids2_upstream_cop0}")
 endif()
 
 file(READ "${_droids2_upstream_cop0}" _droids2_cop0_source)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V14" _droids2_patch_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V15" _droids2_patch_marker)
 if(NOT _droids2_patch_marker EQUAL -1)
     message(STATUS "Droidsx2 COP0 migration patch already applied.")
     return()
@@ -18,7 +18,7 @@ endif()
 
 set(_droids2_previous_patch_marker -1)
 set(_droids2_previous_marker_version "")
-foreach(_droids2_candidate_version RANGE 13 1 -1)
+foreach(_droids2_candidate_version RANGE 14 1 -1)
     string(FIND "${_droids2_cop0_source}"
         "DROIDSX2_COP0_MIGRATION_V${_droids2_candidate_version}"
         _droids2_candidate_marker)
@@ -57,7 +57,7 @@ set(_droids2_new_includes [=[
 #include "Common.h"
 #include "COP0.h"
 
-// DROIDSX2_COP0_MIGRATION_V14
+// DROIDSX2_COP0_MIGRATION_V15
 extern "C" bool Droidsx2RuntimeBindCop0(
     u32* registers, u32* performanceRegisters,
     u64* eeCycles, u64* lastCop0Cycle, u64* lastPerformanceCycles);
@@ -81,6 +81,7 @@ extern "C" bool Droidsx2RuntimeBuildTlbCacheKey(
     u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1, u32* outputWords);
 extern "C" bool Droidsx2RuntimeSelectTlbWriteIndex(bool useRandom, u32* outputIndex);
 extern "C" bool Droidsx2RuntimeReadTlbWriteEntry(u32* outputWords);
+extern "C" bool Droidsx2RuntimePrepareTlbWrite(bool useRandom, u32* outputWords);
 extern "C" u32 Droidsx2RuntimeReturnFromException();
 extern "C" bool Droidsx2RuntimeSetExtendedInterruptEnable(bool enable);
 extern "C" bool Droidsx2RuntimeAppendTlbCacheEntry(
@@ -211,6 +212,18 @@ else()
         endif()
         string(REPLACE "${_droids2_cache_key_declaration}"
             "${_droids2_cache_key_declaration}\nextern \"C\" bool Droidsx2RuntimeSelectTlbWriteIndex(bool useRandom, u32* outputIndex);"
+            _droids2_cop0_source "${_droids2_cop0_source}")
+    endif()
+
+    string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimePrepareTlbWrite" _tlb_prepare_write_declaration)
+    if(_tlb_prepare_write_declaration EQUAL -1)
+        set(_droids2_read_entry_declaration [=[extern "C" bool Droidsx2RuntimeReadTlbWriteEntry(u32* outputWords);]=])
+        string(FIND "${_droids2_cop0_source}" "${_droids2_read_entry_declaration}" _droids2_read_entry_declaration_position)
+        if(_droids2_read_entry_declaration_position EQUAL -1)
+            message(FATAL_ERROR "Droidsx2 COP0 migration: TLB write snapshot declaration was not found.")
+        endif()
+        string(REPLACE "${_droids2_read_entry_declaration}"
+            "${_droids2_read_entry_declaration}\nextern \"C\" bool Droidsx2RuntimePrepareTlbWrite(bool useRandom, u32* outputWords);"
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
@@ -350,7 +363,7 @@ extern "C" bool Droidsx2RuntimeResetTlbCacheTable(
     foreach(_droids2_old_version RANGE 12 1 -1)
         string(REPLACE
             "DROIDSX2_COP0_MIGRATION_V${_droids2_old_version}"
-            "DROIDSX2_COP0_MIGRATION_V14"
+            "DROIDSX2_COP0_MIGRATION_V15"
             _droids2_cop0_source "${_droids2_cop0_source}")
     endforeach()
 endif()
@@ -399,16 +412,14 @@ _droids2_replace_between(
     "COP0_UpdatePCCR")
 
 set(_droids2_new_write_tlb [=[
-void WriteTLB(int i)
+void WriteTLB(int i, const u32* preparedEntryWords)
 {
-    u32 entryWords[4] = {};
-    if (Droidsx2BindRuntimeCop0() &&
-        Droidsx2RuntimeReadTlbWriteEntry(entryWords))
+    if (preparedEntryWords != nullptr)
     {
-        tlb[i].PageMask.UL = entryWords[0];
-        tlb[i].EntryHi.UL = entryWords[1];
-        tlb[i].EntryLo0.UL = entryWords[2];
-        tlb[i].EntryLo1.UL = entryWords[3];
+        tlb[i].PageMask.UL = preparedEntryWords[0];
+        tlb[i].EntryHi.UL = preparedEntryWords[1];
+        tlb[i].EntryLo0.UL = preparedEntryWords[2];
+        tlb[i].EntryLo1.UL = preparedEntryWords[3];
     }
     else
     {
@@ -724,13 +735,16 @@ set(_droids2_new_tlbwi [=[
 	void TLBWI()
 	{
 		u32 j = 0U;
-		if (Droidsx2BindRuntimeCop0())
+		u32 writeWords[5] = {};
+		const bool runtimeCop0 = Droidsx2BindRuntimeCop0();
+		if (runtimeCop0)
 		{
-			if (!Droidsx2RuntimeSelectTlbWriteIndex(false, &j))
+			if (!Droidsx2RuntimePrepareTlbWrite(false, writeWords))
 			{
-				Console.Warning("TLBWI with index > 47! (%d)", static_cast<int>(j));
+				Console.Warning("TLBWI with index > 47! (%d)", static_cast<int>(writeWords[0]));
 				return;
 			}
+			j = writeWords[0];
 		}
 		else
 		{
@@ -747,12 +761,9 @@ set(_droids2_new_tlbwi [=[
 			cpuRegs.CP0.n.EntryLo0, cpuRegs.CP0.n.EntryLo1);
 
 		UnmapTLB(tlb[j], j);
-		WriteTLB(j);
+		WriteTLB(j, runtimeCop0 ? &writeWords[1] : nullptr);
 	}
 ]=])
-_droids2_replace_between(
-    _droids2_cop0_source
-    "\tvoid TLBWI()\n\t{"
     "\n\tvoid TLBWR()"
     "${_droids2_new_tlbwi}"
     "TLBWI")
@@ -761,13 +772,16 @@ set(_droids2_new_tlbwr [=[
 	void TLBWR()
 	{
 		u32 j = 0U;
-		if (Droidsx2BindRuntimeCop0())
+		u32 writeWords[5] = {};
+		const bool runtimeCop0 = Droidsx2BindRuntimeCop0();
+		if (runtimeCop0)
 		{
-			if (!Droidsx2RuntimeSelectTlbWriteIndex(true, &j))
+			if (!Droidsx2RuntimePrepareTlbWrite(true, writeWords))
 			{
-				Console.Warning("TLBWR with random > 47! (%d)", static_cast<int>(j));
+				Console.Warning("TLBWR with random > 47! (%d)", static_cast<int>(writeWords[0]));
 				return;
 			}
+			j = writeWords[0];
 		}
 		else
 		{
@@ -784,12 +798,9 @@ set(_droids2_new_tlbwr [=[
 			cpuRegs.CP0.n.EntryLo0, cpuRegs.CP0.n.EntryLo1);
 
 		UnmapTLB(tlb[j], j);
-		WriteTLB(j);
+		WriteTLB(j, runtimeCop0 ? &writeWords[1] : nullptr);
 	}
 ]=])
-_droids2_replace_between(
-    _droids2_cop0_source
-    "\tvoid TLBWR()\n\t{"
     "\n\tvoid TLBP()"
     "${_droids2_new_tlbwr}"
     "TLBWR")
@@ -993,4 +1004,4 @@ _droids2_replace_between(
     "MTC0")
 
 file(WRITE "${_droids2_upstream_cop0}" "${_droids2_cop0_source}")
-message(STATUS "Droidsx2 COP0 migration V14 patch applied to the pinned Android CPU source.")
+message(STATUS "Droidsx2 COP0 migration V15 patch applied to the pinned Android CPU source.")

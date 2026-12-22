@@ -409,6 +409,47 @@ void testCop0TlbWriteIndexSelection() {
           "TLBWR selection rejects slot 48");
 }
 
+void testCop0PrepareTlbWriteCombinesIndexAndNormalizedEntry() {
+    using namespace droidsx2::core::ps2;
+
+    EeCop0 cop0;
+    cop0.reset();
+    cop0.writeRegister(EeCop0::Index, 0xC000002FU);
+    cop0.writeRegister(EeCop0::Random, 0xFFFFFF2FU);
+    cop0.writeRegister(EeCop0::PageMask, 0xA5A56000U);
+    cop0.writeRegister(EeCop0::EntryHi, 0x00407A2AU);
+    cop0.writeRegister(EeCop0::EntryLo0, (0x00123U << 6U) | (1U << 3U) | 0x6U);
+    cop0.writeRegister(EeCop0::EntryLo1, (0x00456U << 6U) | (1U << 3U) | 0x6U);
+
+    std::uint32_t index = 0xFFFFFFFFU;
+    EeTlbEntry entry{};
+    check(cop0.prepareTlbWrite(false, index, entry) && index == 47U,
+          "combined TLBWI preparation selects masked Index slot 47");
+    check(entry.pageMask == 0xA5A56000U &&
+              entry.entryHi == 0x00407A2AU,
+          "combined TLBWI preparation snapshots PageMask and EntryHi");
+    check(((entry.entryLo0 >> 3U) & 0x7U) == 2U &&
+              ((entry.entryLo1 >> 3U) & 0x7U) == 2U,
+          "combined TLBWI preparation normalizes both cache modes");
+
+    check(cop0.prepareTlbWrite(true, index, entry) && index == 47U,
+          "combined TLBWR preparation selects masked Random slot 47");
+    check(entry.pageMask == 0xA5A56000U &&
+              entry.entryHi == 0x00407A2AU,
+          "combined TLBWR preparation returns the same live entry snapshot");
+
+    cop0.writeRegister(EeCop0::Index, 0x80000030U);
+    check(!cop0.prepareTlbWrite(false, index, entry) && index == 48U,
+          "combined TLBWI preparation rejects Index slot 48");
+    check(entry.pageMask == 0U && entry.entryHi == 0U &&
+              entry.entryLo0 == 0U && entry.entryLo1 == 0U,
+          "failed combined preparation clears the entry output");
+
+    cop0.writeRegister(EeCop0::Random, 0x12340030U);
+    check(!cop0.prepareTlbWrite(true, index, entry) && index == 48U,
+          "combined TLBWR preparation rejects Random slot 48");
+}
+
 void testCop0TlbInstructions() {
     using namespace droidsx2::core::ps2;
     EeCop0 cop0;
@@ -1024,6 +1065,7 @@ int main() {
     testRuntimeTlbCacheModeNormalizationIsSideEffectFree();
     testCop0TlbWriteIndexSelection();
     testPrepareTlbWriteEntryUsesLiveRegistersAndNormalizesModes();
+    testCop0PrepareTlbWriteCombinesIndexAndNormalizedEntry();
     testCop0TlbInstructions();
     testCop0TlbrAndTlbpUseLiveRuntimeTlbSnapshot();
     testTlbRefillExceptionAndEret();
