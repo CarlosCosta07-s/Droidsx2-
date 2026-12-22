@@ -886,6 +886,9 @@ set(_droids2_new_tlbwr [=[
 		WriteTLB(j, runtimeCop0 ? &writeWords[1] : nullptr);
 	}
 ]=])
+_droids2_replace_between(
+    _droids2_cop0_source
+    "\tvoid TLBWR()\n\t{"
     "\n\tvoid TLBP()"
     "${_droids2_new_tlbwr}"
     "TLBWR")
