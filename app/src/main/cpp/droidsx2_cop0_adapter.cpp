@@ -85,6 +85,13 @@ extern "C" bool Droidsx2RuntimeShouldTakeCop0Branch(
         condition, branchOnTrue);
 }
 
+extern "C" bool Droidsx2RuntimeExternalInterruptsEnabled(
+    std::uint32_t status,
+    std::uint32_t interruptMask) {
+    return droidsx2::core::ps2::EeCop0::externalInterruptsEnabledForStatus(
+        status, interruptMask);
+}
+
 extern "C" bool Droidsx2RuntimeEvaluateDmacCondition0(
     std::uint32_t completionFlags,
     std::uint32_t channelSelection) {
