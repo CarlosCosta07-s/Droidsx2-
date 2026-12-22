@@ -92,6 +92,7 @@ Prioridade inicial: estado da CPU, decodificação/execução, memória, TLB, CO
 - [x] RAM, scratchpad, BIOS principal, TLB de 48 entradas e primeiro banco COP0.
 - [x] Preservar o comportamento observado da revisão fixada para `COP0.Random`: `cpuReset()` zera o banco (Random inicia em 0), `MTC0 Random` escreve o registrador via caminho genérico, `MTC0 Wired` não o altera, não há decremento periódico e `TLBWR` consome `Random & 0x3f`.
 - [x] Subconjuntos inteiros, MMI, COP1/COP2 e exceções iniciais cobertos por testes próprios.
+- [x] Corrigir a tradução AArch64 de `NOR`: emitir `ORR` seguido de `MVN` (alias `ORN Rd, XZR, Rd`) e cobrir os words gerados com teste de regressão. O cache JIT continua dormente; ainda não executa blocos no caminho de jogo.
 - [ ] Completar a cobertura restante de instruções e os comportamentos de cache/temporização.
 - [ ] Completar MMIO, interrupções, sincronização e integração com os dispositivos.
 - [ ] Integrar o EE próprio ao caminho ativo de execução do APK, em vez do EE do target PCSX2.
