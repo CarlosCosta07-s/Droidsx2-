@@ -104,6 +104,8 @@ Marco de interface concluído nesta etapa:
 - [x] Implementar banco inicial INTC com INTC_STAT write-one-to-clear, INTC_MASK toggle-on-write e quinze fontes EE catalogadas.
 - [x] Separar as linhas externas INTC/DMAC no COP0: Status.IE/EIE e gates 0x400/0x800, Cause.IP, vetor de interrupção e amostragem na fronteira de instruções sem interromper branch delay slot.
 - [x] Migrar a verificação pura de elegibilidade INTC/DMAC do host R5900 para o COP0 próprio; o host mantém evento, escalonamento, callbacks e exceções.
+- [x] Migrar os predicados de causa pendente INTC/DMAC para `EeIntc`/`EeDmac`, mantendo leituras MMIO e fonte de estado no host.
+- [ ] Validar no aparelho as novas fronteiras de causa pendente e elegibilidade de interrupções.
 - [ ] Validar em aparelho a elegibilidade INTC/DMAC no caminho de jogo com IE/EIE/EXL/ERL variando.
 - [x] Encaminhar eventos de target/overflow dos quatro timers ao INTC; manter a interrupção DMAC independente, condicionada aos masks CIS/BEIS, DMAE e master enable.
 - [x] Gerar IRQ dos timers apenas na transição 0→1 de TargetReached/OverflowReached; flags latched não reapresentam interrupções a cada lote de ciclos.
