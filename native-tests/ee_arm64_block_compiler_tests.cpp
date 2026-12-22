@@ -54,6 +54,25 @@ void testCompilesSafePrefixAndPreservesBranchForInterpreter() {
     check(matches, "emitted words match independently assembled AArch64 instructions");
 }
 
+void testNorUsesOrThenBitwiseInvert() {
+    EeDecodedBlock block{};
+    block.valid = true;
+    block.startPc = 0x80004000U;
+    block.instructionCount = 1U;
+    block.pageStampCount = 1U;
+    block.pageStamps[0] = {0x80004000U, 0x00004000U, 7U, 3U};
+    block.instructions[0] = special(1U, 2U, 3U, 0x27U); // NOR r3, r1, r2.
+
+    const EeArm64CodeImage image = EeArm64BlockCompiler{}.compile(block);
+    check(image.status == EeArm64CompileStatus::Compiled &&
+              image.compiledInstructionCount == 1U,
+          "NOR compiles as a single R5900 integer operation");
+    check(image.codeWordCount > 4U &&
+              image.words[2] == 0xAA0A012BU &&
+              image.words[3] == 0xAA2B03EBU,
+          "NOR emits AArch64 ORR followed by MVN instead of the non-equivalent ORN form");
+}
+
 void testLuiSignExtensionAndZeroRegister() {
     EeDecodedBlock block{};
     block.valid = true;
@@ -143,6 +162,7 @@ void testCodeCacheReusesAndRejectsStaleDecodedSource() {
 
 int main() {
     testCompilesSafePrefixAndPreservesBranchForInterpreter();
+    testNorUsesOrThenBitwiseInvert();
     testLuiSignExtensionAndZeroRegister();
     testUnsupportedInstructionProducesInterpreterFallback();
     testUnsupportedTailCompilesOnlyValidatedPrefix();
