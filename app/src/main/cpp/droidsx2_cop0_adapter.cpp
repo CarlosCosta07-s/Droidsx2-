@@ -1,6 +1,7 @@
 #include "droidsx2/core/ps2/ee_cop0.hpp"
 #include "droidsx2/core/ps2/ee_dmac.hpp"
 #include "droidsx2/core/ps2/ee_interpreter.hpp"
+#include "droidsx2/core/ps2/ee_intc.hpp"
 #include "droidsx2/core/ps2/ee_tlb.hpp"
 #include "droidsx2/core/ps2/ee_tlb_fastmem_cache.hpp"
 
@@ -97,6 +98,20 @@ extern "C" bool Droidsx2RuntimeEvaluateDmacCondition0(
     std::uint32_t channelSelection) {
     return droidsx2::core::ps2::EeDmac::evaluateCop0Condition0(
         completionFlags, channelSelection);
+}
+
+extern "C" bool Droidsx2RuntimeHasIntcInterruptCause(
+    std::uint32_t status,
+    std::uint32_t mask) {
+    return droidsx2::core::ps2::EeIntc::hasPendingCpuInterruptCause(
+        status, mask);
+}
+
+extern "C" bool Droidsx2RuntimeHasDmacInterruptCause(
+    std::uint32_t status,
+    std::uint32_t mask) {
+    return droidsx2::core::ps2::EeDmac::hasPendingCpuInterruptCause(
+        status, mask);
 }
 
 extern "C" bool Droidsx2RuntimeBindCop0(
