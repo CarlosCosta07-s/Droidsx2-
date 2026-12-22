@@ -1,5 +1,7 @@
 package org.droidsx2.ui.game
 
+import android.app.Activity
+import android.os.PowerManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -44,6 +46,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
 import kr.co.iefriends.pcsx2.NativeApp
 import org.droidsx2.engine.AndroidRumbleFeedback
+import org.droidsx2.engine.AndroidPerformancePolicy
 import org.droidsx2.engine.NativeEmulationSurface
 import org.droidsx2.engine.NativeSession
 import org.droidsx2.data.VirtualControlsSettings
@@ -65,6 +68,18 @@ fun GameScreen(
     onExit: () -> Unit
 ) {
     val context = LocalContext.current
+    val activity = context as? Activity
+    val sustainedPerformanceEnabled = remember(context) {
+        context.applicationContext
+            .getSharedPreferences("droidsx2", android.content.Context.MODE_PRIVATE)
+            .getBoolean("sustained_performance_enabled", false)
+    }
+    val sustainedPerformanceSupported = remember(context) {
+        runCatching {
+            context.getSystemService(PowerManager::class.java)
+                ?.isSustainedPerformanceModeSupported() == true
+        }.getOrDefault(false)
+    }
     val status by NativeSession.status
     val isRunning by NativeSession.isRunning
     val isSurfaceReady by NativeSession.isSurfaceReady
@@ -100,7 +115,7 @@ fun GameScreen(
         if (!isRunning) AndroidRumbleFeedback.stop()
     }
 
-    // Sample the backend's own frame counters twice per second. Display refresh rate
+    // Sample the backend's own frame counter once per second. Display refresh rate
     // is deliberately not used as a substitute for emulation FPS.
     LaunchedEffect(isRunning) {
         if (!isRunning) {
@@ -114,8 +129,20 @@ fun GameScreen(
         }
     }
 
-    DisposableEffect(Unit) {
-        onDispose { AndroidRumbleFeedback.stop() }
+    LaunchedEffect(isRunning, sustainedPerformanceEnabled, sustainedPerformanceSupported) {
+        val shouldEnable = AndroidPerformancePolicy.shouldEnableSustainedMode(
+            sessionRunning = isRunning,
+            userEnabled = sustainedPerformanceEnabled,
+            deviceSupported = sustainedPerformanceSupported
+        )
+        runCatching { activity?.window?.setSustainedPerformanceMode(shouldEnable) }
+    }
+
+    DisposableEffect(activity) {
+        onDispose {
+            runCatching { activity?.window?.setSustainedPerformanceMode(false) }
+            AndroidRumbleFeedback.stop()
+        }
     }
 
     BackHandler {
