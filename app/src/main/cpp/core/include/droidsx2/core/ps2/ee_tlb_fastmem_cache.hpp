@@ -29,6 +29,9 @@ struct EeTlbFastmemTableView final {
  */
 class EeTlbFastmemTable final {
 public:
+    /** Reset visibility of all records by clearing count only; backing arrays remain untouched. */
+    static bool reset(const EeTlbFastmemTableView& table) noexcept;
+
     static bool append(
         const EeTlbFastmemTableView& table,
         const EeTlbCachePlan& plan) noexcept;

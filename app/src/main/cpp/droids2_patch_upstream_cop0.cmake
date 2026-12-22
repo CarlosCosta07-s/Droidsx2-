@@ -10,7 +10,7 @@ if(NOT EXISTS "${_droids2_upstream_cop0}")
 endif()
 
 file(READ "${_droids2_upstream_cop0}" _droids2_cop0_source)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V12" _droids2_patch_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V13" _droids2_patch_marker)
 if(NOT _droids2_patch_marker EQUAL -1)
     message(STATUS "Droidsx2 COP0 migration patch already applied.")
     return()
@@ -18,7 +18,7 @@ endif()
 
 set(_droids2_previous_patch_marker -1)
 set(_droids2_previous_marker_version "")
-foreach(_droids2_candidate_version RANGE 11 1 -1)
+foreach(_droids2_candidate_version RANGE 12 1 -1)
     string(FIND "${_droids2_cop0_source}"
         "DROIDSX2_COP0_MIGRATION_V${_droids2_candidate_version}"
         _droids2_candidate_marker)
@@ -57,7 +57,7 @@ set(_droids2_new_includes [=[
 #include "Common.h"
 #include "COP0.h"
 
-// DROIDSX2_COP0_MIGRATION_V12
+// DROIDSX2_COP0_MIGRATION_V13
 extern "C" bool Droidsx2RuntimeBindCop0(
     u32* registers, u32* performanceRegisters,
     u64* eeCycles, u64* lastCop0Cycle, u64* lastPerformanceCycles);
@@ -88,6 +88,10 @@ extern "C" bool Droidsx2RuntimeRemoveTlbCacheEntry(
     u32* count, u32* cacheEnabled0, u32* cacheEnabled1,
     u32* physicalBase0, u32* physicalBase1, u32* pageMaskBytes,
     u32 capacity, const u32* cacheKeyWords);
+extern "C" bool Droidsx2RuntimeResetTlbCacheTable(
+    u32* count, u32* cacheEnabled0, u32* cacheEnabled1,
+    u32* physicalBase0, u32* physicalBase1, u32* pageMaskBytes,
+    u32 capacity);
 
 static bool Droidsx2BindRuntimeCop0()
 {
@@ -132,10 +136,6 @@ else()
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V1" "DROIDSX2_COP0_MIGRATION_V12"
-        _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V2" "DROIDSX2_COP0_MIGRATION_V12"
-        _droids2_cop0_source "${_droids2_cop0_source}")
     string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeSetExtendedInterruptEnable" _ei_di_declaration)
     if(_ei_di_declaration EQUAL -1)
         string(REPLACE "extern \"C\" u32 Droidsx2RuntimeReturnFromException();"
@@ -199,22 +199,6 @@ else()
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V5" "DROIDSX2_COP0_MIGRATION_V12"
-        _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V6" "DROIDSX2_COP0_MIGRATION_V12"
-        _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V7" "DROIDSX2_COP0_MIGRATION_V12"
-        _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V8" "DROIDSX2_COP0_MIGRATION_V12"
-        _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V9" "DROIDSX2_COP0_MIGRATION_V12"
-        _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V10" "DROIDSX2_COP0_MIGRATION_V12"
-        _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V4" "DROIDSX2_COP0_MIGRATION_V12"
-        _droids2_cop0_source "${_droids2_cop0_source}")
-    string(REPLACE "DROIDSX2_COP0_MIGRATION_V3" "DROIDSX2_COP0_MIGRATION_V12"
-        _droids2_cop0_source "${_droids2_cop0_source}")
 endif()
 
 set(_droids2_set_ei_declaration [=[extern "C" bool Droidsx2RuntimeSetExtendedInterruptEnable(bool enable);]=])
@@ -240,6 +224,29 @@ if(NOT _droids2_previous_patch_marker EQUAL -1)
             message(FATAL_ERROR "Droidsx2 COP0 migration: interrupt-enable declaration was not found for fastmem table upgrade.")
         endif()
         string(REPLACE "${_droids2_set_ei_declaration}" "${_droids2_fastmem_declarations}"
+            _droids2_cop0_source "${_droids2_cop0_source}")
+    endif()
+
+    string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeResetTlbCacheTable"
+        _droids2_reset_cache_declaration)
+    if(_droids2_reset_cache_declaration EQUAL -1)
+        set(_droids2_remove_cache_declaration [=[
+extern "C" bool Droidsx2RuntimeRemoveTlbCacheEntry(
+    u32* count, u32* cacheEnabled0, u32* cacheEnabled1,
+    u32* physicalBase0, u32* physicalBase1, u32* pageMaskBytes,
+    u32 capacity, const u32* cacheKeyWords);]=])
+        set(_droids2_reset_cache_declaration [=[
+extern "C" bool Droidsx2RuntimeResetTlbCacheTable(
+    u32* count, u32* cacheEnabled0, u32* cacheEnabled1,
+    u32* physicalBase0, u32* physicalBase1, u32* pageMaskBytes,
+    u32 capacity);]=])
+        string(FIND "${_droids2_cop0_source}" "${_droids2_remove_cache_declaration}"
+            _droids2_remove_cache_declaration_position)
+        if(_droids2_remove_cache_declaration_position EQUAL -1)
+            message(FATAL_ERROR "Droidsx2 COP0 migration: fastmem removal declaration was not found for reset upgrade.")
+        endif()
+        string(REPLACE "${_droids2_remove_cache_declaration}"
+            "${_droids2_remove_cache_declaration}\n${_droids2_reset_cache_declaration}"
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
@@ -315,22 +322,12 @@ if(NOT _droids2_previous_patch_marker EQUAL -1)
         string(REPLACE "${_droids2_old_cache_key_call}" "${_droids2_new_cache_key_call}"
             _droids2_cop0_source "${_droids2_cop0_source}")
 
-        foreach(_droids2_old_version RANGE 11 1 -1)
-            string(REPLACE
-                "DROIDSX2_COP0_MIGRATION_V${_droids2_old_version}"
-                "DROIDSX2_COP0_MIGRATION_V12"
-                _droids2_cop0_source "${_droids2_cop0_source}")
-        endforeach()
-
-        file(WRITE "${_droids2_upstream_cop0}" "${_droids2_cop0_source}")
-        message(STATUS "Droidsx2 COP0 migration V11 fastmem table upgraded to V12.")
-        return()
     endif()
 
-    foreach(_droids2_old_version RANGE 11 1 -1)
+    foreach(_droids2_old_version RANGE 12 1 -1)
         string(REPLACE
             "DROIDSX2_COP0_MIGRATION_V${_droids2_old_version}"
-            "DROIDSX2_COP0_MIGRATION_V12"
+            "DROIDSX2_COP0_MIGRATION_V13"
             _droids2_cop0_source "${_droids2_cop0_source}")
     endforeach()
 endif()
@@ -662,6 +659,42 @@ endif()
 string(REPLACE "${_droids2_old_cache_match}" "${_droids2_new_cache_match}"
     _droids2_cop0_source "${_droids2_cop0_source}")
 
+set(_droids2_new_restore_tlb_mappings [=[
+void RestoreTLBMappings(const tlbs (&previous)[48])
+{
+    if (!Droidsx2RuntimeResetTlbCacheTable(
+            &cachedTlbs.count,
+            cachedTlbs.CacheEnabled0.data(),
+            cachedTlbs.CacheEnabled1.data(),
+            cachedTlbs.PFN0s.data(),
+            cachedTlbs.PFN1s.data(),
+            cachedTlbs.PageMasks.data(),
+            static_cast<u32>(cachedTlbs.PageMasks.size())))
+        cachedTlbs.count = 0;
+
+    // Keep the reference ordering: clear old virtual mappings, then rebuild
+    // fastmem records for all active entries, then publish changed mappings.
+    for (int i = 0; i < std::ssize(tlb); i++)
+    {
+        if (previous[i] != tlb[i])
+            UnmapTLB(previous[i], i);
+    }
+
+    for (int i = 0; i < std::ssize(tlb); i++)
+    {
+        CacheTLBEntry(tlb[i]);
+        if (previous[i] != tlb[i])
+            MapTLB(tlb[i], i);
+    }
+}
+]=])
+_droids2_replace_between(
+    _droids2_cop0_source
+    "void RestoreTLBMappings(const tlbs (&previous)[48])\n{"
+    "\n\nvoid WriteTLB(int i)"
+    "${_droids2_new_restore_tlb_mappings}"
+    "RestoreTLBMappings")
+
 set(_droids2_new_tlbwi [=[
 	void TLBWI()
 	{
@@ -935,4 +968,4 @@ _droids2_replace_between(
     "MTC0")
 
 file(WRITE "${_droids2_upstream_cop0}" "${_droids2_cop0_source}")
-message(STATUS "Droidsx2 COP0 migration V12 patch applied to the pinned Android CPU source.")
+message(STATUS "Droidsx2 COP0 migration V13 patch applied to the pinned Android CPU source.")

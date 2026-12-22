@@ -47,6 +47,7 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [x] Migrar o cálculo de `MapTLB/UnmapTLB` para o plano Droidsx2 consumido pelo runtime Android; preservar publicação VTLB, buffer SPR e invalidação de blocos como callbacks host até a substituição própria da memória.
 - [x] Migrar o cálculo de `CacheTLBEntry` para o plano próprio.
 - [x] Migrar inserção, busca e compactação da tabela fastmem para `EeTlbFastmemTable`, mantendo os arrays autoritativos compartilhados com o host.
+- [x] Migrar o reset do contador em `RestoreTLBMappings` para `EeTlbFastmemTable::reset`, sem limpar os arrays e sem alterar a ordem de remapeamento.
 - [x] Mover a captura e preparação dos quatro registradores de `WriteTLB` para o COP0 próprio; manter no host somente a publicação e a invalidação.
 - [x] Migrar a geração da chave e as operações de inserção, busca e compactação fastmem para o Droidsx2; os arrays originais permanecem como armazenamento único compartilhado com o host.
 - [x] Ligar a seleção e o limite de índice de `TLBWI/TLBWR` ao COP0 próprio, mantendo as operações de mapeamento VTLB no runtime.

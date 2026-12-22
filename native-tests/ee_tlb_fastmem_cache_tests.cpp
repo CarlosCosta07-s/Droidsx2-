@@ -153,6 +153,60 @@ void testRemoveOfMissingKeyIsHandledWithoutMutation() {
           "missing-key lookup leaves all table state unchanged");
 }
 
+void testResetOnlyClearsCountAndPreservesBackingArrays() {
+    Storage storage{};
+    storage.count = 2U;
+    storage.cacheEnabled0[0] = 0x11U;
+    storage.cacheEnabled1[0] = 0x12U;
+    storage.physicalBase0[0] = 0x13U;
+    storage.physicalBase1[0] = 0x14U;
+    storage.pageMaskBytes[0] = 0x15U;
+    storage.cacheEnabled0[1] = 0x21U;
+    storage.cacheEnabled1[1] = 0x22U;
+    storage.physicalBase0[1] = 0x23U;
+    storage.physicalBase1[1] = 0x24U;
+    storage.pageMaskBytes[1] = 0x25U;
+
+    const auto beforeCache0 = storage.cacheEnabled0;
+    const auto beforeCache1 = storage.cacheEnabled1;
+    const auto beforePfn0 = storage.physicalBase0;
+    const auto beforePfn1 = storage.physicalBase1;
+    const auto beforeMasks = storage.pageMaskBytes;
+
+    check(EeTlbFastmemTable::reset(storage.view()),
+          "reset accepts a valid shared fastmem table");
+    check(storage.count == 0U,
+          "reset clears the authoritative record count");
+    check(storage.cacheEnabled0 == beforeCache0 &&
+              storage.cacheEnabled1 == beforeCache1 &&
+              storage.physicalBase0 == beforePfn0 &&
+              storage.physicalBase1 == beforePfn1 &&
+              storage.pageMaskBytes == beforeMasks,
+          "reset preserves stale payload in every parallel array");
+
+    const auto replacement = plan(
+        0xFFFFFFFFU, 0U, 0x00700000U, 0x00800000U, 0x00000FFFU);
+    check(EeTlbFastmemTable::append(storage.view(), replacement),
+          "a reset table accepts a new fastmem record");
+    check(storage.count == 1U &&
+              storage.physicalBase0[0] == replacement.physicalBase0 &&
+              storage.physicalBase1[0] == replacement.physicalBase1 &&
+              storage.pageMaskBytes[0] == replacement.pageMaskBytes,
+          "the next record is rebuilt at slot zero after reset");
+}
+
+void testResetRejectsInvalidViewWithoutMutation() {
+    Storage storage{};
+    storage.count = 3U;
+    auto invalid = storage.view();
+    invalid.pageMaskBytes = nullptr;
+
+    check(!EeTlbFastmemTable::reset(invalid),
+          "reset rejects an incomplete table view");
+    check(storage.count == 3U,
+          "invalid reset leaves the record count untouched");
+}
+
 void testInvalidViewsAndCorruptCountsAreRejected() {
     Storage storage{};
     auto invalid = storage.view();
@@ -176,6 +230,8 @@ int main() {
     testAppendRejectsDisabledAndFullTablesWithoutMutation();
     testRemoveCompactsAllParallelArraysInOrder();
     testRemoveOfMissingKeyIsHandledWithoutMutation();
+    testResetOnlyClearsCountAndPreservesBackingArrays();
+    testResetRejectsInvalidViewWithoutMutation();
     testInvalidViewsAndCorruptCountsAreRejected();
 
     if (failures != 0) {

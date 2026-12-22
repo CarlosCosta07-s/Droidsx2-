@@ -9,6 +9,21 @@
 namespace {
 droidsx2::core::ps2::EeCop0 g_runtimeCop0;
 }
+extern "C" bool Droidsx2RuntimeResetTlbCacheTable(
+    std::uint32_t* count,
+    std::uint32_t* cacheEnabled0,
+    std::uint32_t* cacheEnabled1,
+    std::uint32_t* physicalBase0,
+    std::uint32_t* physicalBase1,
+    std::uint32_t* pageMaskBytes,
+    std::uint32_t capacity) {
+    const droidsx2::core::ps2::EeTlbFastmemTableView table{
+        count, cacheEnabled0, cacheEnabled1, physicalBase0, physicalBase1,
+        pageMaskBytes, static_cast<std::size_t>(capacity)
+    };
+    return droidsx2::core::ps2::EeTlbFastmemTable::reset(table);
+}
+
 extern "C" bool Droidsx2RuntimeAppendTlbCacheEntry(
     std::uint32_t* count,
     std::uint32_t* cacheEnabled0,

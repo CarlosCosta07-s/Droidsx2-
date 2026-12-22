@@ -18,6 +18,18 @@ bool isValidView(const EeTlbFastmemTableView& table) noexcept {
 
 } // namespace
 
+bool EeTlbFastmemTable::reset(
+    const EeTlbFastmemTableView& table) noexcept {
+    if (!isValidView(table)) {
+        return false;
+    }
+
+    // Match RestoreTLBMappings: invalidate all records by count only.
+    // The reference leaves the parallel arrays' stale payloads untouched.
+    *table.count = 0U;
+    return true;
+}
+
 bool EeTlbFastmemTable::append(
     const EeTlbFastmemTableView& table,
     const EeTlbCachePlan& plan) noexcept {
