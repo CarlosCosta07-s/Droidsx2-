@@ -1,5 +1,6 @@
 #include "droidsx2/core/ps2/ee_cop0.hpp"
 #include "droidsx2/core/ps2/ee_tlb.hpp"
+#include "droidsx2/core/ps2/ee_tlb_fastmem_cache.hpp"
 
 #include <array>
 #include <cstddef>
