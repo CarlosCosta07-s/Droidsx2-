@@ -548,10 +548,10 @@ private fun VirtualStick(
         val center = Offset(size.width / 2f, size.height / 2f)
         val radius = size.minDimension * 0.47f
         val thumbCenter = Offset(
-            center.x + axisX * radius * 0.55f,
-            center.y + axisY * radius * 0.55f
+            center.x + axisX * radius * 0.24f,
+            center.y + axisY * radius * 0.24f
         )
-        val thumbRadius = radius * 0.75f
+        val thumbRadius = radius * 0.72f
 
         // Transparent rings keep the game visible underneath, like a physical
         // controller silhouette rather than a filled mobile-game button.
