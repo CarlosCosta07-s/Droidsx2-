@@ -217,6 +217,13 @@ public:
     std::uint32_t status() const noexcept { return status_; }
     static bool evaluateCop0Condition0(std::uint32_t completionFlags,
                                        std::uint32_t channelSelection) noexcept;
+    /** Mirrors the runtime's raw DMAC_STAT pending test, including BEIS. */
+    static bool hasPendingCpuInterruptCause(
+        std::uint32_t status,
+        std::uint32_t interruptMask) noexcept {
+        return (status & interruptMask) != 0U ||
+               (status & kBusErrorInterruptMask) != 0U;
+    }
     bool cop0Condition0() const noexcept {
         return evaluateCop0Condition0(status_, priorityControl_);
     }
