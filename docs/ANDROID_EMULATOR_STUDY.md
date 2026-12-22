@@ -109,6 +109,24 @@ Estado real do Droidsx2 nesta revisão:
 - A próxima otimização deve começar por medir frame time, tempo de CPU/GPU e estabilidade térmica em aparelhos ARM64. Só depois disso devem ser adicionados perfis automáticos ou opções gráficas; valores de FPS isolados não identificam o gargalo.
 - As recomendações deste estudo descrevem princípios técnicos observados na documentação do PPSSPP. Não implicam que código, configurações ou resultados de um emulador PSP sejam diretamente transferíveis para PS2.
 
+### Otimização do caminho de entrada Android
+
+O PPSSPP reforça a importância de manter os caminhos quentes pequenos e evitar sincronização e trabalho repetido. No Droidsx2, cada movimento do analógico virtual podia chamar quatro vezes `NativeApp.setPadButton`, mesmo quando a pressão quantizada de uma direção não havia mudado.
+
+A camada `VirtualPadOutputState` agora guarda a última pressão enviada por tecla. O dispatcher só cruza a JNI quando o valor realmente muda; a pressão continua com a resolução inteira de 0 a 32767. Ao ocultar o painel ou desmontar a tela da partida, as teclas ainda pressionadas são liberadas e o cache é limpo. Testes unitários cobrem valores repetidos, transição entre lados do eixo, liberação e limites de pressão.
+
+Esta mudança reduz chamadas JNI redundantes no caminho dos controles. Ela não altera a frequência de emulação, a precisão do núcleo, o número de frames renderizados nem constitui uma medição de aumento de FPS.
+
+### Desempenho sustentado no Android
+
+A opção "Desempenho sustentado para sessões longas" usa `PowerManager.isSustainedPerformanceModeSupported()` e `Window.setSustainedPerformanceMode()`. Ela é opt-in, fica ativa apenas enquanto uma sessão de jogo está em execução e só é aplicada quando o aparelho declara suporte. O desligamento é feito ao parar a sessão ou remover a tela.
+
+Fontes oficiais:
+- [Android — PowerManager.isSustainedPerformanceModeSupported](https://developer.android.com/reference/android/os/PowerManager#isSustainedPerformanceModeSupported())
+- [Android — Performance Hint API (ADPF)](https://source.android.com/docs/core/perf/performance-hint-api)
+
+O modo sustentado solicita uma condição de desempenho mais consistente por períodos prolongados; não é um overclock e não garante aumento de FPS. O comportamento é definido pelo fabricante e pode reduzir os picos de desempenho para preservar consistência. O ADPF existente permanece separado: ele envia dicas para o escalonador, enquanto o modo sustentado solicita o perfil de operação da janela. Nenhum dos dois deve ser anunciado como ganho comprovado sem medições em aparelho.
+
 ## Primeiro marco concluído no motor próprio
 
 A camada EeMemory implementa RAM principal, scratchpad e janela da ROM principal, além de testes de aliases, leitura/escrita little-endian, proteção de ROM e reset. O carregador usa o arquivo fornecido pelo usuário e mapeia os primeiros 4 MiB como ROM principal. Não valida ainda ROMDIR/ROMVER nem carrega ROM1/ROM2.
