@@ -123,15 +123,25 @@ bool EeArm64BlockCompiler::emitGuestInstruction(EeArm64CodeImage& image,
         case 0x24U: operation = kAndXBase; break; // AND
         case 0x25U: operation = kOrrXBase; break; // OR
         case 0x26U: operation = kEorXBase; break; // XOR
-        case 0x27U: operation = kOrnXBase; break; // NOR
+        case 0x27U: operation = kOrrXBase; break; // NOR is OR followed by MVN.
         default: return false;
         }
         if (rd == 0U) return true;
-        return emitLoadGpr(image, kLeftRegister, rs) &&
-               emitLoadGpr(image, kRightRegister, rt) &&
-               emit(image, operation | field(kRightRegister, 16U) |
-                           field(kLeftRegister, 5U) | kResultRegister) &&
-               emitStoreGpr(image, kResultRegister, rd);
+        if (!emitLoadGpr(image, kLeftRegister, rs) ||
+            !emitLoadGpr(image, kRightRegister, rt) ||
+            !emit(image, operation | field(kRightRegister, 16U) |
+                         field(kLeftRegister, 5U) | kResultRegister)) {
+            return false;
+        }
+        if (function == 0x27U) {
+            // ORN Rd, XZR, Rd is the AArch64 MVN alias. A single ORN with
+            // the two guest operands computes A | ~B, not ~(A | B).
+            if (!emit(image, kOrnXBase | field(31U, 5U) |
+                            field(kResultRegister, 16U) | kResultRegister)) {
+                return false;
+            }
+        }
+        return emitStoreGpr(image, kResultRegister, rd);
     }
 
     if (opcode == 0x19U) { // DADDIU
