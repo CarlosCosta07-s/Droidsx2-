@@ -4,6 +4,20 @@ A prioridade atual é substituir o backend de hardware ARMSX2/PCSX2 por implemen
 
 A prioridade é construir um motor próprio e demonstrar cada subsistema com testes. O primeiro boot só será considerado concluído quando a BIOS executar código real do EE e a saída gráfica apresentar um frame produzido pelo GS.
 
+## Experiência Android e controles virtuais
+
+Marco de interface concluído nesta etapa:
+- [x] Adotar controles virtuais transparentes com contornos claros, mantendo a imagem do jogo visível sob os botões.
+- [x] Reorganizar o layout horizontal padrão com ombros no topo, direcional e analógico esquerdo à esquerda, botões de ação e analógico direito à direita e Select/Start na região inferior central.
+- [x] Manter o editor existente de posição, escala, opacidade, visibilidade, calibração dos analógicos e deslize do direcional.
+- [x] Posicionar o contador de FPS no canto superior direito e reduzir a frequência de consulta visual para uma atualização por segundo.
+- [ ] Validar o novo layout em aparelhos físicos de diferentes proporções e densidades; os valores padrão são apenas ponto de partida e o editor continua sendo a opção para ajustar posições.
+- [ ] Medir frame time, custo de CPU/GPU, temperatura e estabilidade de FPS durante sessões longas antes de declarar ganho de desempenho.
+- [ ] Integrar opções reais de escala interna do GS, fila de comandos, VSync e frameskip somente quando houver APIs funcionais no renderer Android e testes por jogo.
+- [ ] Adicionar atalho de velocidade/fast-forward apenas depois de existir uma chamada nativa segura para controlar a velocidade da VM e o áudio em conjunto.
+
+**Limite desta etapa:** o ADPF continua sendo a única dica de agendamento de CPU exposta ao usuário. A mudança do contador de FPS e o redesenho dos controles não demonstram aumento de FPS nem substituem otimizações do renderer. A sessão de gameplay ainda usa o host PCSX2/ARMSX2 integrado; o núcleo próprio Droidsx2 permanece em diagnóstico.
+
 ## Prioridade atual — substituição do núcleo
 
 - [x] Fixar a revisão ARMSX2/PCSX2 atualmente usada como referência de comparação.
