@@ -285,6 +285,82 @@ extern "C" bool Droidsx2RuntimeVisitTlbMappingPlan(
         plan, context, visitor);
 }
 
+
+namespace {
+using TlbRestoreHostVisitor = void (*)(void*,
+                                       std::uint32_t,
+                                       std::uint32_t,
+                                       std::uint32_t,
+                                       std::uint32_t,
+                                       std::uint32_t,
+                                       std::uint32_t);
+
+struct TlbRestoreVisitorBridge final {
+    void* context = nullptr;
+    TlbRestoreHostVisitor visitor = nullptr;
+};
+
+void relayTlbRestoreOperation(void* opaque,
+                              std::uint32_t operationKind,
+                              std::uint32_t entryIndex,
+                              const droidsx2::core::ps2::EeTlbEntry& entry) {
+    auto& bridge = *static_cast<TlbRestoreVisitorBridge*>(opaque);
+    bridge.visitor(bridge.context,
+                   operationKind,
+                   entryIndex,
+                   entry.pageMask,
+                   entry.entryHi,
+                   entry.entryLo0,
+                   entry.entryLo1);
+}
+} // namespace
+
+extern "C" bool Droidsx2RuntimeVisitTlbRestorePlan(
+    const std::uint32_t* previousWords,
+    const std::uint32_t* currentWords,
+    const std::uint32_t* changedSlots,
+    std::uint32_t entryCount,
+    void* context,
+    TlbRestoreHostVisitor visitor) {
+    constexpr std::size_t kWordsPerEntry = 4U;
+    constexpr std::size_t kEntryCount =
+        droidsx2::core::ps2::EeTlb::kEntryCount;
+    if (previousWords == nullptr || currentWords == nullptr ||
+        changedSlots == nullptr || visitor == nullptr ||
+        entryCount != kEntryCount) {
+        return false;
+    }
+
+    std::array<droidsx2::core::ps2::EeTlbEntry, kEntryCount> previous{};
+    std::array<droidsx2::core::ps2::EeTlbEntry, kEntryCount> current{};
+    std::array<bool, kEntryCount> changed{};
+    for (std::size_t index = 0; index < kEntryCount; ++index) {
+        const std::size_t offset = index * kWordsPerEntry;
+        previous[index] = {
+            previousWords[offset],
+            previousWords[offset + 1U],
+            previousWords[offset + 2U],
+            previousWords[offset + 3U]
+        };
+        current[index] = {
+            currentWords[offset],
+            currentWords[offset + 1U],
+            currentWords[offset + 2U],
+            currentWords[offset + 3U]
+        };
+        changed[index] = changedSlots[index] != 0U;
+    }
+
+    TlbRestoreVisitorBridge bridge{context, visitor};
+    return droidsx2::core::ps2::EeTlb::visitRestoreOperations(
+        previous.data(),
+        current.data(),
+        changed.data(),
+        kEntryCount,
+        &bridge,
+        relayTlbRestoreOperation);
+}
+
 extern "C" bool Droidsx2RuntimeBuildTlbCachePlan(
     std::uint32_t pageMask,
     std::uint32_t entryHi,

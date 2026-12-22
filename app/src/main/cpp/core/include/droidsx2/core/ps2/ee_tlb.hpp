@@ -79,6 +79,18 @@ using EeTlbMappingVisitor = void (*)(void* context,
                                      std::uint32_t physicalAddress,
                                      std::uint32_t sizeBytes);
 
+/** Ordered side effects emitted while restoring all active TLB slots. */
+enum class EeTlbRestoreOperationKind : std::uint32_t {
+    Unmap = 0U,
+    Cache = 1U,
+    Map = 2U
+};
+
+using EeTlbRestoreVisitor = void (*)(void* context,
+                                     std::uint32_t operationKind,
+                                     std::uint32_t entryIndex,
+                                     const EeTlbEntry& entry);
+
 /** Key used to find a matching fastmem record during TLB unmap. */
 struct EeTlbCacheKey final {
     std::uint32_t physicalBase0 = 0;
@@ -130,6 +142,18 @@ public:
     static bool visitMappingOperations(const EeTlbMappingPlan& plan,
                                        void* context,
                                        EeTlbMappingVisitor visitor) noexcept;
+
+    /**
+     * Reproduce RestoreTLBMappings ordering without owning host side effects:
+     * unmap changed old slots, cache every new slot, then map changed slots.
+     * changedSlots comes from the host's authoritative entry comparison.
+     */
+    static bool visitRestoreOperations(const EeTlbEntry* previousEntries,
+                                       const EeTlbEntry* currentEntries,
+                                       const bool* changedSlots,
+                                       std::size_t entryCount,
+                                       void* context,
+                                       EeTlbRestoreVisitor visitor) noexcept;
 
     /**
      * Build the fastmem cache record. Unsupported PageMask on a cached entry

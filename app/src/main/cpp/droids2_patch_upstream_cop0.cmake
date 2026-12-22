@@ -10,7 +10,7 @@ if(NOT EXISTS "${_droids2_upstream_cop0}")
 endif()
 
 file(READ "${_droids2_upstream_cop0}" _droids2_cop0_source)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V15" _droids2_patch_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V16" _droids2_patch_marker)
 if(NOT _droids2_patch_marker EQUAL -1)
     message(STATUS "Droidsx2 COP0 migration patch already applied.")
     return()
@@ -18,7 +18,7 @@ endif()
 
 set(_droids2_previous_patch_marker -1)
 set(_droids2_previous_marker_version "")
-foreach(_droids2_candidate_version RANGE 14 1 -1)
+foreach(_droids2_candidate_version RANGE 15 1 -1)
     string(FIND "${_droids2_cop0_source}"
         "DROIDSX2_COP0_MIGRATION_V${_droids2_candidate_version}"
         _droids2_candidate_marker)
@@ -57,7 +57,7 @@ set(_droids2_new_includes [=[
 #include "Common.h"
 #include "COP0.h"
 
-// DROIDSX2_COP0_MIGRATION_V15
+// DROIDSX2_COP0_MIGRATION_V16
 extern "C" bool Droidsx2RuntimeBindCop0(
     u32* registers, u32* performanceRegisters,
     u64* eeCycles, u64* lastCop0Cycle, u64* lastPerformanceCycles);
@@ -96,6 +96,10 @@ extern "C" bool Droidsx2RuntimeResetTlbCacheTable(
     u32* count, u32* cacheEnabled0, u32* cacheEnabled1,
     u32* physicalBase0, u32* physicalBase1, u32* pageMaskBytes,
     u32 capacity);
+extern "C" bool Droidsx2RuntimeVisitTlbRestorePlan(
+    const u32* previousWords, const u32* currentWords, const u32* changedSlots,
+    u32 entryCount, void* context,
+    void (*visitor)(void*, u32, u32, u32, u32, u32, u32));
 
 static bool Droidsx2BindRuntimeCop0()
 {
@@ -286,6 +290,30 @@ extern "C" bool Droidsx2RuntimeResetTlbCacheTable(
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
+    string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeVisitTlbRestorePlan"
+        _droids2_restore_plan_declaration)
+    if(_droids2_restore_plan_declaration EQUAL -1)
+        set(_droids2_reset_cache_declaration [=[
+extern "C" bool Droidsx2RuntimeResetTlbCacheTable(
+    u32* count, u32* cacheEnabled0, u32* cacheEnabled1,
+    u32* physicalBase0, u32* physicalBase1, u32* pageMaskBytes,
+    u32 capacity);]=])
+        set(_droids2_restore_plan_declaration [=[
+extern "C" bool Droidsx2RuntimeVisitTlbRestorePlan(
+    const u32* previousWords, const u32* currentWords, const u32* changedSlots,
+    u32 entryCount, void* context,
+    void (*visitor)(void*, u32, u32, u32, u32, u32, u32));]=])
+        string(FIND "${_droids2_cop0_source}" "${_droids2_reset_cache_declaration}"
+            _droids2_reset_cache_declaration_position)
+        if(_droids2_reset_cache_declaration_position EQUAL -1)
+            message(FATAL_ERROR "Droidsx2 COP0 migration: fastmem reset declaration was not found for restore-plan upgrade.")
+        endif()
+        string(REPLACE "${_droids2_reset_cache_declaration}"
+            "${_droids2_reset_cache_declaration}
+${_droids2_restore_plan_declaration}"
+            _droids2_cop0_source "${_droids2_cop0_source}")
+    endif()
+
     if(_droids2_previous_marker_version STREQUAL "11")
         set(_droids2_old_cache_append [=[
         if (cachePlan[0] == 0U)
@@ -360,10 +388,10 @@ extern "C" bool Droidsx2RuntimeResetTlbCacheTable(
 
     endif()
 
-    foreach(_droids2_old_version RANGE 12 1 -1)
+    foreach(_droids2_old_version RANGE 15 1 -1)
         string(REPLACE
             "DROIDSX2_COP0_MIGRATION_V${_droids2_old_version}"
-            "DROIDSX2_COP0_MIGRATION_V15"
+            "DROIDSX2_COP0_MIGRATION_V16"
             _droids2_cop0_source "${_droids2_cop0_source}")
     endforeach()
 endif()
@@ -696,6 +724,39 @@ string(REPLACE "${_droids2_old_cache_match}" "${_droids2_new_cache_match}"
     _droids2_cop0_source "${_droids2_cop0_source}")
 
 set(_droids2_new_restore_tlb_mappings [=[
+static void Droidsx2ApplyTlbRestoreOperation(
+    void* context,
+    u32 operationKind,
+    u32 entryIndex,
+    u32 pageMask,
+    u32 entryHi,
+    u32 entryLo0,
+    u32 entryLo1)
+{
+    (void)context;
+    tlbs entry;
+    entry.PageMask.UL = pageMask;
+    entry.EntryHi.UL = entryHi;
+    entry.EntryLo0.UL = entryLo0;
+    entry.EntryLo1.UL = entryLo1;
+
+    // The Droidsx2 visitor emits Unmap=0, Cache=1 and Map=2.
+    switch (operationKind)
+    {
+    case 0U:
+        UnmapTLB(entry, static_cast<int>(entryIndex));
+        break;
+    case 1U:
+        CacheTLBEntry(entry);
+        break;
+    case 2U:
+        MapTLB(entry, static_cast<int>(entryIndex));
+        break;
+    default:
+        break;
+    }
+}
+
 void RestoreTLBMappings(const tlbs (&previous)[48])
 {
     if (!Droidsx2RuntimeResetTlbCacheTable(
@@ -708,14 +769,35 @@ void RestoreTLBMappings(const tlbs (&previous)[48])
             static_cast<u32>(cachedTlbs.PageMasks.size())))
         cachedTlbs.count = 0;
 
-    // Keep the reference ordering: clear old virtual mappings, then rebuild
-    // fastmem records for all active entries, then publish changed mappings.
+    u32 previousWords[48U * 4U] = {};
+    u32 currentWords[48U * 4U] = {};
+    u32 changedSlots[48U] = {};
+    for (u32 i = 0U; i < 48U; ++i)
+    {
+        const u32 offset = i * 4U;
+        previousWords[offset] = previous[i].PageMask.UL;
+        previousWords[offset + 1U] = previous[i].EntryHi.UL;
+        previousWords[offset + 2U] = previous[i].EntryLo0.UL;
+        previousWords[offset + 3U] = previous[i].EntryLo1.UL;
+        currentWords[offset] = tlb[i].PageMask.UL;
+        currentWords[offset + 1U] = tlb[i].EntryHi.UL;
+        currentWords[offset + 2U] = tlb[i].EntryLo0.UL;
+        currentWords[offset + 3U] = tlb[i].EntryLo1.UL;
+        // Keep the host entry's own equality semantics as the source of truth.
+        changedSlots[i] = previous[i] != tlb[i] ? 1U : 0U;
+    }
+
+    if (Droidsx2RuntimeVisitTlbRestorePlan(
+            previousWords, currentWords, changedSlots, 48U,
+            nullptr, Droidsx2ApplyTlbRestoreOperation))
+        return;
+
+    // Defensive fallback preserves the exact legacy order if the adapter is unavailable.
     for (int i = 0; i < std::ssize(tlb); i++)
     {
         if (previous[i] != tlb[i])
             UnmapTLB(previous[i], i);
     }
-
     for (int i = 0; i < std::ssize(tlb); i++)
     {
         CacheTLBEntry(tlb[i]);
@@ -764,6 +846,9 @@ set(_droids2_new_tlbwi [=[
 		WriteTLB(j, runtimeCop0 ? &writeWords[1] : nullptr);
 	}
 ]=])
+_droids2_replace_between(
+    _droids2_cop0_source
+    "\tvoid TLBWI()\n\t{"
     "\n\tvoid TLBWR()"
     "${_droids2_new_tlbwi}"
     "TLBWI")

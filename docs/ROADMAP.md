@@ -45,11 +45,12 @@ A prioridade é construir um motor próprio e demonstrar cada subsistema com tes
 - [ ] Validar no APK Android e em aparelho ARM64 o caminho de `ERET` migrado.
 - [ ] Validar no APK Android e em aparelho ARM64 os caminhos `EI/DI` migrados.
 - [x] Migrar o cálculo de `MapTLB/UnmapTLB` para o plano Droidsx2 consumido pelo runtime Android; preservar publicação VTLB, buffer SPR e invalidação de blocos como callbacks host até a substituição própria da memória.
-- [ ] Transferir ao `EeTlb::visitMappingOperations` o percurso de páginas 4 KiB e a aritmética de endereços/wrap; manter no host os efeitos reais sobre VTLB, scratchpad e cache JIT até existir um gerenciador próprio equivalente.
+- [x] Transferir ao `EeTlb::visitMappingOperations` o percurso de páginas 4 KiB e a aritmética de endereços/wrap; manter no host os efeitos reais sobre VTLB, scratchpad e cache JIT até existir um gerenciador próprio equivalente.
 - [x] Consolidar a seleção Index/Random e a preparação normalizada da entrada TLBWI/TLBWR em uma única operação do COP0 próprio, consumida sem uma segunda captura dos registradores pelo runtime.
 - [x] Migrar o cálculo de `CacheTLBEntry` para o plano próprio.
 - [x] Migrar inserção, busca e compactação da tabela fastmem para `EeTlbFastmemTable`, mantendo os arrays autoritativos compartilhados com o host.
 - [x] Migrar o reset do contador em `RestoreTLBMappings` para `EeTlbFastmemTable::reset`, sem limpar os arrays e sem alterar a ordem de remapeamento.
+- [x] Migrar para `EeTlb::visitRestoreOperations` a sequência de restauração de 48 slots; o host fornece flags de igualdade e continua responsável pelos efeitos reais de VTLB, fastmem e JIT.
 - [x] Mover a captura e preparação dos quatro registradores de `WriteTLB` para o COP0 próprio; manter no host somente a publicação e a invalidação.
 - [x] Migrar a geração da chave e as operações de inserção, busca e compactação fastmem para o Droidsx2; os arrays originais permanecem como armazenamento único compartilhado com o host.
 - [x] Ligar a seleção e o limite de índice de `TLBWI/TLBWR` ao COP0 próprio, mantendo as operações de mapeamento VTLB no runtime.

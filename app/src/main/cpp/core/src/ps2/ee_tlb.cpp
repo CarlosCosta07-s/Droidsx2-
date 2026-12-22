@@ -212,6 +212,44 @@ bool EeTlb::visitMappingOperations(const EeTlbMappingPlan& plan,
     return true;
 }
 
+bool EeTlb::visitRestoreOperations(const EeTlbEntry* previousEntries,
+                                   const EeTlbEntry* currentEntries,
+                                   const bool* changedSlots,
+                                   std::size_t entryCount,
+                                   void* context,
+                                   EeTlbRestoreVisitor visitor) noexcept {
+    if (previousEntries == nullptr || currentEntries == nullptr ||
+        changedSlots == nullptr || visitor == nullptr ||
+        entryCount > kEntryCount) {
+        return false;
+    }
+
+    // Restore order is observable: remove every changed old mapping first.
+    for (std::size_t index = 0; index < entryCount; ++index) {
+        if (changedSlots[index]) {
+            visitor(context,
+                    static_cast<std::uint32_t>(EeTlbRestoreOperationKind::Unmap),
+                    static_cast<std::uint32_t>(index),
+                    previousEntries[index]);
+        }
+    }
+
+    // Rebuild fastmem metadata for all live entries before publishing changes.
+    for (std::size_t index = 0; index < entryCount; ++index) {
+        visitor(context,
+                static_cast<std::uint32_t>(EeTlbRestoreOperationKind::Cache),
+                static_cast<std::uint32_t>(index),
+                currentEntries[index]);
+        if (changedSlots[index]) {
+            visitor(context,
+                    static_cast<std::uint32_t>(EeTlbRestoreOperationKind::Map),
+                    static_cast<std::uint32_t>(index),
+                    currentEntries[index]);
+        }
+    }
+    return true;
+}
+
 bool EeTlb::buildCacheKey(const EeTlbEntry& entry,
                            EeTlbCacheKey& key) noexcept {
     key = {};

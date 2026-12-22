@@ -37,6 +37,30 @@ void captureMappingOperation(void* context,
     };
 }
 
+struct CapturedRestoreOperation final {
+    std::uint32_t kind = 0U;
+    std::uint32_t index = 0U;
+    droidsx2::core::ps2::EeTlbEntry entry{};
+};
+
+struct RestoreOperationCapture final {
+    std::array<CapturedRestoreOperation, 16> operations{};
+    std::size_t count = 0U;
+    bool overflow = false;
+};
+
+void captureRestoreOperation(void* context,
+                             std::uint32_t kind,
+                             std::uint32_t index,
+                             const droidsx2::core::ps2::EeTlbEntry& entry) {
+    auto& capture = *static_cast<RestoreOperationCapture*>(context);
+    if (capture.count >= capture.operations.size()) {
+        capture.overflow = true;
+        return;
+    }
+    capture.operations[capture.count++] = {kind, index, entry};
+}
+
 void check(bool condition, const char* message) {
     if (!condition) {
         std::cerr << "FAIL: " << message << '\n';
@@ -429,6 +453,90 @@ void testInvalidPageMaskClearsPlanAndFails() {
           "failed planning leaves a cleared output plan");
 }
 
+
+void testRestoreVisitorPreservesReferenceOperationOrder() {
+    using namespace droidsx2::core::ps2;
+
+    const std::array<EeTlbEntry, 3> previous{{
+        {0x00006000U, 0x10001001U, 0x00001006U, 0x00002006U},
+        {0x00000000U, 0x20002002U, 0x00003006U, 0x00004006U},
+        {0x00006000U, 0x30003003U, 0x00005006U, 0x00006006U}
+    }};
+    const std::array<EeTlbEntry, 3> current{{
+        {0x00006000U, 0x11001001U, 0x00011006U, 0x00012006U},
+        {0x00000000U, 0x20002002U, 0x00003006U, 0x00004006U},
+        {0x00006000U, 0x33003003U, 0x00035006U, 0x00036006U}
+    }};
+    const std::array<bool, 3> changed{{true, false, true}};
+
+    RestoreOperationCapture capture{};
+    check(EeTlb::visitRestoreOperations(
+              previous.data(), current.data(), changed.data(),
+              previous.size(), &capture, captureRestoreOperation),
+          "restore visitor accepts a complete set of slot snapshots");
+    check(capture.count == 7U && !capture.overflow,
+          "restore visitor emits two unmaps, three cache rebuilds and two maps");
+
+    check(capture.operations[0].kind ==
+              static_cast<std::uint32_t>(EeTlbRestoreOperationKind::Unmap) &&
+              capture.operations[0].index == 0U &&
+              capture.operations[0].entry.entryHi == previous[0].entryHi,
+          "first phase unmaps the first changed old slot");
+    check(capture.operations[1].kind ==
+              static_cast<std::uint32_t>(EeTlbRestoreOperationKind::Unmap) &&
+              capture.operations[1].index == 2U &&
+              capture.operations[1].entry.entryHi == previous[2].entryHi,
+          "all changed old slots are unmapped before cache rebuilding");
+
+    check(capture.operations[2].kind ==
+              static_cast<std::uint32_t>(EeTlbRestoreOperationKind::Cache) &&
+              capture.operations[2].index == 0U &&
+              capture.operations[2].entry.entryHi == current[0].entryHi,
+          "cache rebuilding starts with current slot zero");
+    check(capture.operations[3].kind ==
+              static_cast<std::uint32_t>(EeTlbRestoreOperationKind::Map) &&
+              capture.operations[3].index == 0U &&
+              capture.operations[3].entry.entryHi == current[0].entryHi,
+          "changed slot zero is mapped after its cache record is rebuilt");
+    check(capture.operations[4].kind ==
+              static_cast<std::uint32_t>(EeTlbRestoreOperationKind::Cache) &&
+              capture.operations[4].index == 1U,
+          "unchanged slots still rebuild their cache records");
+    check(capture.operations[5].kind ==
+              static_cast<std::uint32_t>(EeTlbRestoreOperationKind::Cache) &&
+              capture.operations[5].index == 2U,
+          "cache rebuilding visits every current slot in index order");
+    check(capture.operations[6].kind ==
+              static_cast<std::uint32_t>(EeTlbRestoreOperationKind::Map) &&
+              capture.operations[6].index == 2U &&
+              capture.operations[6].entry.entryHi == current[2].entryHi,
+          "the final changed slot is mapped after the full unmap phase");
+}
+
+void testRestoreVisitorRejectsInvalidInputsWithoutCallbacks() {
+    using namespace droidsx2::core::ps2;
+
+    std::array<EeTlbEntry, 1> previous{};
+    std::array<EeTlbEntry, 1> current{};
+    std::array<bool, 1> changed{};
+    RestoreOperationCapture capture{};
+
+    check(!EeTlb::visitRestoreOperations(
+              nullptr, current.data(), changed.data(), 1U,
+              &capture, captureRestoreOperation),
+          "restore visitor rejects a missing previous snapshot");
+    check(!EeTlb::visitRestoreOperations(
+              previous.data(), current.data(), changed.data(),
+              EeTlb::kEntryCount + 1U, &capture, captureRestoreOperation),
+          "restore visitor rejects a slot count beyond the hardware TLB");
+    check(!EeTlb::visitRestoreOperations(
+              previous.data(), current.data(), changed.data(), 1U,
+              &capture, nullptr),
+          "restore visitor rejects a missing callback");
+    check(capture.count == 0U,
+          "invalid restore requests do not emit partial host effects");
+}
+
 } // namespace
 
 int main() {
@@ -442,6 +550,8 @@ int main() {
     testVisitorPreservesUnsignedThirtyTwoBitWrap();
     testVisitorEmitsOneScratchpadBufferOperation();
     testVisitorRejectsInvalidPlansBeforeCallingHost();
+    testRestoreVisitorPreservesReferenceOperationOrder();
+    testRestoreVisitorRejectsInvalidInputsWithoutCallbacks();
     testCacheKeyMatchesUnmapComparisonFields();
     testCacheKeyRetainsPopcountSemanticsAndRejectsInvalidCounts();
     testCachePlanMatchesCacheEntryContract();
