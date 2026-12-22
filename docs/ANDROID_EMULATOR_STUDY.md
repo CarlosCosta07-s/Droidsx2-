@@ -86,6 +86,29 @@ Separar estados lógicos do controle PS2 dos dispositivos Android. Usar Storage 
 
 Medir desempenho sustentado e temperatura em aparelhos de teste. Ajustes automáticos devem ser transparentes, reversíveis e baseados em medições.
 
+## PPSSPP — referência de otimização móvel
+
+Fontes primárias consultadas:
+- [PPSSPP — configurações gráficas recomendadas](https://www.ppsspp.org/docs/settings/recommended/)
+- [PPSSPP — configurações gráficas](https://www.ppsspp.org/docs/settings/graphics/)
+- [PPSSPP — controles e controles de toque](https://www.ppsspp.org/docs/settings/controls/)
+- [PPSSPP — ferramentas de desenvolvimento](https://www.ppsspp.org/docs/development/developer-tools/)
+
+Lições aproveitáveis, sem importar o núcleo nem presumir equivalência entre PSP e PS2:
+
+- O backend Vulkan é recomendado pelo PPSSPP quando está disponível; OpenGL permanece como alternativa de compatibilidade. Droidsx2 só deve oferecer seleção de backend depois de confirmar que a opção altera o renderer realmente usado pelo host Android.
+- Escala interna de renderização deve ser ajustável por aparelho e jogo. Para aparelhos limitados, reduzir a resolução interna pode ajudar; não se deve expor um controle fictício antes de conectá-lo ao renderer GS do Droidsx2.
+- Frameskip é uma concessão de último recurso: pode reduzir o custo de renderização, mas diminui a fluidez e pode introduzir cintilação. Não ativar automaticamente sem telemetria e teste por jogo.
+- Buffering entre CPU e GPU é uma troca entre paralelismo/desempenho e latência. A configuração de baixa latência deve ser avaliada em partidas reais, não copiada diretamente da pilha gráfica PSP.
+- A renderização multithread pode reduzir gargalos em backends específicos. Só deve ser habilitada quando o backend escolhido oferecer essa execução e quando a sincronização do GS estiver validada.
+- No controle por toque, o PPSSPP oferece layout arrastável, controle de tamanho/opacidade, ocultação por inatividade, deslize entre botões, direcional persistente e calibração do analógico. Droidsx2 já possui editor arrastável, visibilidade por grupo, escala/opacidade, auto-ocultação, deslize do direcional e zona morta/sensibilidade dos analógicos; esta etapa aproxima a apresentação visual do layout de linhas transparentes mostrado na referência.
+
+Estado real do Droidsx2 nesta revisão:
+- A sessão de jogo Android continua usando o host PCSX2/ARMSX2 integrado ao alvo nativo único. O interpretador próprio Droidsx2 continua sendo um caminho de diagnóstico, não o backend de gameplay.
+- O painel expõe atualmente a dica opcional ADPF e o FPS medido pelo monitor nativo. Ainda não há controles Android próprios e comprovadamente ligados à escala interna GS, frameskip ou fila de comandos do renderer.
+- A próxima otimização deve começar por medir frame time, tempo de CPU/GPU e estabilidade térmica em aparelhos ARM64. Só depois disso devem ser adicionados perfis automáticos ou opções gráficas; valores de FPS isolados não identificam o gargalo.
+- As recomendações deste estudo descrevem princípios técnicos observados na documentação do PPSSPP. Não implicam que código, configurações ou resultados de um emulador PSP sejam diretamente transferíveis para PS2.
+
 ## Primeiro marco concluído no motor próprio
 
 A camada EeMemory implementa RAM principal, scratchpad e janela da ROM principal, além de testes de aliases, leitura/escrita little-endian, proteção de ROM e reset. O carregador usa o arquivo fornecido pelo usuário e mapeia os primeiros 4 MiB como ROM principal. Não valida ainda ROMDIR/ROMVER nem carrega ROM1/ROM2.
