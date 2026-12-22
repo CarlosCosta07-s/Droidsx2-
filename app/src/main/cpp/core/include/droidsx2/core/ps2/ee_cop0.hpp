@@ -168,6 +168,10 @@ public:
 
     EeEretResult returnFromException() noexcept;
 
+    /** Mirrors the pinned runtime's pure CPU-level INTC/DMAC gate. */
+    static bool externalInterruptsEnabledForStatus(
+        std::uint32_t status,
+        std::uint32_t interruptMask) noexcept;
     bool hardwareInterruptsEnabled(std::uint32_t pendingMask) const noexcept;
     EeExceptionResult enterHardwareInterrupt(
         std::uint32_t pendingMask,
