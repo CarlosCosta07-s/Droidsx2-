@@ -858,6 +858,43 @@ void testCountRegisterCycleAccountingAndWraparound() {
           "Count wraps naturally before the reference minimum read increment");
 }
 
+void testExternalInterruptGateMatchesRuntimeStatusRules() {
+    using namespace droidsx2::core::ps2;
+    constexpr std::uint32_t kIntcMask = 1U << 10U;
+    constexpr std::uint32_t kDmacMask = 1U << 11U;
+    constexpr std::uint32_t kGlobalEnable =
+        EeCop0::kStatusInterruptEnable |
+        EeCop0::kStatusExtendedInterruptEnable;
+
+    check(!EeCop0::externalInterruptsEnabledForStatus(
+              kGlobalEnable | kIntcMask, 0U),
+          "external interrupt gate rejects an empty pending mask");
+    check(!EeCop0::externalInterruptsEnabledForStatus(
+              kGlobalEnable | kIntcMask, kDmacMask),
+          "INTC source mask does not enable a DMAC-only request");
+    check(EeCop0::externalInterruptsEnabledForStatus(
+              kGlobalEnable | kIntcMask, kIntcMask),
+          "INTC request passes when its source mask and both global enables are set");
+    check(EeCop0::externalInterruptsEnabledForStatus(
+              kGlobalEnable | kDmacMask, kDmacMask),
+          "DMAC request passes when its source mask and both global enables are set");
+    check(!EeCop0::externalInterruptsEnabledForStatus(
+              EeCop0::kStatusExtendedInterruptEnable | kIntcMask, kIntcMask),
+          "external interrupt gate rejects IE-disabled state");
+    check(!EeCop0::externalInterruptsEnabledForStatus(
+              EeCop0::kStatusInterruptEnable | kIntcMask, kIntcMask),
+          "external interrupt gate rejects EIE-disabled state");
+    check(!EeCop0::externalInterruptsEnabledForStatus(
+              kGlobalEnable | EeCop0::kStatusExl | kIntcMask, kIntcMask),
+          "external interrupt gate rejects EXL state");
+    check(!EeCop0::externalInterruptsEnabledForStatus(
+              kGlobalEnable | EeCop0::kStatusErl | kIntcMask, kIntcMask),
+          "external interrupt gate rejects ERL state");
+    check(!EeCop0::externalInterruptsEnabledForStatus(
+              kGlobalEnable | kIntcMask, kDmacMask | (1U << 20U)),
+          "unrelated status bits cannot enable an interrupt source");
+}
+
 void testHardwareInterruptCauseTracksCurrentDeviceLines() {
     using namespace droidsx2::core::ps2;
     EeCop0 cop0;
@@ -1078,6 +1115,7 @@ int main() {
     testDeviceAndTimerInterruptsFollowReferenceEventOrder();
     testPerformanceRegisterSelectorsAndWrites();
     testPerformanceCountersCountReferenceEventModesAndWrap();
+    testExternalInterruptGateMatchesRuntimeStatusRules();
     testPerformanceCountersHonorKsuExlAndErl();
     testConfigWritePreservesFixedHardwareFields();
     testCountRegisterCycleAccountingAndWraparound();
