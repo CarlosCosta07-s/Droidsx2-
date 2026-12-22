@@ -170,6 +170,25 @@ extern "C" void Droidsx2RuntimeUpdatePerformanceCounters() {
     g_runtimeCop0.updatePerformanceCountersForScheduler();
 }
 
+extern "C" bool Droidsx2RuntimeUpdateTimerAndShouldInterrupt(
+    std::uint32_t* registers,
+    std::uint32_t* performanceRegisters,
+    std::uint64_t* eeCycles,
+    std::uint64_t* lastCop0Cycle,
+    std::uint64_t* lastPerformanceCycles) {
+    if (!g_runtimeCop0.bindExternalState(
+            registers,
+            droidsx2::core::ps2::EeCop0::kRegisterCount,
+            performanceRegisters,
+            4U,
+            eeCycles,
+            lastCop0Cycle,
+            lastPerformanceCycles)) {
+        return false;
+    }
+    return g_runtimeCop0.updateTimerAndShouldInterrupt();
+}
+
 extern "C" bool Droidsx2RuntimeReadTlbEntry(
     std::uint32_t index,
     std::uint32_t pageMask,
