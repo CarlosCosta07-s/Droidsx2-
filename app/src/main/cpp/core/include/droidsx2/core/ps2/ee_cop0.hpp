@@ -135,6 +135,11 @@ public:
     bool writeRegister(std::uint8_t index, std::uint32_t value) noexcept;
     /** Updates performance counters at the host EE event-test boundary. */
     void updatePerformanceCountersForScheduler() noexcept;
+    /**
+     * Materializes Count from the host cycle baseline and evaluates the
+     * reference IM7/Compare polling window without dispatching the exception.
+     */
+    bool updateTimerAndShouldInterrupt() noexcept;
     /** Advances the provisional EE clock and evaluates the reference Count/Compare timer rule. */
     void advanceCycles(std::uint64_t cycles) noexcept;
 
