@@ -33,6 +33,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -67,6 +68,7 @@ import org.droidsx2.data.VirtualControlsDefaults
 import org.droidsx2.data.VirtualControlsProfile
 import org.droidsx2.data.VirtualControlsSettings
 import org.droidsx2.engine.AndroidGamepadInputMapper
+import org.droidsx2.engine.VirtualPadOutputState
 import org.droidsx2.ui.components.Ps2PillButton
 import org.droidsx2.ui.theme.Ps2Colors
 import org.droidsx2.ui.theme.Ps2Fonts
@@ -74,6 +76,29 @@ import kotlinx.coroutines.delay
 import kr.co.iefriends.pcsx2.NativeApp
 
 private const val MAX_PAD_PRESSURE = 32767
+
+/**
+ * Coalesces virtual-button output before crossing the JNI boundary.
+ * Native calls are serialized so a release cannot overtake a newer press.
+ */
+private object VirtualPadInputDispatcher {
+    private val outputState = VirtualPadOutputState()
+
+    @Synchronized
+    fun send(key: Int, pressure: Int) {
+        val safePressure = pressure.coerceIn(0, MAX_PAD_PRESSURE)
+        if (outputState.shouldDispatch(key, safePressure)) {
+            NativeApp.setPadButton(key, safePressure, safePressure > 0)
+        }
+    }
+
+    @Synchronized
+    fun releaseAll() {
+        outputState.releasePressedKeys().forEach { key ->
+            NativeApp.setPadButton(key, 0, false)
+        }
+    }
+}
 
 @Composable
 fun VirtualControlsOverlay(
@@ -86,6 +111,12 @@ fun VirtualControlsOverlay(
         mutableStateOf<Set<VirtualControlGroup>>(emptySet())
     }
     val hasActiveTouch = activeButtonKeys.isNotEmpty() || activeStickGroups.isNotEmpty()
+
+    // Release held virtual keys if the user hides the pad or the overlay leaves
+    // the game screen while a pointer is still down.
+    DisposableEffect(visible, settings.enabled) {
+        onDispose { VirtualPadInputDispatcher.releaseAll() }
+    }
 
     LaunchedEffect(
         settings.autoHideDelaySeconds,
@@ -190,7 +221,10 @@ fun VirtualControlsOverlay(
 }
 
 private fun sendVirtualButton(nativeKey: Int, pressed: Boolean) {
-    NativeApp.setPadButton(nativeKey, if (pressed) MAX_PAD_PRESSURE else 0, pressed)
+    VirtualPadInputDispatcher.send(
+        nativeKey,
+        if (pressed) MAX_PAD_PRESSURE else 0
+    )
 }
 
 private fun sendVirtualStick(
@@ -225,20 +259,14 @@ private fun sendVirtualStick(
 private fun sendAxisPair(negativeKey: Int, positiveKey: Int, normalizedValue: Float) {
     val value = normalizedValue.takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
     val pressure = AndroidGamepadInputMapper.toPressure(abs(value))
-    when {
-        value < 0f -> {
-            NativeApp.setPadButton(negativeKey, pressure, true)
-            NativeApp.setPadButton(positiveKey, 0, false)
-        }
-        value > 0f -> {
-            NativeApp.setPadButton(negativeKey, 0, false)
-            NativeApp.setPadButton(positiveKey, pressure, true)
-        }
-        else -> {
-            NativeApp.setPadButton(negativeKey, 0, false)
-            NativeApp.setPadButton(positiveKey, 0, false)
-        }
-    }
+    VirtualPadInputDispatcher.send(
+        negativeKey,
+        if (value < 0f) pressure else 0
+    )
+    VirtualPadInputDispatcher.send(
+        positiveKey,
+        if (value > 0f) pressure else 0
+    )
 }
 
 @Composable
