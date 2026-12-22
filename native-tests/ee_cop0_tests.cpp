@@ -210,6 +210,28 @@ void testPerformanceCountersCloseIntervalsBeforeExceptionLevelChanges() {
           "cycles before ERL entry are counted using the pre-error Kernel mode");
 }
 
+void testStatusWriteClosesPerformanceIntervalBeforeModeChanges() {
+    using namespace droidsx2::core::ps2;
+    constexpr std::uint32_t kCte = 1U << 31U;
+    constexpr std::uint32_t kKernelPcr0 = 1U << 2U;
+    constexpr std::uint32_t kEventCycles = 1U << 5U;
+    constexpr std::uint32_t kUserMode = 2U << 3U;
+
+    EeCop0 cop0;
+    cop0.reset();
+    cop0.writeRegister(EeCop0::Status, 0U);
+    cop0.writePerformanceRegister(0U, kCte | kKernelPcr0 | kEventCycles);
+    cop0.advanceCycles(7U);
+
+    check(cop0.writeRegister(EeCop0::Status, kUserMode),
+          "MTC0 Status accepts a write after closing the previous counter interval");
+    cop0.advanceCycles(5U);
+    check(cop0.readPerformanceRegister(1U) == 7U,
+          "Status write counts prior Kernel cycles but does not count later User cycles");
+    check(cop0.readRegister(EeCop0::Status) == kUserMode,
+          "the shared Status register contains the newly written privilege mode");
+}
+
 void testPerformanceCountersHonorKsuExlAndErl() {
     using namespace droidsx2::core::ps2;
     constexpr std::uint32_t kCte = 1U << 31U;
@@ -1051,6 +1073,7 @@ int main() {
     testEeCop0BindsToLiveRuntimeState();
     testPerformanceCountersApplyMinimumOnlyForZeroElapsedCycles();
     testPerformanceCountersCloseIntervalsBeforeExceptionLevelChanges();
+    testStatusWriteClosesPerformanceIntervalBeforeModeChanges();
     testHardwareInterruptCauseTracksCurrentDeviceLines();
     testDeviceAndTimerInterruptsFollowReferenceEventOrder();
     testPerformanceRegisterSelectorsAndWrites();
