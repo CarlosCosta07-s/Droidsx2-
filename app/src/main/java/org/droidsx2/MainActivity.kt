@@ -2,11 +2,13 @@ package org.droidsx2
 
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import org.droidsx2.engine.AndroidPerformancePolicy
 import org.droidsx2.engine.NativeEmulator
 import org.droidsx2.engine.NativeSession
 import org.droidsx2.ui.Droidsx2App
@@ -46,6 +48,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun updateSustainedPerformanceMode() {
+        val userEnabled = getSharedPreferences("droidsx2", MODE_PRIVATE)
+            .getBoolean("sustained_performance_enabled", false)
+        val deviceSupported = runCatching {
+            getSystemService(PowerManager::class.java)
+                ?.isSustainedPerformanceModeSupported() == true
+        }.getOrDefault(false)
+        val shouldEnable = AndroidPerformancePolicy.shouldEnableSustainedMode(
+            sessionRunning = NativeSession.isRunning.value,
+            userEnabled = userEnabled,
+            deviceSupported = deviceSupported
+        )
+        runCatching { window.setSustainedPerformanceMode(shouldEnable) }
+    }
+
     override fun onStart() {
         super.onStart()
         NativeSession.onActivityBackgroundChanged(false)
@@ -54,19 +71,23 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         NativeSession.resume()
+        updateSustainedPerformanceMode()
     }
 
     override fun onPause() {
+        runCatching { window.setSustainedPerformanceMode(false) }
         NativeSession.pause()
         super.onPause()
     }
 
     override fun onStop() {
+        runCatching { window.setSustainedPerformanceMode(false) }
         NativeSession.onActivityBackgroundChanged(true)
         super.onStop()
     }
 
     override fun onDestroy() {
+        runCatching { window.setSustainedPerformanceMode(false) }
         if (isFinishing) NativeSession.stop()
         super.onDestroy()
     }
