@@ -2360,6 +2360,15 @@ void testCop1BranchDelayAndCoprocessorUnusable() {
 }
 
 void testCop0DmacConditionBranches() {
+    check(EeInterpreter::shouldTakeCop0Branch(false, false),
+          "BC0F/BC0FL take the branch when CPCOND0 is false");
+    check(!EeInterpreter::shouldTakeCop0Branch(true, false),
+          "BC0F/BC0FL do not take the branch when CPCOND0 is true");
+    check(EeInterpreter::shouldTakeCop0Branch(true, true),
+          "BC0T/BC0TL take the branch when CPCOND0 is true");
+    check(!EeInterpreter::shouldTakeCop0Branch(false, true),
+          "BC0T/BC0TL do not take the branch when CPCOND0 is false");
+
     check(EeDmac::evaluateCop0Condition0(0U, 0U),
           "CPCOND0 is true when no channels are selected");
     check(!EeDmac::evaluateCop0Condition0(1U << 8U, (1U << 8U) | (1U << 9U)),

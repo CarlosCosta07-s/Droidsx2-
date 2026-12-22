@@ -10,7 +10,7 @@ if(NOT EXISTS "${_droids2_upstream_cop0}")
 endif()
 
 file(READ "${_droids2_upstream_cop0}" _droids2_cop0_source)
-string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V17" _droids2_patch_marker)
+string(FIND "${_droids2_cop0_source}" "DROIDSX2_COP0_MIGRATION_V18" _droids2_patch_marker)
 if(NOT _droids2_patch_marker EQUAL -1)
     message(STATUS "Droidsx2 COP0 migration patch already applied.")
     return()
@@ -18,7 +18,7 @@ endif()
 
 set(_droids2_previous_patch_marker -1)
 set(_droids2_previous_marker_version "")
-foreach(_droids2_candidate_version RANGE 16 1 -1)
+foreach(_droids2_candidate_version RANGE 17 1 -1)
     string(FIND "${_droids2_cop0_source}"
         "DROIDSX2_COP0_MIGRATION_V${_droids2_candidate_version}"
         _droids2_candidate_marker)
@@ -57,7 +57,7 @@ set(_droids2_new_includes [=[
 #include "Common.h"
 #include "COP0.h"
 
-// DROIDSX2_COP0_MIGRATION_V17
+// DROIDSX2_COP0_MIGRATION_V18
 extern "C" bool Droidsx2RuntimeBindCop0(
     u32* registers, u32* performanceRegisters,
     u64* eeCycles, u64* lastCop0Cycle, u64* lastPerformanceCycles);
@@ -85,6 +85,7 @@ extern "C" bool Droidsx2RuntimePrepareTlbWrite(bool useRandom, u32* outputWords)
 extern "C" u32 Droidsx2RuntimeReturnFromException();
 extern "C" bool Droidsx2RuntimeSetExtendedInterruptEnable(bool enable);
 extern "C" bool Droidsx2RuntimeEvaluateDmacCondition0(u32 completionFlags, u32 channelSelection);
+extern "C" bool Droidsx2RuntimeShouldTakeCop0Branch(bool condition, bool branchOnTrue);
 extern "C" bool Droidsx2RuntimeAppendTlbCacheEntry(
     u32* count, u32* cacheEnabled0, u32* cacheEnabled1,
     u32* physicalBase0, u32* physicalBase1, u32* pageMaskBytes,
@@ -266,6 +267,21 @@ extern \"C\" bool Droidsx2RuntimeEvaluateDmacCondition0(u32 completionFlags, u32
             _droids2_cop0_source "${_droids2_cop0_source}")
     endif()
 
+    string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeShouldTakeCop0Branch"
+        _droids2_cop0_branch_declaration)
+    if(_droids2_cop0_branch_declaration EQUAL -1)
+        set(_droids2_dmac_condition_declaration [=[extern "C" bool Droidsx2RuntimeEvaluateDmacCondition0(u32 completionFlags, u32 channelSelection);]=])
+        string(FIND "${_droids2_cop0_source}" "${_droids2_dmac_condition_declaration}"
+            _droids2_dmac_condition_anchor)
+        if(_droids2_dmac_condition_anchor EQUAL -1)
+            message(FATAL_ERROR "Droidsx2 COP0 migration: DMAC condition declaration was not found for BC0 upgrade.")
+        endif()
+        string(REPLACE "${_droids2_dmac_condition_declaration}"
+            "${_droids2_dmac_condition_declaration}
+extern \"C\" bool Droidsx2RuntimeShouldTakeCop0Branch(bool condition, bool branchOnTrue);"
+            _droids2_cop0_source "${_droids2_cop0_source}")
+    endif()
+
     string(FIND "${_droids2_cop0_source}" "Droidsx2RuntimeAppendTlbCacheEntry"
         _droids2_append_cache_declaration)
     if(_droids2_append_cache_declaration EQUAL -1)
@@ -399,10 +415,10 @@ ${_droids2_restore_plan_declaration}"
 
     endif()
 
-    foreach(_droids2_old_version RANGE 16 1 -1)
+    foreach(_droids2_old_version RANGE 17 1 -1)
         string(REPLACE
             "DROIDSX2_COP0_MIGRATION_V${_droids2_old_version}"
-            "DROIDSX2_COP0_MIGRATION_V17"
+            "DROIDSX2_COP0_MIGRATION_V18"
             _droids2_cop0_source "${_droids2_cop0_source}")
     endforeach()
 endif()
@@ -1116,5 +1132,24 @@ _droids2_replace_between(
     "${_droids2_new_cpc_cond0}"
     "CPCOND0")
 
+
+set(_droids2_old_bc0_false "if (CPCOND0() == 0)")
+string(FIND "${_droids2_cop0_source}" "${_droids2_old_bc0_false}" _droids2_bc0_false_position)
+if(_droids2_bc0_false_position EQUAL -1)
+    message(FATAL_ERROR "Droidsx2 COP0 migration: BC0 false-branch sites were not found.")
+endif()
+string(REPLACE "${_droids2_old_bc0_false}"
+    "if (Droidsx2RuntimeShouldTakeCop0Branch(CPCOND0() != 0, false))"
+    _droids2_cop0_source "${_droids2_cop0_source}")
+
+set(_droids2_old_bc0_true "if (CPCOND0() == 1)")
+string(FIND "${_droids2_cop0_source}" "${_droids2_old_bc0_true}" _droids2_bc0_true_position)
+if(_droids2_bc0_true_position EQUAL -1)
+    message(FATAL_ERROR "Droidsx2 COP0 migration: BC0 true-branch sites were not found.")
+endif()
+string(REPLACE "${_droids2_old_bc0_true}"
+    "if (Droidsx2RuntimeShouldTakeCop0Branch(CPCOND0() != 0, true))"
+    _droids2_cop0_source "${_droids2_cop0_source}")
+
 file(WRITE "${_droids2_upstream_cop0}" "${_droids2_cop0_source}")
-message(STATUS "Droidsx2 COP0 migration V17 patch applied to the pinned Android CPU source.")
+message(STATUS "Droidsx2 COP0 migration V18 patch applied to the pinned Android CPU source.")

@@ -1,5 +1,6 @@
 #include "droidsx2/core/ps2/ee_cop0.hpp"
 #include "droidsx2/core/ps2/ee_dmac.hpp"
+#include "droidsx2/core/ps2/ee_interpreter.hpp"
 #include "droidsx2/core/ps2/ee_tlb.hpp"
 #include "droidsx2/core/ps2/ee_tlb_fastmem_cache.hpp"
 
@@ -76,6 +77,13 @@ extern "C" bool Droidsx2RuntimeRemoveTlbCacheEntry(
     return droidsx2::core::ps2::EeTlbFastmemTable::remove(table, key);
 }
 
+
+extern "C" bool Droidsx2RuntimeShouldTakeCop0Branch(
+    bool condition,
+    bool branchOnTrue) {
+    return droidsx2::core::ps2::EeInterpreter::shouldTakeCop0Branch(
+        condition, branchOnTrue);
+}
 
 extern "C" bool Droidsx2RuntimeEvaluateDmacCondition0(
     std::uint32_t completionFlags,

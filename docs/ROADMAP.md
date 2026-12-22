@@ -264,6 +264,7 @@ Versões para Windows, Linux, macOS, iOS ou outras plataformas não fazem parte 
 - [ ] Implementar TTE quando a integração VIF1 existir; manter interleave/MFIFO, timing real de stall e demais canais pendentes.
 - [x] Encaminhar IRQ do DMAC por seu sinal de CPU/COP0 próprio, sem misturá-lo às fontes INTC; reconhecer máscara CIS e BEIS, DMAE e master enable.
 - [x] Integrar D_PCR.CPCOND com a condição COP0 CPCOND0 e as instruções BC0F/BC0T/BC0FL/BC0TL, calculando a condição a partir dos canais selecionados e dos flags CIS, com testes de branch delay, branch-likely e W1C.
+- [x] Compartilhar a decisão booleana BC0 entre runtime Android e interpretador próprio; o agendamento do branch e annul de delay slot continuam no executor do backend.
 - [ ] Completar TTE no caminho VIF1, temporização/arbitragem entre canais, interleave e MFIFO.
 
 - [x] Implementar a primeira fatia EE D5/SIF0 destination-chain: tags CNT/CNTS/END, transferência de QWs, conclusão END/TIE+IRQ e retomada após FIFO underflow.

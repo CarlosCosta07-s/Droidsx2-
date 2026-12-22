@@ -78,6 +78,10 @@ public:
     void reset() noexcept;
     EeStepResult step() noexcept;
 
+    /** Returns the branch outcome for BC0F/BC0T/BC0FL/BC0TL. */
+    static bool shouldTakeCop0Branch(bool condition,
+                                     bool branchOnTrue) noexcept;
+
     const EeCpuState& state() const noexcept { return state_; }
     EeCpuState& stateForTesting() noexcept { return state_; }
 

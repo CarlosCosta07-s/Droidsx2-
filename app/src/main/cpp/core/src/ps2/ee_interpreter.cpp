@@ -1391,6 +1391,11 @@ EeGpr128 addUnsignedSaturatingWords(const EeGpr128& lhs,
 
 } // namespace
 
+bool EeInterpreter::shouldTakeCop0Branch(bool condition,
+                                          bool branchOnTrue) noexcept {
+    return condition == branchOnTrue;
+}
+
 void EeInterpreter::reset() noexcept {
     state_ = EeCpuState{};
     state_.pc = 0xBFC00000U;
@@ -1943,7 +1948,7 @@ EeStepResult EeInterpreter::step() noexcept {
             const bool branchOnTrue = (rt & 1U) != 0U;
             const bool likely = (rt & 2U) != 0U;
             return scheduleBranch(
-                condition == branchOnTrue, likely,
+                shouldTakeCop0Branch(condition, branchOnTrue), likely,
                 branchTarget(nextPc, immediate));
         }
         if (rs != 0x10U) {
