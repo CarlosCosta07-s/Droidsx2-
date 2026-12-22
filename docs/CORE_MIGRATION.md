@@ -89,7 +89,9 @@ Prioridade inicial: estado da CPU, decodificação/execução, memória, TLB, CO
 - [x] Avançar `Count` no ciclo de eventos mesmo com IE/EIE desabilitados ou EXL/ERL ativos. Na revisão fixada, IM7 controla o evento do timer e seu `cpuException` não é bloqueado por IE/EIE (EXL gera entrada aninhada; ERL segue o vetor de reset/NMI `0xBFC00000`); INTC/DMAC continuam sujeitos às máscaras globais.
 - [x] Migrar `R5900::_cpuTestTIMR` para `EeCop0::updateTimerAndShouldInterrupt`: o núcleo próprio atualiza Count pelo contador de ciclos compartilhado e avalia IM7/Compare; o host mantém a chamada de `cpuException` e a ordem do evento.
 - [x] Compartilhar a semântica de `DADDU`, `DSUBU`, `AND`, `OR`, `XOR`, `NOR`, `DADDIU`, `ANDI`, `ORI`, `XORI` e `LUI` em `EeIntegerAlu`; `EeInterpreter` e o dispatcher R5900 ativo usam a mesma implementação, mantendo no host a propriedade do banco GPR e o despacho de instruções.
+- [x] Compartilhar também os cálculos puros de overflow assinado de 64 bits para `DADD`, `DSUB` e `DADDI`; a ALU própria retorna resultado + sinalizador, enquanto o host mantém `cpuException` e preserva o ajuste de PC específico de `DSUB`.
 - [ ] Comparar os resultados do primeiro lote ALU migrado em BIOS/jogos no runtime Android antes de ampliar o dispatcher próprio.
+- [ ] Comparar diferencialmente overflow de `DADD/DSUB/DADDI`, incluindo exceção em delay slot, no runtime Android e em snapshots de referência.
 - [ ] Validar em APK/aparelho ARM64 a atualização Count/Compare migrada, incluindo MTC0 Count/Compare, IM7, branch delay e a janela Compare + 1000.
 - [x] RAM, scratchpad, BIOS principal, TLB de 48 entradas e primeiro banco COP0.
 - [x] Preservar o comportamento observado da revisão fixada para `COP0.Random`: `cpuReset()` zera o banco (Random inicia em 0), `MTC0 Random` escreve o registrador via caminho genérico, `MTC0 Wired` não o altera, não há decremento periódico e `TLBWR` consome `Random & 0x3f`.

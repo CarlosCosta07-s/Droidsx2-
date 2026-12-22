@@ -105,6 +105,7 @@ Marco de interface concluído nesta etapa:
 - [x] Implementar banco inicial INTC com INTC_STAT write-one-to-clear, INTC_MASK toggle-on-write e quinze fontes EE catalogadas.
 - [x] Separar as linhas externas INTC/DMAC no COP0: Status.IE/EIE e gates 0x400/0x800, Cause.IP, vetor de interrupção e amostragem na fronteira de instruções sem interromper branch delay slot.
 - [x] Migrar a semântica inicial da ALU R5900 para `EeIntegerAlu`, compartilhada entre o interpretador próprio e os handlers ativos: DADDU/DSUBU, AND/OR/XOR/NOR, DADDIU, ANDI/ORI/XORI e LUI.
+- [x] Migrar também o cálculo assinado de overflow de 64 bits de DADD/DSUB/DADDI para `EeIntegerAlu`, mantendo despacho de exceção e efeitos de PC no host.
 - [ ] Validar diferencialmente os opcodes ALU migrados no runtime Android com BIOS/jogos antes de ampliar a cobertura.
 - [x] Migrar `Count` e a decisão de polling `Compare/IM7` do `R5900::_cpuTestTIMR` para `EeCop0`; o host continua emitindo a exceção no ciclo de evento correto.
 - [ ] Validar Count/Compare migrado em aparelho, com timer ativo/inativo e exceções durante branch delay.

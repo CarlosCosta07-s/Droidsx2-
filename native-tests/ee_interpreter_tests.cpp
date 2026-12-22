@@ -124,6 +124,45 @@ void testIntegerArithmeticAndZeroRegister() {
     check(state.instructionsExecuted == 6U, "instruction counter advances per executed instruction");
 }
 
+void testSignedDoublewordOverflowExceptions() {
+    const auto runOverflow = [](std::uint32_t instruction,
+                                std::uint64_t lhs,
+                                std::uint64_t rhs,
+                                bool immediate,
+                                const char* label) {
+        EeMemory memory;
+        EeCop0 cop0;
+        cop0.reset();
+        EeMemoryBus bus(memory, cop0);
+        EeInterpreter interpreter(bus, cop0);
+
+        check(memory.write32(0U, instruction),
+              "write signed doubleword overflow instruction");
+        interpreter.stateForTesting().pc = 0x80000000U;
+        interpreter.stateForTesting().gpr[1].low = lhs;
+        interpreter.stateForTesting().gpr[2].low = rhs;
+        interpreter.stateForTesting().gpr[3].low = 0xA55AA55AA55AA55AULL;
+
+        const auto result = interpreter.step();
+        check(result.status == EeStepStatus::Exception, label);
+        check(((cop0.readRegister(EeCop0::Cause) >> 2U) & 0x1FU) == 12U,
+              "signed doubleword overflow reports the R5900 Overflow exception");
+        check(interpreter.state().gpr[3].low == 0xA55AA55AA55AA55AULL,
+              "overflow exception suppresses the destination GPR write");
+        (void)immediate;
+    };
+
+    runOverflow(encodeR(1U, 2U, 3U, 0U, 0x2CU),
+                0x7FFFFFFFFFFFFFFFULL, 1U, false,
+                "DADD raises an exception at signed maximum plus one");
+    runOverflow(encodeR(1U, 2U, 3U, 0U, 0x2EU),
+                0x8000000000000000ULL, 1U, false,
+                "DSUB raises an exception below signed minimum");
+    runOverflow(encodeI(0x18U, 1U, 3U, 1),
+                0x7FFFFFFFFFFFFFFFULL, 0U, true,
+                "DADDI raises an exception at signed maximum plus one");
+}
+
 void testBranchDelaySlot() {
     EeMemory memory;
     EeCop0 cop0;
@@ -3051,6 +3090,7 @@ int main() {
     testCop0CountMfc0AndMtc0Instructions();
     testCop0TimerInterruptIsSampledAtInstructionBoundary();
     testIntegerArithmeticAndZeroRegister();
+    testSignedDoublewordOverflowExceptions();
     testRealResetProbeUsesEeProcessorId();
     testBiosUsedPadduwMmi1Instruction();
     testMmiHalfwordAndByteArithmetic();

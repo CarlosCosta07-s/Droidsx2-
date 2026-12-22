@@ -200,17 +200,6 @@ constexpr std::int32_t signedValue32(std::uint32_t value) noexcept {
     return -1 - static_cast<std::int32_t>(~value);
 }
 
-constexpr bool addOverflow64(std::uint64_t lhs,
-                             std::uint64_t rhs,
-                             std::uint64_t result) noexcept {
-    return ((~(lhs ^ rhs) & (lhs ^ result)) & 0x8000000000000000ULL) != 0U;
-}
-
-constexpr bool subOverflow64(std::uint64_t lhs,
-                             std::uint64_t rhs,
-                             std::uint64_t result) noexcept {
-    return (((lhs ^ rhs) & (lhs ^ result)) & 0x8000000000000000ULL) != 0U;
-}
 
 constexpr std::uint32_t branchTarget(std::uint32_t nextPc,
                                      std::int16_t immediate) noexcept {
@@ -1779,22 +1768,22 @@ EeStepResult EeInterpreter::step() noexcept {
             break;
         case 0x2CU: // DADD
         case 0x2DU: { // DADDU
-            const std::uint64_t sum = EeIntegerAlu::addUnsigned(rsValue, rtValue);
-            if (function == 0x2CU && addOverflow64(rsValue, rtValue, sum)) {
+            const auto sum = EeIntegerAlu::addSigned(rsValue, rtValue);
+            if (function == 0x2CU && sum.overflow) {
                 return raiseException(EeExceptionCode::Overflow,
                                       instructionPc, inDelaySlot, instruction);
             }
-            writeGpr(state_, rd, sum);
+            writeGpr(state_, rd, sum.value);
             break;
         }
         case 0x2EU: // DSUB
         case 0x2FU: { // DSUBU
-            const std::uint64_t difference = EeIntegerAlu::subtractUnsigned(rsValue, rtValue);
-            if (function == 0x2EU && subOverflow64(rsValue, rtValue, difference)) {
+            const auto difference = EeIntegerAlu::subtractSigned(rsValue, rtValue);
+            if (function == 0x2EU && difference.overflow) {
                 return raiseException(EeExceptionCode::Overflow,
                                       instructionPc, inDelaySlot, instruction);
             }
-            writeGpr(state_, rd, difference);
+            writeGpr(state_, rd, difference.value);
             break;
         }
         case 0x38U: writeGpr(state_, rd, rtValue << shift); break; // DSLL
@@ -2866,14 +2855,13 @@ EeStepResult EeInterpreter::step() noexcept {
     }
 
     case 0x18U: { // DADDI
-        const std::uint64_t rhs = static_cast<std::uint64_t>(
-            static_cast<std::int64_t>(immediate));
-        const std::uint64_t sum = rsValue + rhs;
-        if (addOverflow64(rsValue, rhs, sum)) {
+        const auto sum = EeIntegerAlu::addSignedImmediate(
+            rsValue, static_cast<std::uint16_t>(instruction));
+        if (sum.overflow) {
             return raiseException(EeExceptionCode::Overflow,
                                   instructionPc, inDelaySlot, instruction);
         }
-        writeGpr(state_, rt, sum);
+        writeGpr(state_, rt, sum.value);
         break;
     }
     case 0x19U: { // DADDIU
