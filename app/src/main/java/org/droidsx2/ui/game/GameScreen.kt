@@ -74,7 +74,6 @@ fun GameScreen(
     var exitWhenStopped by remember { mutableStateOf(false) }
     var controlsVisible by remember(virtualControls.enabled) { mutableStateOf(virtualControls.enabled) }
     var performanceFps by remember { mutableFloatStateOf(Float.NaN) }
-    var nominalFps by remember { mutableFloatStateOf(Float.NaN) }
 
     LaunchedEffect(isSurfaceReady) {
         if (isSurfaceReady && !started) {
@@ -106,16 +105,12 @@ fun GameScreen(
     LaunchedEffect(isRunning) {
         if (!isRunning) {
             performanceFps = Float.NaN
-            nominalFps = Float.NaN
             return@LaunchedEffect
         }
         while (true) {
-            val sample = runCatching {
-                NativeApp.getFPS() to NativeApp.getNominalFrameRate()
-            }.getOrNull()
-            performanceFps = sample?.first?.takeIf { it.isFinite() } ?: Float.NaN
-            nominalFps = sample?.second?.takeIf { it.isFinite() } ?: Float.NaN
-            delay(500)
+            val sample = runCatching { NativeApp.getFPS() }.getOrNull()
+            performanceFps = sample?.takeIf { it.isFinite() && it >= 0f } ?: Float.NaN
+            delay(1000)
         }
     }
 
@@ -147,24 +142,18 @@ fun GameScreen(
         )
 
         if (isRunning) {
-            val fpsLabel = if (performanceFps.isFinite() && performanceFps > 0f) {
-                if (nominalFps.isFinite() && nominalFps > 0f) {
-                    "FPS ${String.format(Locale.US, "%.1f", performanceFps)} / ${String.format(Locale.US, "%.1f", nominalFps)} Hz"
-                } else {
-                    "FPS ${String.format(Locale.US, "%.1f", performanceFps)}"
-                }
+            val fpsLabel = if (performanceFps.isFinite()) {
+                "FPS: ${String.format(Locale.US, "%.1f", performanceFps)}"
             } else {
-                "FPS --"
+                "FPS: --"
             }
             Text(
                 text = fpsLabel,
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 14.dp, top = 112.dp)
-                    .background(Color(0xB31A2433), RoundedCornerShape(24.dp))
-                    .padding(horizontal = 11.dp, vertical = 6.dp),
-                color = Color.White,
-                fontSize = 10.sp,
+                    .align(Alignment.TopEnd)
+                    .padding(top = 16.dp, end = 18.dp),
+                color = Color(0xFF55E36F),
+                fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold
             )
         }
