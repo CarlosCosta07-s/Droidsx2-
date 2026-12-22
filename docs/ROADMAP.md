@@ -91,6 +91,7 @@ Marco de interface concluído nesta etapa:
 - [x] Versionar páginas de código em RAM/scratchpad/BIOS e validar stamps virtuais/físicos pelo barramento, incluindo escrita self-modifying e remapeamento TLB.
 - [x] Decodificar os blocos quentes do EE em cache fixa de opcodes, incluindo branch delay slots e validação de stamps virtuais/físicos.
 - [x] Emitir imagens de código AArch64 para o subconjunto DADDU/DSUBU/AND/OR/XOR/NOR/DADDIU/ANDI/ORI/XORI/LUI, preservando desvios e instruções ainda não suportadas no interpretador.
+- [x] Corrigir a emissão AArch64 de `NOR` para implementar `~(rs | rt)` por `ORR` + `MVN`, com teste de words AArch64. A imagem ainda é publicada em RW→RX, mas não é chamada pelo runner.
 - [x] Manter cache fixa de quatro imagens ARM64, validada pelos stamps de código e com retomada no PC da primeira instrução não compilada.
 - [x] Implementar cache Android ARM64 de páginas anônimas com transição RW→RX, prefixo BTI C, sincronização do instruction cache e fallback sem execução quando a publicação falha.
 - [ ] Validar a alocação/proteção RW→RX em dispositivo Android ARM64 e comparar blocos executados com o interpretador antes de habilitar chamadas JIT.
