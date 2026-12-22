@@ -1,6 +1,7 @@
 package org.droidsx2.ui.home
 
 import android.content.Context
+import android.os.PowerManager
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -72,6 +74,19 @@ fun SettingsScreen(
     onEditVirtualControls: () -> Unit
 ) {
     val appContext = LocalContext.current.applicationContext
+    val powerManager = remember(appContext) {
+        appContext.getSystemService(PowerManager::class.java)
+    }
+    val sustainedPerformanceSupported = remember(powerManager) {
+        runCatching { powerManager?.isSustainedPerformanceModeSupported() == true }
+            .getOrDefault(false)
+    }
+    var sustainedPerformanceEnabled by rememberSaveable {
+        mutableStateOf(
+            appContext.getSharedPreferences("droidsx2", Context.MODE_PRIVATE)
+                .getBoolean("sustained_performance_enabled", false)
+        )
+    }
     var adpfEnabled by rememberSaveable {
         mutableStateOf(
             appContext.getSharedPreferences("droidsx2", Context.MODE_PRIVATE)
@@ -156,6 +171,30 @@ fun SettingsScreen(
                         }
                     }
                     item { SettingCard(title = "Hardware do aparelho", value = deviceProfileSummary) }
+                    item {
+                        SettingCard(
+                            title = "Desempenho sustentado para sessões longas",
+                            value = if (sustainedPerformanceSupported) {
+                                "Solicita ao Android um perfil de desempenho mais consistente durante a partida. O efeito depende do aparelho e não garante FPS maior."
+                            } else {
+                                "Este aparelho não informa suporte ao modo de desempenho sustentado; a opção não será aplicada."
+                            }
+                        ) {
+                            Switch(
+                                checked = sustainedPerformanceEnabled && sustainedPerformanceSupported,
+                                enabled = sustainedPerformanceSupported,
+                                onCheckedChange = { enabled ->
+                                    sustainedPerformanceEnabled = enabled
+                                    appContext.getSharedPreferences("droidsx2", Context.MODE_PRIVATE)
+                                        .edit().putBoolean("sustained_performance_enabled", enabled).apply()
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedTrackColor = Ps2Colors.Cyan,
+                                    checkedThumbColor = Ps2Colors.Void
+                                )
+                            )
+                        }
+                    }
                     item {
                         SettingCard(
                             title = "Otimização experimental de CPU (ADPF)",
