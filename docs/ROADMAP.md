@@ -10,11 +10,11 @@ Marco de interface concluído nesta etapa:
 - [x] Adotar controles virtuais transparentes com contornos claros, mantendo a imagem do jogo visível sob os botões.
 - [x] Reorganizar o layout horizontal padrão com ombros no topo, direcional e analógico esquerdo à esquerda, botões de ação e analógico direito à direita e Select/Start na região inferior central.
 - [x] Manter o editor existente de posição, escala, opacidade, visibilidade, calibração dos analógicos e deslize do direcional.
-- [x] Posicionar o contador de FPS no canto superior direito e reduzir a frequência de consulta visual para uma atualização por segundo.
+- [x] Posicionar o HUD de desempenho no canto superior direito, atualizado uma vez por segundo com FPS, velocidade, uso EE/GS/VU/GPU e tempo médio de frame (quando o timer de GPU existe).
 - [x] Coalescer pressões repetidas do analógico virtual antes da JNI, com liberação de teclas e testes de regressão.
 - [x] Adicionar opção Android de desempenho sustentado, opt-in e limitada a sessões em aparelhos que declaram suporte.
 - [ ] Validar o novo layout em aparelhos físicos de diferentes proporções e densidades; os valores padrão são apenas ponto de partida e o editor continua sendo a opção para ajustar posições.
-- [ ] Medir frame time, custo de CPU/GPU, temperatura e estabilidade de FPS durante sessões longas antes de declarar ganho de desempenho.
+- [ ] Medir frame time, custo de CPU/GPU, temperatura e estabilidade de FPS durante sessões longas em aparelhos físicos; o HUD agora expõe parte dos contadores nativos, mas ainda não substitui um benchmark controlado.
 - [ ] Integrar opções reais de escala interna do GS, fila de comandos, VSync e frameskip somente quando houver APIs funcionais no renderer Android e testes por jogo.
 - [ ] Adicionar atalho de velocidade/fast-forward apenas depois de existir uma chamada nativa segura para controlar a velocidade da VM e o áudio em conjunto.
 
