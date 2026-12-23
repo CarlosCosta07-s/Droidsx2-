@@ -90,6 +90,71 @@ void writeProgram(EeMemory& memory, std::uint32_t physicalBase,
     }
 }
 
+
+void testEeShiftOperationsUseArchitecturalCountsAndSignExtension() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    auto& state = interpreter.stateForTesting();
+    state.gpr[1].low = 1U;
+    state.gpr[3].low = 31U;
+    state.gpr[5].low = 0x80000000U;
+    state.gpr[6].low = 1U;
+    state.gpr[8].low = 31U;
+    state.gpr[10].low = 1U;
+    state.gpr[12].low = 0x8000000000000000ULL;
+    state.gpr[15].low = 63U;
+    state.gpr[16].low = 1U;
+
+    const std::uint32_t program[] = {
+        encodeR(0U, 1U, 2U, 31U, 0x00U),   // SLL r2,r1,31
+        encodeR(3U, 1U, 4U, 0U, 0x04U),    // SLLV r4,r1,r3
+        encodeR(6U, 5U, 7U, 0U, 0x06U),    // SRLV r7,r5,r6
+        encodeR(8U, 5U, 9U, 0U, 0x07U),    // SRAV r9,r5,r8
+        encodeR(0U, 10U, 11U, 31U, 0x38U), // DSLL r11,r10,31
+        encodeR(0U, 12U, 13U, 0U, 0x3EU),  // DSRL32 r13,r12,0
+        encodeR(0U, 12U, 14U, 0U, 0x3FU),  // DSRA32 r14,r12,0
+        encodeR(15U, 16U, 17U, 0U, 0x14U), // DSLLV r17,r16,r15
+        encodeR(15U, 12U, 18U, 0U, 0x16U), // DSRLV r18,r12,r15
+        encodeR(15U, 12U, 19U, 0U, 0x17U)  // DSRAV r19,r12,r15
+    };
+    writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
+    state.pc = 0x80000000U;
+
+    for (std::size_t index = 0U;
+         index < sizeof(program) / sizeof(program[0]); ++index) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "EE shift instruction executes without exception");
+    }
+
+    const auto& result = interpreter.state();
+    check(result.gpr[2].low == 0xFFFFFFFF80000000ULL,
+          "SLL sign-extends its 32-bit result");
+    check(result.gpr[4].low == 0xFFFFFFFF80000000ULL,
+          "SLLV masks its variable shift count to five bits");
+    check(result.gpr[7].low == 0x0000000040000000ULL,
+          "SRLV uses a logical right shift and sign-extends positive result");
+    check(result.gpr[9].low == 0xFFFFFFFFFFFFFFFFULL,
+          "SRAV sign-fills the 32-bit negative operand");
+    check(result.gpr[11].low == 0x0000000080000000ULL,
+          "DSLL preserves the full 64-bit word result");
+    check(result.gpr[13].low == 0x0000000080000000ULL,
+          "DSRL32 shifts the high word into the low word");
+    check(result.gpr[14].low == 0xFFFFFFFF80000000ULL,
+          "DSRA32 propagates the sign across the 32-bit boundary");
+    check(result.gpr[17].low == 0x8000000000000000ULL,
+          "DSLLV accepts the six-bit shift count");
+    check(result.gpr[18].low == 1U,
+          "DSRLV uses the complete six-bit shift count");
+    check(result.gpr[19].low == 0xFFFFFFFFFFFFFFFFULL,
+          "DSRAV propagates the sign for a variable shift of 63");
+    check(result.gpr[0].low == 0U,
+          "EE shifts never change the immutable zero register");
+}
+
 void testIntegerArithmeticAndZeroRegister() {
     EeMemory memory;
     EeCop0 cop0;
@@ -3250,6 +3315,7 @@ int main() {
     testCop0DebugRegisterAccessIsIgnored();
     testCop0CountMfc0AndMtc0Instructions();
     testCop0TimerInterruptIsSampledAtInstructionBoundary();
+    testEeShiftOperationsUseArchitecturalCountsAndSignExtension();
     testIntegerArithmeticAndZeroRegister();
     testUnsignedWordArithmeticWrapAndSignExtension();
     testIntegerComparisonInstructions();

@@ -224,17 +224,23 @@ fun GameScreen(
                 )
                 Text(
                     text = "EE ${metrics?.eePercent?.asPercent() ?: "--"}  ·  " +
-                        "GS ${metrics?.gsPercent?.asPercent() ?: "--"}  ·  " +
+                        "IOP ${metrics?.iopPercent?.asPercent() ?: "--"}  ·  " +
                         "VU ${metrics?.vuPercent?.asPercent() ?: "--"}",
                     color = Color.White.copy(alpha = 0.88f),
-                    fontSize = 10.sp
+                    fontSize = 9.sp
                 )
                 Text(
-                    text = "GPU ${metrics?.gpuPercent?.asPercent() ?: "--"}  ·  " +
-                        "${metrics?.averageFrameTimeMs?.asMilliseconds() ?: "--"} ms  ·  " +
+                    text = "GS ${metrics?.gsPercent?.asPercent() ?: "--"}  ·  " +
+                        "GS bk ${metrics?.gsBackPercent?.asPercent() ?: "--"}  ·  " +
+                        "GPU ${metrics?.gpuPercent?.asPercent() ?: "--"}",
+                    color = Color.White.copy(alpha = 0.82f),
+                    fontSize = 9.sp
+                )
+                Text(
+                    text = "${metrics?.averageFrameTimeMs?.asMilliseconds() ?: "--"} ms  ·  " +
                         "${metrics?.speedPercent?.asPercent() ?: "--"} speed",
                     color = Color.White.copy(alpha = 0.76f),
-                    fontSize = 10.sp
+                    fontSize = 9.sp
                 )
                 Text(
                     text = "TÉRMICO: ${thermalStatus?.toThermalLabel() ?: "INDISPONÍVEL"}",

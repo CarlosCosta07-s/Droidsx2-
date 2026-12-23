@@ -189,3 +189,8 @@ O menu de jogo agora oferece uma captura manual de CPU/GPU, limites de frequênc
 ### Diagnóstico manual de clocks e posicionamento
 
 O host nativo já fornece uma captura JSON de clocks atuais de CPU/GPU, limites da política de frequência, zonas térmicas e posicionamento de threads. O frontend agora a expõe por uma ação manual no HUD, executada em `Dispatchers.IO`; não há polling periódico desses arquivos durante gameplay. A amostra é instantânea e deve ser combinada com o HUD de uso EE/GS/VU/GPU e com traces Perfetto/APA. Como fabricantes podem ocultar ou renomear nós sysfs, dados ausentes são exibidos como indisponíveis, nunca inferidos.
+
+
+### Uso dos mesmos handlers na referência interna EE
+
+Os handlers do interpretador de referência `EeInterpreter` agora chamam as mesmas funções `EeIntegerAlu` usadas pelos patches no runtime ativo, incluindo shifts de 32/64 bits constantes e variáveis. Isso evita duas implementações próprias divergirem durante a migração. Foram incluídos casos de execução para shift count 31/63, extensão de sinal e deslocamento de 32 bits.

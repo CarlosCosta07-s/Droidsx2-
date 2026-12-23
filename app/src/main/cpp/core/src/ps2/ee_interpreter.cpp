@@ -1560,27 +1560,31 @@ EeStepResult EeInterpreter::step() noexcept {
     case 0x00U: { // SPECIAL
         switch (function) {
         case 0x00U: // SLL
-            writeGpr(state_, rd, signExtend32(static_cast<std::uint32_t>(rtValue) << shift));
+            writeGpr(state_, rd, EeIntegerAlu::shiftLeftLogical32(
+                static_cast<std::uint32_t>(rtValue), shift));
             break;
         case 0x02U: // SRL
-            writeGpr(state_, rd, signExtend32(static_cast<std::uint32_t>(rtValue) >> shift));
+            writeGpr(state_, rd, EeIntegerAlu::shiftRightLogical32(
+                static_cast<std::uint32_t>(rtValue), shift));
             break;
         case 0x03U: // SRA
-            writeGpr(state_, rd, signExtend32(arithmeticShiftRight32(
-                static_cast<std::uint32_t>(rtValue), shift)));
+            writeGpr(state_, rd, EeIntegerAlu::shiftRightArithmetic32(
+                static_cast<std::uint32_t>(rtValue), shift));
             break;
         case 0x04U: // SLLV
-            writeGpr(state_, rd, signExtend32(
-                static_cast<std::uint32_t>(rtValue) << (static_cast<std::uint32_t>(rsValue) & 0x1FU)));
+            writeGpr(state_, rd, EeIntegerAlu::shiftLeftLogicalVariable32(
+                static_cast<std::uint32_t>(rtValue),
+                static_cast<std::uint32_t>(rsValue)));
             break;
         case 0x06U: // SRLV
-            writeGpr(state_, rd, signExtend32(
-                static_cast<std::uint32_t>(rtValue) >> (static_cast<std::uint32_t>(rsValue) & 0x1FU)));
+            writeGpr(state_, rd, EeIntegerAlu::shiftRightLogicalVariable32(
+                static_cast<std::uint32_t>(rtValue),
+                static_cast<std::uint32_t>(rsValue)));
             break;
         case 0x07U: // SRAV
-            writeGpr(state_, rd, signExtend32(arithmeticShiftRight32(
+            writeGpr(state_, rd, EeIntegerAlu::shiftRightArithmeticVariable32(
                 static_cast<std::uint32_t>(rtValue),
-                static_cast<std::uint32_t>(rsValue) & 0x1FU)));
+                static_cast<std::uint32_t>(rsValue)));
             break;
         case 0x08U: // JR
             if (inDelaySlot) {
@@ -1790,12 +1794,36 @@ EeStepResult EeInterpreter::step() noexcept {
             writeGpr(state_, rd, difference.value);
             break;
         }
-        case 0x38U: writeGpr(state_, rd, rtValue << shift); break; // DSLL
-        case 0x3AU: writeGpr(state_, rd, rtValue >> shift); break; // DSRL
-        case 0x3BU: writeGpr(state_, rd, arithmeticShiftRight64(rtValue, shift)); break; // DSRA
-        case 0x3CU: writeGpr(state_, rd, rtValue << (shift + 32U)); break; // DSLL32
-        case 0x3EU: writeGpr(state_, rd, rtValue >> (shift + 32U)); break; // DSRL32
-        case 0x3FU: writeGpr(state_, rd, arithmeticShiftRight64(rtValue, shift + 32U)); break; // DSRA32
+        case 0x14U: // DSLLV
+            writeGpr(state_, rd, EeIntegerAlu::shiftLeftLogicalVariable64(
+                rtValue, static_cast<std::uint32_t>(rsValue)));
+            break;
+        case 0x16U: // DSRLV
+            writeGpr(state_, rd, EeIntegerAlu::shiftRightLogicalVariable64(
+                rtValue, static_cast<std::uint32_t>(rsValue)));
+            break;
+        case 0x17U: // DSRAV
+            writeGpr(state_, rd, EeIntegerAlu::shiftRightArithmeticVariable64(
+                rtValue, static_cast<std::uint32_t>(rsValue)));
+            break;
+        case 0x38U: // DSLL
+            writeGpr(state_, rd, EeIntegerAlu::shiftLeftLogical64(rtValue, shift));
+            break;
+        case 0x3AU: // DSRL
+            writeGpr(state_, rd, EeIntegerAlu::shiftRightLogical64(rtValue, shift));
+            break;
+        case 0x3BU: // DSRA
+            writeGpr(state_, rd, EeIntegerAlu::shiftRightArithmetic64(rtValue, shift));
+            break;
+        case 0x3CU: // DSLL32
+            writeGpr(state_, rd, EeIntegerAlu::shiftLeftLogical64(rtValue, shift + 32U));
+            break;
+        case 0x3EU: // DSRL32
+            writeGpr(state_, rd, EeIntegerAlu::shiftRightLogical64(rtValue, shift + 32U));
+            break;
+        case 0x3FU: // DSRA32
+            writeGpr(state_, rd, EeIntegerAlu::shiftRightArithmetic64(rtValue, shift + 32U));
+            break;
         default:
             return raiseException(EeExceptionCode::ReservedInstruction,
                                   instructionPc, inDelaySlot, instruction);
