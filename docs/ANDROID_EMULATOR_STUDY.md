@@ -140,3 +140,42 @@ O próximo marco é implementar TLB/COP0 e MMIO suficientes para um interpretado
 - PCSX2 BiosTools.cpp: https://github.com/PCSX2/pcsx2/blob/master/pcsx2/ps2/BiosTools.cpp
 - ARMSX2 Android JNI: https://github.com/ARMSX2/ARMSX2/blob/82ebc6e67e0362784e031b786cef1c755de454fb/platforms/android/app/src/main/cpp/native-lib.cpp
 - ARMSX2 Android CMake: https://github.com/ARMSX2/ARMSX2/blob/82ebc6e67e0362784e031b786cef1c755de454fb/platforms/android/app/src/main/cpp/CMakeLists.txt
+
+## Otimização Android — padrões observados e plano de validação (dezembro de 2026)
+
+### Emuladores e recompiladores
+
+- **PPSSPP:** a documentação recomenda Dynarec/JIT como núcleo de CPU de melhor desempenho geral; o IR Interpreter é uma alternativa intermediária mais rápida que interpretar instruções MIPS individualmente em alguns casos. Para GPU, Vulkan é recomendado quando compatível; em aparelhos limitados, reduzir primeiro a resolução interna e deixar frameskip como último recurso. O Droidsx2 deve adotar a mesma ordem de diagnóstico, mas com as regras de GS/EE do PS2.
+- **Dolphin:** as opções Hybrid Ubershaders ilustram como reduzir stutter de compilação de shaders sem pagar sempre o custo de manter shaders genéricos ativos. A lição transferível é medir e gerenciar compilação/cache de shaders no GS; não copiar o pipeline de GameCube/Wii.
+- **NetherSX2:** o projeto documenta que as configurações padrão Optimal/Safe são a base de compatibilidade e desempenho e que o melhor renderer/ajuste varia entre GPUs e variantes do núcleo. Vulkan e a redução de readbacks podem ajudar em determinados aparelhos, mas devem permanecer vinculados a suporte real e perfis testados por jogo.
+- **ARMSX2 v2.9:** a cobertura pública sobre a atualização descreve Automatic Performance Tuning que altera uma configuração por vez, além de recompilação AOT de VU1 e execução do IOP em thread separada. Isso reforça a necessidade de testes A/B isolados e métricas por subsistema. O Droidsx2 deve reimplementar a lógica própria e preservar os valores/efeitos observáveis; não importar o núcleo ou assumir que paralelismo sempre melhora todos os SoCs.
+- **Recompilações estáticas Android:** projetos como Zelda64Recomp Android mostram o potencial de transformar um jogo específico em código nativo ARM64, com requisitos Vulkan/GPU explícitos. São exemplos de arquitetura por jogo, não substitutos diretos de um emulador universal de PS2: cada port recompilado conhece previamente o binário e não precisa implementar uma VM completa de hardware.
+
+### Ferramentas de medição
+
+- **Android Performance Analyzer (APA):** ferramenta de profiling do ecossistema Android anunciada em 19/05/2026, com System Profiler em beta pública para CPU, GPU, memória e energia. É a ferramenta prioritária para capturar traces no aparelho.
+- **Perfetto:** usar traces de escalonamento, frequências de CPU, filas e eventos do sistema para distinguir saturação de CPU, contenção e limitação térmica.
+- **Android GPU Inspector (AGI):** usar System/Frame Profiler e contadores quando o aparelho/driver oferecer suporte. As fontes Android documentam suporte a contadores de Adreno, Mali e PowerVR; a presença de suporte deve ser verificada no dispositivo concreto.
+- **Android Performance Tuner/ADPF:** APT é orientado a telemetria de qualidade/configuração por dispositivo e cenas; ADPF orienta o uso sustentável dos recursos térmicos e de CPU. O Droidsx2 já apresenta um snapshot nativo no HUD; ainda faltam traces de aparelho e benchmarks repetíveis.
+
+### Corpus proposto para teste de PS2
+
+A lista abaixo serve para detectar regressões e separar cargas, não para classificar universalmente os jogos. Relatos e comparativos públicos de emulação Android usam repetidamente títulos como *Black*, *God of War II*, *Gran Turismo 4*, *Shadow of the Colossus*, *Zone of the Enders: The 2nd Runner*, *Burnout 3* e *The Simpsons: Hit & Run*. O conjunto deve combinar esses casos mais pesados com um baseline mais leve, como *Final Fantasy X* ou *Marvel vs. Capcom 2*. Cada teste precisa registrar serial/CRC, região, cena/rota, duração, renderer, resolução interna, escala de EE/VU, configurações por jogo e versão exata do APK.
+
+Para cada execução, coletar:
+1. FPS e velocidade da emulação, com média, mediana e 1% low.
+2. Frame time médio, p95 e p99; quedas e stutter após aquecimento.
+3. Uso EE, IOP, VU, GS e GPU quando o monitor nativo fornecer esses valores.
+4. Memória residente, temperatura/thermal status, consumo aproximado e frequências disponíveis no trace.
+5. Qualidade visual: regressões de blending, readbacks, efeitos, sincronização e áudio.
+
+Não escolher um único "melhor ajuste Android". Primeiro classificar o gargalo (EE/IOP/VU, GS/GPU, memória, shader compilation ou thermal throttling); depois alterar uma variável por vez. Frameskip, readback skip, underclock e hacks por jogo só podem ser adicionados como opções explícitas e testadas, pois podem trocar velocidade por compatibilidade.
+
+### Próximas etapas técnicas do Droidsx2
+
+1. Fechar o CI e a comparação diferencial do lote de shifts EE já encaminhado para `EeIntegerAlu`.
+2. Adicionar medições nativas de tempo por subsistema, evitando estimar carga a partir de FPS isolado.
+3. Medir e reduzir custos de chamadas/janelas JNI, alocações e sincronizações do caminho Android sem bloquear callbacks de áudio ou de GPU.
+4. Só então conectar ajustes reais de resolução GS, política de readback e fila de comandos ao renderer usado no APK.
+5. Migrar EE, IOP, VU, GS e SPU2 em blocos pequenos com valores de hardware preservados, teste de referência e integração no runtime antes de avançar.
+
