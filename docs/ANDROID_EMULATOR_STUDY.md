@@ -184,3 +184,8 @@ Não escolher um único "melhor ajuste Android". Primeiro classificar o gargalo 
 ### Diagnóstico de clocks e posicionamento no Droidsx2
 
 O menu de jogo agora oferece uma captura manual de CPU/GPU, limites de frequência observados, zonas térmicas e posicionamento de threads. A leitura do host via sysfs é executada apenas após toque do usuário, em worker de I/O; ela não é consultada no loop de emulação nem substitui o uso de CPU/GPU do monitor de performance. Nós sysfs podem estar ausentes ou bloqueados pelo fabricante, por isso o app mostra "indisponível" sem fabricar valores. Os clocks representam amostras instantâneas; para obter tendências, a próxima etapa é comparar várias capturas em uma cena estável e cruzá-las com traces Perfetto/APA.
+
+
+### Diagnóstico manual de clocks e posicionamento
+
+O host nativo já fornece uma captura JSON de clocks atuais de CPU/GPU, limites da política de frequência, zonas térmicas e posicionamento de threads. O frontend agora a expõe por uma ação manual no HUD, executada em `Dispatchers.IO`; não há polling periódico desses arquivos durante gameplay. A amostra é instantânea e deve ser combinada com o HUD de uso EE/GS/VU/GPU e com traces Perfetto/APA. Como fabricantes podem ocultar ou renomear nós sysfs, dados ausentes são exibidos como indisponíveis, nunca inferidos.

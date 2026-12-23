@@ -16,6 +16,7 @@ Marco de interface concluído nesta etapa:
 - [ ] Validar o novo layout em aparelhos físicos de diferentes proporções e densidades; os valores padrão são apenas ponto de partida e o editor continua sendo a opção para ajustar posições.
 - [ ] Medir frame time, custo de CPU/GPU, temperatura e estabilidade de FPS durante sessões longas em aparelhos físicos; o HUD expõe parte dos contadores nativos e o nível térmico do sistema, mas ainda não substitui um benchmark controlado.
 - [ ] Criar resultados comparáveis por jogo e backend com cenas repetíveis, duração igual, resolução interna igual e métricas de FPS médio/1% low, frame time, ocupação EE/GS/VU/GPU, memória e estado térmico.
+- [x] Expor captura manual de clocks/limites CPU-GPU, zona térmica mais quente e posicionamento de threads via JNI, fora do loop de emulação.
 - [x] Adicionar captura manual, fora do loop da emulação, de clocks/limites CPU-GPU, zona térmica e posicionamento de threads; os dados permanecem opcionais conforme a exposição de sysfs do fabricante.
 - [ ] Integrar opções reais de escala interna do GS, fila de comandos, VSync e frameskip somente quando houver APIs funcionais no renderer Android e testes por jogo.
 - [ ] Adicionar atalho de velocidade/fast-forward apenas depois de existir uma chamada nativa segura para controlar a velocidade da VM e o áudio em conjunto.
