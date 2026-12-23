@@ -194,3 +194,8 @@ O host nativo já fornece uma captura JSON de clocks atuais de CPU/GPU, limites 
 ### Uso dos mesmos handlers na referência interna EE
 
 Os handlers do interpretador de referência `EeInterpreter` agora chamam as mesmas funções `EeIntegerAlu` usadas pelos patches no runtime ativo, incluindo shifts de 32/64 bits constantes e variáveis. Isso evita duas implementações próprias divergirem durante a migração. Foram incluídos casos de execução para shift count 31/63, extensão de sinal e deslocamento de 32 bits.
+
+
+### Índice de blocos do EE por página de código
+
+A atualização ARMSX2 2.9.6 descreve um índice de blocos do EE/IOP organizado por página de memória, reduzindo o trabalho de inserir e localizar blocos quando o jogo gera novo código. O cache decodificado próprio do Droidsx2 foi ajustado com uma tabela hash fixa de páginas virtuais e uma máscara de 64 bits por página para localizar os blocos residentes. A política continua limitada a 64 blocos, não faz alocações dinâmicas, e valida cada bloco contra as gerações da memória e o mapeamento TLB antes de devolver um hit. Um teste com 24 páginas verifica que a busca de uma página examina somente os candidatos daquela página. Esta otimização prepara o recompilador próprio; o cache JIT ainda não executa no caminho de gameplay Android, então ela não deve ser contabilizada como ganho atual de FPS.

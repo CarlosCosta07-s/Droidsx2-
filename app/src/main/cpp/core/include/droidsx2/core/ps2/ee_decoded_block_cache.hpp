@@ -41,6 +41,8 @@ struct EeDecodedBlockCacheStats final {
     std::uint32_t invalidatedBlocks = 0U;
     std::uint32_t evictedBlocks = 0U;
     std::uint32_t decodeFailures = 0U;
+    // Number of block candidates actually inspected by the page index.
+    std::uint32_t candidateBlocksExamined = 0U;
 };
 
 struct EeDecodedBlockResult final {
@@ -58,28 +60,64 @@ struct EeDecodedBlockResult final {
 class EeDecodedBlockCache final {
 public:
     static constexpr std::size_t kCapacity = 64U;
+    static constexpr std::size_t kPageIndexCapacity = 128U;
     static constexpr std::size_t kMaximumInstructions = 64U;
     static constexpr std::size_t kMaximumCodePages = 2U;
 
     EeDecodedBlockResult acquire(std::uint32_t startPc,
                                  const EeMemoryBus& bus) noexcept {
         std::size_t replacementIndex = nextReplacement_;
+        EeCodePageStamp startStamp{};
 
-        for (std::size_t index = 0U; index < blocks_.size(); ++index) {
-            EeDecodedBlock& block = blocks_[index];
-            if (!block.valid || block.startPc != startPc) {
-                continue;
+        // Index blocks by the virtual page containing their first instruction.
+        // A page can contain several blocks; the 64-bit mask identifies the
+        // resident entries without scanning blocks from unrelated pages.
+        if (bus.getCodePageStamp(startPc, startStamp)) {
+            const std::size_t pageSlot = findPageIndexSlot(startStamp.virtualPageBase);
+            if (pageSlot < pageIndex_.size()) {
+                std::uint64_t candidates = pageIndex_[pageSlot].blockMask;
+                std::size_t index = 0U;
+                while (candidates != 0U) {
+                    while ((candidates & 1U) == 0U) {
+                        candidates >>= 1U;
+                        ++index;
+                    }
+
+                    EeDecodedBlock& block = blocks_[index];
+                    increment(stats_.candidateBlocksExamined);
+                    if (block.valid && block.startPc == startPc) {
+                        if (isCurrent(block, bus)) {
+                            increment(stats_.cacheHits);
+                            return {EeDecodedBlockStatus::CacheHit, &block};
+                        }
+
+                        removeIndexedBlock(index, block);
+                        block.valid = false;
+                        increment(stats_.invalidatedBlocks);
+                        replacementIndex = index;
+                        break;
+                    }
+
+                    candidates >>= 1U;
+                    ++index;
+                }
             }
+        } else {
+            // If the virtual page currently cannot be translated, retire a
+            // matching stale entry instead of leaving it indexed indefinitely.
+            for (std::size_t index = 0U; index < blocks_.size(); ++index) {
+                EeDecodedBlock& block = blocks_[index];
+                if (!block.valid || block.startPc != startPc) {
+                    continue;
+                }
 
-            if (isCurrent(block, bus)) {
-                increment(stats_.cacheHits);
-                return {EeDecodedBlockStatus::CacheHit, &block};
+                increment(stats_.candidateBlocksExamined);
+                removeIndexedBlock(index, block);
+                block.valid = false;
+                increment(stats_.invalidatedBlocks);
+                replacementIndex = index;
+                break;
             }
-
-            block.valid = false;
-            increment(stats_.invalidatedBlocks);
-            replacementIndex = index;
-            break;
         }
 
         EeDecodedBlock candidate{};
@@ -91,10 +129,12 @@ public:
 
         EeDecodedBlock& destination = blocks_[replacementIndex];
         if (destination.valid) {
+            removeIndexedBlock(replacementIndex, destination);
             increment(stats_.evictedBlocks);
         }
         destination = candidate;
         destination.valid = true;
+        addIndexedBlock(replacementIndex, destination);
         nextReplacement_ = (replacementIndex + 1U) % blocks_.size();
         increment(stats_.decodedBlocks);
         return {EeDecodedBlockStatus::Decoded, &destination};
@@ -102,6 +142,7 @@ public:
 
     void reset() noexcept {
         blocks_.fill(EeDecodedBlock{});
+        pageIndex_.fill(PageIndexEntry{});
         stats_ = EeDecodedBlockCacheStats{};
         nextReplacement_ = 0U;
     }
@@ -118,6 +159,105 @@ public:
     }
 
 private:
+    struct PageIndexEntry final {
+        std::uint32_t virtualPageBase = 0U;
+        std::uint64_t blockMask = 0U;
+        bool occupied = false;
+        bool tombstone = false;
+    };
+
+    static constexpr std::size_t kNoPageIndex = kPageIndexCapacity;
+
+    static std::size_t pageHash(std::uint32_t virtualPageBase) noexcept {
+        const std::uint32_t pageWord = virtualPageBase >> 2U;
+        const std::uint32_t mixed = pageWord * 2654435761U;
+        return static_cast<std::size_t>(mixed) & (kPageIndexCapacity - 1U);
+    }
+
+    std::size_t findPageIndexSlot(std::uint32_t virtualPageBase) const noexcept {
+        const std::size_t first = pageHash(virtualPageBase);
+        for (std::size_t probe = 0U; probe < kPageIndexCapacity; ++probe) {
+            const std::size_t slot = (first + probe) & (kPageIndexCapacity - 1U);
+            const PageIndexEntry& entry = pageIndex_[slot];
+            if (!entry.occupied && !entry.tombstone) {
+                return kNoPageIndex;
+            }
+            if (entry.occupied && entry.virtualPageBase == virtualPageBase) {
+                return slot;
+            }
+        }
+        return kNoPageIndex;
+    }
+
+    std::size_t findOrCreatePageIndexSlot(
+        std::uint32_t virtualPageBase) noexcept {
+        const std::size_t first = pageHash(virtualPageBase);
+        std::size_t firstTombstone = kNoPageIndex;
+
+        for (std::size_t probe = 0U; probe < kPageIndexCapacity; ++probe) {
+            const std::size_t slot = (first + probe) & (kPageIndexCapacity - 1U);
+            PageIndexEntry& entry = pageIndex_[slot];
+            if (entry.occupied && entry.virtualPageBase == virtualPageBase) {
+                return slot;
+            }
+            if (!entry.occupied && entry.tombstone && firstTombstone == kNoPageIndex) {
+                firstTombstone = slot;
+                continue;
+            }
+            if (!entry.occupied && !entry.tombstone) {
+                const std::size_t destination =
+                    firstTombstone == kNoPageIndex ? slot : firstTombstone;
+                PageIndexEntry& target = pageIndex_[destination];
+                target.virtualPageBase = virtualPageBase;
+                target.blockMask = 0U;
+                target.occupied = true;
+                target.tombstone = false;
+                return destination;
+            }
+        }
+
+        if (firstTombstone != kNoPageIndex) {
+            PageIndexEntry& target = pageIndex_[firstTombstone];
+            target.virtualPageBase = virtualPageBase;
+            target.blockMask = 0U;
+            target.occupied = true;
+            target.tombstone = false;
+            return firstTombstone;
+        }
+        return kNoPageIndex;
+    }
+
+    void addIndexedBlock(std::size_t blockIndex,
+                         const EeDecodedBlock& block) noexcept {
+        if (blockIndex >= kCapacity || block.pageStampCount == 0U) {
+            return;
+        }
+        const std::size_t slot =
+            findOrCreatePageIndexSlot(block.pageStamps[0].virtualPageBase);
+        if (slot < kPageIndexCapacity) {
+            pageIndex_[slot].blockMask |= (std::uint64_t{1U} << blockIndex);
+        }
+    }
+
+    void removeIndexedBlock(std::size_t blockIndex,
+                            const EeDecodedBlock& block) noexcept {
+        if (blockIndex >= kCapacity || block.pageStampCount == 0U) {
+            return;
+        }
+        const std::size_t slot =
+            findPageIndexSlot(block.pageStamps[0].virtualPageBase);
+        if (slot >= kPageIndexCapacity) {
+            return;
+        }
+
+        PageIndexEntry& entry = pageIndex_[slot];
+        entry.blockMask &= ~(std::uint64_t{1U} << blockIndex);
+        if (entry.blockMask == 0U) {
+            entry.occupied = false;
+            entry.tombstone = true;
+        }
+    }
+
     template <typename T>
     static void increment(T& value) noexcept {
         if (value != std::numeric_limits<T>::max()) {
@@ -260,6 +400,7 @@ private:
     }
 
     std::array<EeDecodedBlock, kCapacity> blocks_{};
+    std::array<PageIndexEntry, kPageIndexCapacity> pageIndex_{};
     EeDecodedBlockCacheStats stats_{};
     std::size_t nextReplacement_ = 0U;
 };

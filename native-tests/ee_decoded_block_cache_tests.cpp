@@ -153,6 +153,44 @@ void testTlbRemapInvalidatesDecodedBlock() {
           "TLB remapping increments the decoded-cache invalidation counter");
 }
 
+
+void testPageIndexOnlyExaminesBlocksFromRequestedCodePage() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeDecodedBlockCache cache;
+
+    constexpr std::uint32_t virtualBase = 0x80000000U;
+    constexpr std::size_t pageCount = 24U;
+    for (std::size_t page = 0U; page < pageCount; ++page) {
+        const std::uint32_t physical = static_cast<std::uint32_t>(
+            page * EeMemory::kCodePageSize);
+        check(memory.write32(physical, 0U),
+              "write a NOP at the start of an indexed code page");
+
+        const std::uint32_t startPc = virtualBase + physical;
+        const EeDecodedBlockResult decoded = cache.acquire(startPc, bus);
+        check(decoded.status == EeDecodedBlockStatus::Decoded &&
+                  decoded.block != nullptr,
+              "decode a block on a distinct virtual code page");
+    }
+
+    check(cache.stats().residentBlocks == pageCount,
+          "page-index test retains one decoded block per code page");
+    check(cache.stats().candidateBlocksExamined == 0U,
+          "page misses do not walk blocks belonging to other pages");
+
+    constexpr std::size_t selectedPage = 13U;
+    const std::uint32_t selectedPc = virtualBase +
+        static_cast<std::uint32_t>(selectedPage * EeMemory::kCodePageSize);
+    const EeDecodedBlockResult hit = cache.acquire(selectedPc, bus);
+    check(hit.status == EeDecodedBlockStatus::CacheHit && hit.block != nullptr,
+          "page index finds the selected resident block");
+    check(cache.stats().candidateBlocksExamined == 1U,
+          "page lookup examines only the one candidate in its page bucket");
+}
+
 void testUnmappedCodeDoesNotEnterCache() {
     EeMemory memory;
     EeCop0 cop0;
@@ -176,6 +214,7 @@ int main() {
     testSelfModifyingCodeInvalidatesOnlyItsPage();
     testBranchDelayAcrossCodePageBoundary();
     testTlbRemapInvalidatesDecodedBlock();
+    testPageIndexOnlyExaminesBlocksFromRequestedCodePage();
     testUnmappedCodeDoesNotEnterCache();
 
     if (failures != 0) {
