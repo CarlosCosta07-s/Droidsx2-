@@ -71,6 +71,32 @@ public:
         return addSigned32(lhs, rhs);
     }
 
+    static constexpr std::uint64_t signExtendWord(
+        std::uint32_t value) noexcept {
+        return (value & 0x80000000U) != 0U
+            ? (0xFFFFFFFF00000000ULL | value)
+            : static_cast<std::uint64_t>(value);
+    }
+
+    // ADDU/SUBU/ADDIU wrap at 32 bits, then sign-extend the word result.
+    static constexpr std::uint64_t addUnsigned32(
+        std::uint32_t lhs, std::uint32_t rhs) noexcept {
+        return signExtendWord(lhs + rhs);
+    }
+
+    static constexpr std::uint64_t subtractUnsigned32(
+        std::uint32_t lhs, std::uint32_t rhs) noexcept {
+        return signExtendWord(lhs - rhs);
+    }
+
+    static constexpr std::uint64_t addImmediateUnsigned32(
+        std::uint32_t lhs, std::uint16_t immediate) noexcept {
+        const std::uint32_t rhs = (immediate & 0x8000U) != 0U
+            ? (0xFFFF0000U | static_cast<std::uint32_t>(immediate))
+            : static_cast<std::uint32_t>(immediate);
+        return signExtendWord(lhs + rhs);
+    }
+
     static constexpr std::uint64_t signExtendImmediate(
         std::uint16_t immediate) noexcept {
         return (immediate & 0x8000U) != 0U

@@ -1706,30 +1706,38 @@ EeStepResult EeInterpreter::step() noexcept {
             }
             break;
         }
-        case 0x20U: // ADD
-        case 0x21U: { // ADDU
+        case 0x20U: { // ADD
             const auto sum = EeIntegerAlu::addSigned32(
                 static_cast<std::uint32_t>(rsValue),
                 static_cast<std::uint32_t>(rtValue));
-            if (function == 0x20U && sum.overflow) {
+            if (sum.overflow) {
                 return raiseException(EeExceptionCode::Overflow,
                                       instructionPc, inDelaySlot, instruction);
             }
             writeGpr(state_, rd, sum.value);
             break;
         }
-        case 0x22U: // SUB
-        case 0x23U: { // SUBU
+        case 0x21U: // ADDU
+            writeGpr(state_, rd, EeIntegerAlu::addUnsigned32(
+                static_cast<std::uint32_t>(rsValue),
+                static_cast<std::uint32_t>(rtValue)));
+            break;
+        case 0x22U: { // SUB
             const auto difference = EeIntegerAlu::subtractSigned32(
                 static_cast<std::uint32_t>(rsValue),
                 static_cast<std::uint32_t>(rtValue));
-            if (function == 0x22U && difference.overflow) {
+            if (difference.overflow) {
                 return raiseException(EeExceptionCode::Overflow,
                                       instructionPc, inDelaySlot, instruction);
             }
             writeGpr(state_, rd, difference.value);
             break;
         }
+        case 0x23U: // SUBU
+            writeGpr(state_, rd, EeIntegerAlu::subtractUnsigned32(
+                static_cast<std::uint32_t>(rsValue),
+                static_cast<std::uint32_t>(rtValue)));
+            break;
         case 0x24U: writeGpr(state_, rd, EeIntegerAlu::bitAnd(rsValue, rtValue)); break; // AND
         case 0x25U: writeGpr(state_, rd, EeIntegerAlu::bitOr(rsValue, rtValue)); break; // OR
         case 0x26U: writeGpr(state_, rd, EeIntegerAlu::bitXor(rsValue, rtValue)); break; // XOR
@@ -1878,10 +1886,9 @@ EeStepResult EeInterpreter::step() noexcept {
         break;
     }
     case 0x09U: { // ADDIU
-        const std::uint32_t sum =
-            static_cast<std::uint32_t>(rsValue) +
-            static_cast<std::uint32_t>(static_cast<std::int32_t>(immediate));
-        writeGpr(state_, rt, signExtend32(sum));
+        writeGpr(state_, rt, EeIntegerAlu::addImmediateUnsigned32(
+            static_cast<std::uint32_t>(rsValue),
+            static_cast<std::uint16_t>(instruction)));
         break;
     }
     case 0x0AU: // SLTI

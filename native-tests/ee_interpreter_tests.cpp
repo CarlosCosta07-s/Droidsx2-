@@ -124,6 +124,44 @@ void testIntegerArithmeticAndZeroRegister() {
     check(state.instructionsExecuted == 6U, "instruction counter advances per executed instruction");
 }
 
+void testUnsignedWordArithmeticWrapAndSignExtension() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const std::uint32_t program[] = {
+        encodeI(0x0FU, 0U, 1U, 0x7FFF),          // LUI r1,0x7FFF
+        encodeI(0x0DU, 1U, 1U, -1),              // ORI r1,r1,0xFFFF
+        encodeI(0x09U, 1U, 2U, 1),               // ADDIU r2,r1,1 -> 0x80000000
+        encodeR(2U, 2U, 3U, 0U, 0x21U),          // ADDU r3,r2,r2 -> 0
+        encodeR(0U, 2U, 4U, 0U, 0x23U),          // SUBU r4,r0,r2 -> 0x80000000
+        encodeI(0x09U, 0U, 5U, -1)               // ADDIU r5,r0,-1
+    };
+    writeProgram(memory, 0U, program,
+                 sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+
+    for (std::size_t index = 0U;
+         index < sizeof(program) / sizeof(program[0]); ++index) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "unsigned word operation executes without exception");
+    }
+
+    const auto& state = interpreter.state();
+    check(state.gpr[1].low == 0x7FFFFFFFULL,
+          "LUI plus ORI constructs the positive signed-word maximum");
+    check(state.gpr[2].low == 0xFFFFFFFF80000000ULL,
+          "ADDIU sign-extends the wrapped 32-bit result");
+    check(state.gpr[3].low == 0U,
+          "ADDU performs 32-bit wrap before sign extension");
+    check(state.gpr[4].low == 0xFFFFFFFF80000000ULL,
+          "SUBU sign-extends the wrapped negative word");
+    check(state.gpr[5].low == 0xFFFFFFFFFFFFFFFFULL,
+          "ADDIU sign-extends its negative immediate in word mode");
+}
+
 void testSignedWordArithmetic() {
     EeMemory memory;
     EeCop0 cop0;
@@ -3168,6 +3206,7 @@ int main() {
     testCop0CountMfc0AndMtc0Instructions();
     testCop0TimerInterruptIsSampledAtInstructionBoundary();
     testIntegerArithmeticAndZeroRegister();
+    testUnsignedWordArithmeticWrapAndSignExtension();
     testSignedWordArithmetic();
     testSignedWordOverflowExceptions();
     testSignedDoublewordOverflowExceptions();

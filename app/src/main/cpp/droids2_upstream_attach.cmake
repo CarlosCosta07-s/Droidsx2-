@@ -19,6 +19,7 @@ if(NOT DROIDS2_ATTACH_SCHEDULED)
     include("${DROIDS2_CPP_SOURCE_DIR}/droids2_patch_upstream_ee_alu.cmake")
     include("${DROIDS2_CPP_SOURCE_DIR}/droids2_patch_upstream_ee_signed_alu.cmake")
     include("${DROIDS2_CPP_SOURCE_DIR}/droids2_patch_upstream_ee_signed32_alu.cmake")
+    include("${DROIDS2_CPP_SOURCE_DIR}/droids2_patch_upstream_ee_unsigned32_alu.cmake")
 
     # add_subdirectory() cannot run from CMake's deferred-call phase. Declare
     # the original Droidsx2 target now; it remains isolated from the APK link.

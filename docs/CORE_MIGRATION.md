@@ -91,6 +91,7 @@ Prioridade inicial: estado da CPU, decodificação/execução, memória, TLB, CO
 - [x] Compartilhar a semântica de `DADDU`, `DSUBU`, `AND`, `OR`, `XOR`, `NOR`, `DADDIU`, `ANDI`, `ORI`, `XORI` e `LUI` em `EeIntegerAlu`; `EeInterpreter` e o dispatcher R5900 ativo usam a mesma implementação, mantendo no host a propriedade do banco GPR e o despacho de instruções.
 - [x] Compartilhar também os cálculos puros de overflow assinado de 64 bits para `DADD`, `DSUB` e `DADDI`; a ALU própria retorna resultado + sinalizador, enquanto o host mantém `cpuException` e preserva o ajuste de PC específico de `DSUB`.
 - [x] Compartilhar os cálculos de overflow assinado de 32 bits para `ADD`, `SUB` e `ADDI`, com resultado estendido corretamente para 64 bits; o host continua responsável pela exceção e o caminho `SUB` mantém seu ajuste de PC.
+- [x] Compartilhar também wrap de 32 bits e sinal-extensão de `ADDIU`, `ADDU` e `SUBU`; o executor upstream preserva dispatch, leituras/escritas GPR e a regra de destino `$zero`.
 - [ ] Comparar os resultados do primeiro lote ALU migrado em BIOS/jogos no runtime Android antes de ampliar o dispatcher próprio.
 - [ ] Comparar diferencialmente overflow de `DADD/DSUB/DADDI`, incluindo exceção em delay slot, no runtime Android e em snapshots de referência.
 - [ ] Validar em APK/aparelho ARM64 a atualização Count/Compare migrada, incluindo MTC0 Count/Compare, IM7, branch delay e a janela Compare + 1000.

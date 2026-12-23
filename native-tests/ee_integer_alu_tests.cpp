@@ -112,6 +112,23 @@ void logical() {
 
 void immediates() {
     using droidsx2::core::ps2::EeIntegerAlu;
+    check(EeIntegerAlu::addUnsigned32(0x7FFFFFFFU, 1U) ==
+              0xFFFFFFFF80000000ULL,
+          "ADDU wraps at 32 bits and sign-extends the word result");
+    check(EeIntegerAlu::addUnsigned32(0xFFFFFFFFU, 1U) == 0U,
+          "ADDU wraps a full unsigned word to zero");
+    check(EeIntegerAlu::subtractUnsigned32(0x80000000U, 1U) ==
+              0x7FFFFFFFULL,
+          "SUBU wraps at 32 bits and crosses to a positive result");
+    check(EeIntegerAlu::subtractUnsigned32(0U, 1U) ==
+              0xFFFFFFFFFFFFFFFFULL,
+          "SUBU sign-extends a wrapped negative word");
+    check(EeIntegerAlu::addImmediateUnsigned32(0x7FFFFFFFU, 1U) ==
+              0xFFFFFFFF80000000ULL,
+          "ADDIU wraps at 32 bits after a positive immediate");
+    check(EeIntegerAlu::addImmediateUnsigned32(10U, 0xFFFDU) == 7U,
+          "ADDIU sign-extends a negative immediate before word addition");
+
     check(EeIntegerAlu::addImmediateUnsigned(0x10U, 0xFFF0U) == 0U,
           "DADDIU negative immediate");
     check(EeIntegerAlu::addImmediateUnsigned(0U, 0x8000U) ==
