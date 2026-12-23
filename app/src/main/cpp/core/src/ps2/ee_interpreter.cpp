@@ -1630,14 +1630,16 @@ EeStepResult EeInterpreter::step() noexcept {
             if (rtValue != 0U) writeGpr(state_, rd, rsValue);
             break;
         case 0x14U: // DSLLV
-            writeGpr(state_, rd, rtValue << (static_cast<std::uint32_t>(rsValue) & 0x3FU));
+            writeGpr(state_, rd, EeIntegerAlu::shiftLeftLogicalVariable64(
+                rtValue, static_cast<std::uint32_t>(rsValue)));
             break;
         case 0x16U: // DSRLV
-            writeGpr(state_, rd, rtValue >> (static_cast<std::uint32_t>(rsValue) & 0x3FU));
+            writeGpr(state_, rd, EeIntegerAlu::shiftRightLogicalVariable64(
+                rtValue, static_cast<std::uint32_t>(rsValue)));
             break;
         case 0x17U: // DSRAV
-            writeGpr(state_, rd, arithmeticShiftRight64(
-                rtValue, static_cast<std::uint32_t>(rsValue) & 0x3FU));
+            writeGpr(state_, rd, EeIntegerAlu::shiftRightArithmeticVariable64(
+                rtValue, static_cast<std::uint32_t>(rsValue)));
             break;
         case 0x18U: { // MULT
             const std::int64_t lhs = signedValue32(static_cast<std::uint32_t>(rsValue));
@@ -1794,18 +1796,6 @@ EeStepResult EeInterpreter::step() noexcept {
             writeGpr(state_, rd, difference.value);
             break;
         }
-        case 0x14U: // DSLLV
-            writeGpr(state_, rd, EeIntegerAlu::shiftLeftLogicalVariable64(
-                rtValue, static_cast<std::uint32_t>(rsValue)));
-            break;
-        case 0x16U: // DSRLV
-            writeGpr(state_, rd, EeIntegerAlu::shiftRightLogicalVariable64(
-                rtValue, static_cast<std::uint32_t>(rsValue)));
-            break;
-        case 0x17U: // DSRAV
-            writeGpr(state_, rd, EeIntegerAlu::shiftRightArithmeticVariable64(
-                rtValue, static_cast<std::uint32_t>(rsValue)));
-            break;
         case 0x38U: // DSLL
             writeGpr(state_, rd, EeIntegerAlu::shiftLeftLogical64(rtValue, shift));
             break;
