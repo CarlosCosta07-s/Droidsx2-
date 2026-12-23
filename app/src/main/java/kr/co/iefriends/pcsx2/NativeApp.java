@@ -139,6 +139,8 @@ public final class NativeApp {
     public static native float getNominalFrameRate();
     /** Coherent CPU/GS/VU/GPU and frame-time sample from the native performance monitor. */
     public static native String getPerfSnapshot();
+    /** On-demand CPU/GPU clocks, thermal zones and native thread-placement snapshot. */
+    public static native String getPowerSnapshot();
 
     /** Optional Android PerformanceHintManager CPU scheduling hint (API 33+). */
     public static native void setAdpfEnabled(boolean enabled);
