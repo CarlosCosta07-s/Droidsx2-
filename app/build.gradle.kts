@@ -113,7 +113,7 @@ val generateArmsx2SdlJava by tasks.registering(Sync::class) {
 // The Android patch catalog is stored beside the upstream Android assets, not in bin/resources.
 val armsx2AndroidPatchArchive = armsx2Root.file(
     "platforms/android/app/src/main/assets/resources/patches.zip"
-).get().asFile
+).asFile
 val packagedArmsx2PatchArchive = layout.buildDirectory.file(
     "generated/armsx2SharedResources/resources/patches.zip"
 ).get().asFile
