@@ -60,7 +60,7 @@ _droids2_replace_hilo_function(
         cpuRegs.GPR.r[_Rs_].UL[0], cpuRegs.GPR.r[_Rt_].UL[0]);
     cpuRegs.LO.UD[0] = result.low;
     cpuRegs.HI.UD[0] = result.high;
-}=]
+}]=]
     "DIV")
 
 _droids2_replace_hilo_function(
@@ -78,7 +78,7 @@ _droids2_replace_hilo_function(
         cpuRegs.GPR.r[_Rs_].UL[0], cpuRegs.GPR.r[_Rt_].UL[0]);
     cpuRegs.LO.UD[0] = result.low;
     cpuRegs.HI.UD[0] = result.high;
-}=]
+}]=]
     "DIVU")
 
 _droids2_replace_hilo_function(
@@ -97,7 +97,7 @@ _droids2_replace_hilo_function(
     cpuRegs.LO.UD[0] = result.low;
     cpuRegs.HI.UD[0] = result.high;
     if (_Rd_) cpuRegs.GPR.r[_Rd_].UD[0] = result.low;
-}=]
+}]=]
     "MULT")
 
 _droids2_replace_hilo_function(
