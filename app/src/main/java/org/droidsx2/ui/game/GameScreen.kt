@@ -12,6 +12,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +23,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -42,9 +45,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.droidsx2.engine.AndroidRumbleFeedback
 import org.droidsx2.engine.AndroidPerformanceSnapshot
+import org.droidsx2.engine.AndroidPowerSnapshot
 import org.droidsx2.engine.AndroidPerformancePolicy
 import org.droidsx2.engine.NativeEmulationSurface
 import org.droidsx2.engine.NativeSession
@@ -103,6 +109,9 @@ fun GameScreen(
     var exitWhenStopped by remember { mutableStateOf(false) }
     var controlsVisible by remember(virtualControls.enabled) { mutableStateOf(virtualControls.enabled) }
     var performanceSnapshot by remember { mutableStateOf<AndroidPerformanceSnapshot?>(null) }
+    var showPowerDiagnostics by remember { mutableStateOf(false) }
+    var loadingPowerSnapshot by remember { mutableStateOf(false) }
+    var powerSnapshot by remember { mutableStateOf<AndroidPowerSnapshot?>(null) }
 
     LaunchedEffect(isSurfaceReady) {
         if (isSurfaceReady && !started) {
@@ -127,6 +136,16 @@ fun GameScreen(
 
     LaunchedEffect(isRunning) {
         if (!isRunning) AndroidRumbleFeedback.stop()
+    }
+
+    // Read sysfs only after an explicit request; never poll clocks in the hot path.
+    LaunchedEffect(showPowerDiagnostics) {
+        if (!showPowerDiagnostics) return@LaunchedEffect
+        loadingPowerSnapshot = true
+        powerSnapshot = withContext(Dispatchers.IO) {
+            AndroidPowerSnapshot.read()
+        }
+        loadingPowerSnapshot = false
     }
 
     // Sample the backend's native counters once per second. The snapshot lets us
@@ -226,7 +245,41 @@ fun GameScreen(
                     },
                     fontSize = 9.sp
                 )
+                Text(
+                    text = "CAPTURAR CLOCKS / TEMPERATURAS",
+                    modifier = Modifier.clickable { showPowerDiagnostics = true },
+                    color = Ps2Colors.Cyan,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
+        }
+
+        if (showPowerDiagnostics) {
+            AlertDialog(
+                onDismissRequest = { showPowerDiagnostics = false },
+                title = { Text("DIAGNÓSTICO DO APARELHO") },
+                text = {
+                    Text(
+                        text = when {
+                            loadingPowerSnapshot -> "Lendo clocks, limites de frequência e zonas térmicas..."
+                            powerSnapshot != null -> powerSnapshot!!.displayText()
+                            else -> "O Android não disponibilizou dados suficientes de clock ou temperatura."
+                        },
+                        style = TextStyle(
+                            fontFamily = Ps2Fonts.Ui,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            color = Ps2Colors.TextSecondary
+                        )
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { showPowerDiagnostics = false }) {
+                        Text("FECHAR")
+                    }
+                }
+            )
         }
 
         if (!ended) {
