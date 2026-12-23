@@ -137,6 +137,8 @@ public final class NativeApp {
     public static native float getFPS();
     /** Nominal emulated PS2 frame cadence in Hz, not the Android panel refresh rate. */
     public static native float getNominalFrameRate();
+    /** Coherent CPU/GS/VU/GPU and frame-time sample from the native performance monitor. */
+    public static native String getPerfSnapshot();
 
     /** Optional Android PerformanceHintManager CPU scheduling hint (API 33+). */
     public static native void setAdpfEnabled(boolean enabled);
