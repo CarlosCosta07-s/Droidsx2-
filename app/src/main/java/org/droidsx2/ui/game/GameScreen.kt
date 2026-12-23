@@ -28,7 +28,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
-import kr.co.iefriends.pcsx2.NativeApp
 import org.droidsx2.engine.AndroidRumbleFeedback
 import org.droidsx2.engine.AndroidPerformanceSnapshot
 import org.droidsx2.engine.AndroidPerformancePolicy
@@ -75,11 +73,26 @@ fun GameScreen(
             .getSharedPreferences("droidsx2", android.content.Context.MODE_PRIVATE)
             .getBoolean("sustained_performance_enabled", false)
     }
-    val sustainedPerformanceSupported = remember(context) {
-        runCatching {
-            context.getSystemService(PowerManager::class.java)
-                ?.isSustainedPerformanceModeSupported() == true
-        }.getOrDefault(false)
+    val powerManager = remember(context) {
+        context.getSystemService(PowerManager::class.java)
+    }
+    val sustainedPerformanceSupported = remember(powerManager) {
+        runCatching { powerManager?.isSustainedPerformanceModeSupported() == true }
+            .getOrDefault(false)
+    }
+    var thermalStatus by remember(powerManager) {
+        androidx.compose.runtime.mutableStateOf(
+            runCatching { powerManager?.currentThermalStatus }.getOrNull()
+        )
+    }
+    DisposableEffect(powerManager) {
+        val listener = PowerManager.OnThermalStatusChangedListener { status ->
+            thermalStatus = status
+        }
+        runCatching { powerManager?.addThermalStatusListener(listener) }
+        onDispose {
+            runCatching { powerManager?.removeThermalStatusListener(listener) }
+        }
     }
     val status by NativeSession.status
     val isRunning by NativeSession.isRunning
@@ -133,7 +146,9 @@ fun GameScreen(
         val shouldEnable = AndroidPerformancePolicy.shouldEnableSustainedMode(
             sessionRunning = isRunning,
             userEnabled = sustainedPerformanceEnabled,
-            deviceSupported = sustainedPerformanceSupported
+            deviceSupported = sustainedPerformanceSupported,
+            thermalStatus = thermalStatus,
+            severeThermalStatus = PowerManager.THERMAL_STATUS_SEVERE
         )
         runCatching { activity?.window?.setSustainedPerformanceMode(shouldEnable) }
     }
@@ -202,6 +217,15 @@ fun GameScreen(
                     color = Color.White.copy(alpha = 0.76f),
                     fontSize = 10.sp
                 )
+                Text(
+                    text = "TÉRMICO: ${thermalStatus?.toThermalLabel() ?: "INDISPONÍVEL"}",
+                    color = if ((thermalStatus ?: 0) >= PowerManager.THERMAL_STATUS_SEVERE) {
+                        Color(0xFFFF8A65)
+                    } else {
+                        Color.White.copy(alpha = 0.68f)
+                    },
+                    fontSize = 9.sp
+                )
             }
         }
 
@@ -239,6 +263,17 @@ private fun Float.asPercent(): String =
 
 private fun Float.asMilliseconds(): String =
     if (isFinite() && this >= 0f) String.format(Locale.US, "%.1f", this) else "--"
+
+private fun Int.toThermalLabel(): String = when (this) {
+    PowerManager.THERMAL_STATUS_NONE -> "NORMAL"
+    PowerManager.THERMAL_STATUS_LIGHT -> "LEVE"
+    PowerManager.THERMAL_STATUS_MODERATE -> "MODERADO"
+    PowerManager.THERMAL_STATUS_SEVERE -> "SEVERO"
+    PowerManager.THERMAL_STATUS_CRITICAL -> "CRÍTICO"
+    PowerManager.THERMAL_STATUS_EMERGENCY -> "EMERGÊNCIA"
+    PowerManager.THERMAL_STATUS_SHUTDOWN -> "DESLIGAMENTO"
+    else -> "DESCONHECIDO"
+}
 
 @Composable
 private fun LoadingVeil(status: String, modifier: Modifier = Modifier) {
