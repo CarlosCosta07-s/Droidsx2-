@@ -3316,6 +3316,58 @@ void testVu0CoprocessorUnusableReportsCop2() {
           "pinned cpuException clears Cause.CE when it replaces Cause with code & 0xffff");
 }
 
+
+void testMultiplyDivideUsesSharedDroidsx2Semantics() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    cop0.writeRegister(EeCop0::Status,
+        cop0.readRegister(EeCop0::Status) & ~EeCop0::kStatusErl);
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const std::uint32_t program[] = {
+        encodeR(1U, 2U, 3U, 0U, 0x18U), // MULT
+        encodeR(4U, 5U, 6U, 0U, 0x19U), // MULTU
+        encodeR(7U, 8U, 0U, 0U, 0x1AU), // DIV
+        encodeR(9U, 10U, 0U, 0U, 0x1BU) // DIVU
+    };
+    writeProgram(memory, 0U, program, 4U);
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[1].low = 0xFFFFFFFFU;
+    interpreter.stateForTesting().gpr[2].low = 2U;
+    interpreter.stateForTesting().gpr[4].low = 0xFFFFFFFFU;
+    interpreter.stateForTesting().gpr[5].low = 0xFFFFFFFFU;
+    interpreter.stateForTesting().gpr[7].low = 0xFFFFFFF3U;
+    interpreter.stateForTesting().gpr[8].low = 5U;
+    interpreter.stateForTesting().gpr[9].low = 0xFFFFFFFFU;
+    interpreter.stateForTesting().gpr[10].low = 2U;
+
+    for (unsigned int index = 0U; index < 4U; ++index) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "R5900 MULT/MULTU/DIV/DIVU instruction executes");
+        if (index == 0U) {
+            check(interpreter.state().lo.low == 0xFFFFFFFFFFFFFFFEULL &&
+                      interpreter.state().hi.low == 0xFFFFFFFFFFFFFFFFULL &&
+                      interpreter.state().gpr[3].low == 0xFFFFFFFFFFFFFFFEULL,
+                  "MULT updates HI/LO and its R5900 Rd result");
+        } else if (index == 1U) {
+            check(interpreter.state().lo.low == 1U &&
+                      interpreter.state().hi.low == 0xFFFFFFFFFFFFFFFEULL &&
+                      interpreter.state().gpr[6].low == 1U,
+                  "MULTU updates HI/LO and its R5900 Rd result");
+        } else if (index == 2U) {
+            check(interpreter.state().lo.low == 0xFFFFFFFFFFFFFFFEULL &&
+                      interpreter.state().hi.low == 0xFFFFFFFFFFFFFFFDU,
+                  "DIV preserves signed quotient and remainder semantics");
+        } else {
+            check(interpreter.state().lo.low == 0x7FFFFFFFU &&
+                      interpreter.state().hi.low == 1U,
+                  "DIVU preserves unsigned quotient and remainder semantics");
+        }
+    }
+}
+
 } // namespace
 
 int main() {
@@ -3374,6 +3426,7 @@ int main() {
     testBusErrorReportsFaultAddress();
     testQuadwordAndUnalignedMemoryOperations();
     testVariableShiftsConditionalMovesAndTrap();
+    testMultiplyDivideUsesSharedDroidsx2Semantics();
     testEiDiAndCacheHints();
     testTlbMissDuringBranchDelay();
     testCop0MovesAndEret();

@@ -11,6 +11,11 @@ public:
         bool overflow = false;
     };
 
+    struct WordHiLoResult final {
+        std::uint64_t low = 0U;
+        std::uint64_t high = 0U;
+    };
+
     static constexpr std::uint64_t addUnsigned(
         std::uint64_t lhs, std::uint64_t rhs) noexcept {
         return lhs + rhs;
@@ -76,6 +81,69 @@ public:
         return (value & 0x80000000U) != 0U
             ? (0xFFFFFFFF00000000ULL | value)
             : static_cast<std::uint64_t>(value);
+    }
+
+    // The R5900 MULT/DIV family writes 32-bit results into sign-extended
+    // 64-bit HI/LO lanes. All intermediate arithmetic is unsigned so edge
+    // cases (including INT_MIN / -1) never invoke host-language UB.
+    static constexpr WordHiLoResult multiplySignedWord(
+        std::uint32_t lhs, std::uint32_t rhs) noexcept {
+        const bool lhsNegative = (lhs & 0x80000000U) != 0U;
+        const bool rhsNegative = (rhs & 0x80000000U) != 0U;
+        const std::uint32_t lhsMagnitude = lhsNegative ? (0U - lhs) : lhs;
+        const std::uint32_t rhsMagnitude = rhsNegative ? (0U - rhs) : rhs;
+        std::uint64_t product =
+            static_cast<std::uint64_t>(lhsMagnitude) * rhsMagnitude;
+        if (lhsNegative != rhsNegative) {
+            product = 0U - product;
+        }
+        return {
+            signExtendWord(static_cast<std::uint32_t>(product)),
+            signExtendWord(static_cast<std::uint32_t>(product >> 32U))
+        };
+    }
+
+    static constexpr WordHiLoResult multiplyUnsignedWord(
+        std::uint32_t lhs, std::uint32_t rhs) noexcept {
+        const std::uint64_t product =
+            static_cast<std::uint64_t>(lhs) * rhs;
+        return {
+            signExtendWord(static_cast<std::uint32_t>(product)),
+            signExtendWord(static_cast<std::uint32_t>(product >> 32U))
+        };
+    }
+
+    static constexpr WordHiLoResult divideSignedWord(
+        std::uint32_t lhs, std::uint32_t rhs) noexcept {
+        const bool lhsNegative = (lhs & 0x80000000U) != 0U;
+        const bool rhsNegative = (rhs & 0x80000000U) != 0U;
+        if (rhs == 0U) {
+            return {
+                lhsNegative ? 1U : ~std::uint64_t{0},
+                signExtendWord(lhs)
+            };
+        }
+        if (lhs == 0x80000000U && rhs == 0xFFFFFFFFU) {
+            return {signExtendWord(0x80000000U), 0U};
+        }
+
+        const std::uint32_t lhsMagnitude = lhsNegative ? (0U - lhs) : lhs;
+        const std::uint32_t rhsMagnitude = rhsNegative ? (0U - rhs) : rhs;
+        const std::uint32_t quotientMagnitude = lhsMagnitude / rhsMagnitude;
+        const std::uint32_t remainderMagnitude = lhsMagnitude % rhsMagnitude;
+        const std::uint32_t quotient =
+            lhsNegative != rhsNegative ? (0U - quotientMagnitude) : quotientMagnitude;
+        const std::uint32_t remainder =
+            lhsNegative ? (0U - remainderMagnitude) : remainderMagnitude;
+        return {signExtendWord(quotient), signExtendWord(remainder)};
+    }
+
+    static constexpr WordHiLoResult divideUnsignedWord(
+        std::uint32_t lhs, std::uint32_t rhs) noexcept {
+        if (rhs == 0U) {
+            return {~std::uint64_t{0}, signExtendWord(lhs)};
+        }
+        return {signExtendWord(lhs / rhs), signExtendWord(lhs % rhs)};
     }
 
     // R5900 word shifts always sign-extend their 32-bit result to the GPR lane.

@@ -1642,46 +1642,41 @@ EeStepResult EeInterpreter::step() noexcept {
                 rtValue, static_cast<std::uint32_t>(rsValue)));
             break;
         case 0x18U: { // MULT
-            const std::int64_t lhs = signedValue32(static_cast<std::uint32_t>(rsValue));
-            const std::int64_t rhs = signedValue32(static_cast<std::uint32_t>(rtValue));
-            const std::uint64_t product = static_cast<std::uint64_t>(lhs * rhs);
-            state_.lo.low = signExtend32(static_cast<std::uint32_t>(product));
-            state_.hi.low = signExtend32(static_cast<std::uint32_t>(product >> 32U));
+            const EeIntegerAlu::WordHiLoResult result =
+                EeIntegerAlu::multiplySignedWord(
+                    static_cast<std::uint32_t>(rsValue),
+                    static_cast<std::uint32_t>(rtValue));
+            state_.lo.low = result.low;
+            state_.hi.low = result.high;
+            writeGpr(state_, rd, result.low);
             break;
         }
         case 0x19U: { // MULTU
-            const std::uint64_t product =
-                static_cast<std::uint64_t>(static_cast<std::uint32_t>(rsValue)) *
-                static_cast<std::uint64_t>(static_cast<std::uint32_t>(rtValue));
-            state_.lo.low = signExtend32(static_cast<std::uint32_t>(product));
-            state_.hi.low = signExtend32(static_cast<std::uint32_t>(product >> 32U));
+            const EeIntegerAlu::WordHiLoResult result =
+                EeIntegerAlu::multiplyUnsignedWord(
+                    static_cast<std::uint32_t>(rsValue),
+                    static_cast<std::uint32_t>(rtValue));
+            state_.lo.low = result.low;
+            state_.hi.low = result.high;
+            writeGpr(state_, rd, result.low);
             break;
         }
         case 0x1AU: { // DIV
-            const std::int32_t lhs = signedValue32(static_cast<std::uint32_t>(rsValue));
-            const std::int32_t rhs = signedValue32(static_cast<std::uint32_t>(rtValue));
-            if (rhs == 0) {
-                state_.lo.low = lhs < 0 ? 1U : 0xFFFFFFFFFFFFFFFFULL;
-                state_.hi.low = signExtend32(static_cast<std::uint32_t>(lhs));
-            } else if (lhs == std::numeric_limits<std::int32_t>::min() && rhs == -1) {
-                state_.lo.low = signExtend32(0x80000000U);
-                state_.hi.low = 0U;
-            } else {
-                state_.lo.low = signExtend32(static_cast<std::uint32_t>(lhs / rhs));
-                state_.hi.low = signExtend32(static_cast<std::uint32_t>(lhs % rhs));
-            }
+            const EeIntegerAlu::WordHiLoResult result =
+                EeIntegerAlu::divideSignedWord(
+                    static_cast<std::uint32_t>(rsValue),
+                    static_cast<std::uint32_t>(rtValue));
+            state_.lo.low = result.low;
+            state_.hi.low = result.high;
             break;
         }
         case 0x1BU: { // DIVU
-            const std::uint32_t lhs = static_cast<std::uint32_t>(rsValue);
-            const std::uint32_t rhs = static_cast<std::uint32_t>(rtValue);
-            if (rhs == 0U) {
-                state_.lo.low = 0xFFFFFFFFFFFFFFFFULL;
-                state_.hi.low = signExtend32(lhs);
-            } else {
-                state_.lo.low = signExtend32(lhs / rhs);
-                state_.hi.low = signExtend32(lhs % rhs);
-            }
+            const EeIntegerAlu::WordHiLoResult result =
+                EeIntegerAlu::divideUnsignedWord(
+                    static_cast<std::uint32_t>(rsValue),
+                    static_cast<std::uint32_t>(rtValue));
+            state_.lo.low = result.low;
+            state_.hi.low = result.high;
             break;
         }
         case 0x1CU: // MADD

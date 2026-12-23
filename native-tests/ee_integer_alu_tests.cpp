@@ -267,10 +267,78 @@ void immediates() {
     check(EeIntegerAlu::loadUpperImmediate(0x1234U) == 0x12340000ULL,
           "LUI positive immediate");
 }
+
+void multiplyAndDivide() {
+    using droidsx2::core::ps2::EeIntegerAlu;
+    using Limits = std::numeric_limits<std::uint64_t>;
+
+    const auto signedProduct = EeIntegerAlu::multiplySignedWord(0xFFFFFFFFU, 2U);
+    check(signedProduct.low == 0xFFFFFFFFFFFFFFFEULL &&
+              signedProduct.high == 0xFFFFFFFFFFFFFFFFULL,
+          "MULT sign-extends both halves of a negative product");
+
+    const auto signedBoundaryProduct =
+        EeIntegerAlu::multiplySignedWord(0x80000000U, 0xFFFFFFFFU);
+    check(signedBoundaryProduct.low == 0xFFFFFFFF80000000ULL &&
+              signedBoundaryProduct.high == 0U,
+          "MULT handles INT_MIN multiplied by -1 without signed overflow");
+
+    const auto unsignedProduct =
+        EeIntegerAlu::multiplyUnsignedWord(0xFFFFFFFFU, 0xFFFFFFFFU);
+    check(unsignedProduct.low == 1U &&
+              unsignedProduct.high == 0xFFFFFFFFFFFFFFFEULL,
+          "MULTU multiplies unsigned words and sign-extends the HI/LO words");
+
+    const auto signedDivision =
+        EeIntegerAlu::divideSignedWord(13U, 0xFFFFFFFBU);
+    check(signedDivision.low == 0xFFFFFFFFFFFFFFFEULL &&
+              signedDivision.high == 3U,
+          "DIV uses truncation toward zero and keeps the dividend's remainder sign");
+
+    const auto negativeDivision =
+        EeIntegerAlu::divideSignedWord(0xFFFFFFF3U, 5U);
+    check(negativeDivision.low == 0xFFFFFFFFFFFFFFFEULL &&
+              negativeDivision.high == 0xFFFFFFFFFFFFFFFDU,
+          "DIV returns a negative remainder for a negative dividend");
+
+    const auto signedDivideByZero =
+        EeIntegerAlu::divideSignedWord(0xFFFFFFF3U, 0U);
+    check(signedDivideByZero.low == 1U &&
+              signedDivideByZero.high == 0xFFFFFFFFFFFFFFF3ULL,
+          "DIV preserves the R5900 negative-dividend divide-by-zero result");
+    const auto positiveDivideByZero =
+        EeIntegerAlu::divideSignedWord(13U, 0U);
+    check(positiveDivideByZero.low == Limits::max() &&
+              positiveDivideByZero.high == 13U,
+          "DIV returns negative one in LO for a non-negative divide-by-zero case");
+
+    const auto signedOverflowDivision =
+        EeIntegerAlu::divideSignedWord(0x80000000U, 0xFFFFFFFFU);
+    check(signedOverflowDivision.low == 0xFFFFFFFF80000000ULL &&
+              signedOverflowDivision.high == 0U,
+          "DIV handles INT_MIN / -1 as a defined R5900 boundary case");
+
+    const auto unsignedDivision =
+        EeIntegerAlu::divideUnsignedWord(0xFFFFFFFFU, 2U);
+    check(unsignedDivision.low == 0x7FFFFFFFU && unsignedDivision.high == 1U,
+          "DIVU computes unsigned quotient and remainder");
+    const auto unsignedHighQuotient =
+        EeIntegerAlu::divideUnsignedWord(0xFFFFFFFFU, 1U);
+    check(unsignedHighQuotient.low == Limits::max() &&
+              unsignedHighQuotient.high == 0U,
+          "DIVU sign-extends an all-ones 32-bit quotient into LO");
+    const auto unsignedDivideByZero =
+        EeIntegerAlu::divideUnsignedWord(0x80000000U, 0U);
+    check(unsignedDivideByZero.low == Limits::max() &&
+              unsignedDivideByZero.high == 0xFFFFFFFF80000000ULL,
+          "DIVU preserves the R5900 divide-by-zero HI/LO result");
+}
+
 } // namespace
 
 int main() {
     arithmetic();
+    multiplyAndDivide();
     comparisons();
     shifts();
     logical();
