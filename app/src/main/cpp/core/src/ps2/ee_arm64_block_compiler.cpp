@@ -25,6 +25,16 @@ constexpr std::uint32_t kEorXBase = 0xCA000000U;
 constexpr std::uint32_t kOrnXBase = 0xAA200000U;
 constexpr std::uint32_t kAddXImmediateBase = 0x91000000U;
 constexpr std::uint32_t kSxtwBase = 0x93407C00U;
+constexpr std::uint32_t kUbfmWBase = 0x53000000U;
+constexpr std::uint32_t kSbfmWBase = 0x13000000U;
+constexpr std::uint32_t kUbfmXBase = 0xD3400000U;
+constexpr std::uint32_t kSbfmXBase = 0x93400000U;
+constexpr std::uint32_t kLslvWBase = 0x1AC02000U;
+constexpr std::uint32_t kLsrvWBase = 0x1AC02400U;
+constexpr std::uint32_t kAsrvWBase = 0x1AC02800U;
+constexpr std::uint32_t kLslvXBase = 0x9AC02000U;
+constexpr std::uint32_t kLsrvXBase = 0x9AC02400U;
+constexpr std::uint32_t kAsrvXBase = 0x9AC02800U;
 constexpr std::uint32_t kRet = 0xD65F03C0U;
 
 constexpr std::uint32_t field(std::uint32_t value, std::uint32_t shift) noexcept {
@@ -116,6 +126,76 @@ bool EeArm64BlockCompiler::emitGuestInstruction(EeArm64CodeImage& image,
     const std::uint16_t immediate = static_cast<std::uint16_t>(instruction);
 
     if (opcode == 0x00U) {
+        const bool wordShift = function == 0x00U || function == 0x02U ||
+            function == 0x03U || function == 0x04U ||
+            function == 0x06U || function == 0x07U;
+        const bool doubleShift = function == 0x14U || function == 0x16U ||
+            function == 0x17U || function == 0x38U || function == 0x3AU ||
+            function == 0x3BU || function == 0x3CU || function == 0x3EU ||
+            function == 0x3FU;
+
+        if (wordShift || doubleShift) {
+            if (rd == 0U) return true;
+
+            const bool variable = function == 0x04U || function == 0x06U ||
+                function == 0x07U || function == 0x14U ||
+                function == 0x16U || function == 0x17U;
+            const bool left = function == 0x00U || function == 0x04U ||
+                function == 0x14U || function == 0x38U || function == 0x3CU;
+            const bool arithmetic = function == 0x03U || function == 0x07U ||
+                function == 0x17U || function == 0x3BU || function == 0x3FU;
+
+            if (!emitLoadGpr(image, kRightRegister, rt)) return false;
+
+            if (variable) {
+                if (!emitLoadGpr(image, kLeftRegister, rs)) return false;
+                const std::uint32_t operation = wordShift
+                    ? (left ? kLslvWBase : arithmetic ? kAsrvWBase : kLsrvWBase)
+                    : (left ? kLslvXBase : arithmetic ? kAsrvXBase : kLsrvXBase);
+                if (!emit(image, operation | field(kLeftRegister, 16U) |
+                                   field(kRightRegister, 5U) | kResultRegister)) {
+                    return false;
+                }
+            } else {
+                std::uint32_t amount = (instruction >> 6U) & 0x1FU;
+                if (function == 0x3CU || function == 0x3EU ||
+                    function == 0x3FU) {
+                    amount += 32U;
+                }
+
+                std::uint32_t immr = 0U;
+                std::uint32_t imms = 0U;
+                std::uint32_t operation = 0U;
+                if (wordShift) {
+                    amount &= 0x1FU;
+                    immr = left ? ((32U - amount) & 0x1FU) : amount;
+                    imms = left ? (31U - amount) : 31U;
+                    operation = arithmetic ? kSbfmWBase : kUbfmWBase;
+                } else {
+                    amount &= 0x3FU;
+                    immr = left ? ((64U - amount) & 0x3FU) : amount;
+                    imms = left ? (63U - amount) : 63U;
+                    operation = arithmetic ? kSbfmXBase : kUbfmXBase;
+                }
+
+                if (!emit(image, operation | field(immr, 16U) |
+                                field(imms, 10U) |
+                                field(kRightRegister, 5U) | kResultRegister)) {
+                    return false;
+                }
+            }
+
+            // R5900 word shifts sign-extend the low 32-bit result into the
+            // 64-bit GPR lane. AArch64 W-register writes zero the upper word,
+            // so explicitly restore the guest-visible sign extension.
+            if (wordShift &&
+                !emit(image, kSxtwBase | field(kResultRegister, 5U) |
+                             kResultRegister)) {
+                return false;
+            }
+            return emitStoreGpr(image, kResultRegister, rd);
+        }
+
         std::uint32_t operation = 0U;
         switch (function) {
         case 0x2DU: operation = kAddXBase; break; // DADDU

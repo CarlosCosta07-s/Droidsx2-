@@ -199,3 +199,8 @@ Os handlers do interpretador de referência `EeInterpreter` agora chamam as mesm
 ### Índice de blocos do EE por página de código
 
 A atualização ARMSX2 2.9.6 descreve um índice de blocos do EE/IOP organizado por página de memória, reduzindo o trabalho de inserir e localizar blocos quando o jogo gera novo código. O cache decodificado próprio do Droidsx2 foi ajustado com uma tabela hash fixa de páginas virtuais e uma máscara de 64 bits por página para localizar os blocos residentes. A política continua limitada a 64 blocos, não faz alocações dinâmicas, e valida cada bloco contra as gerações da memória e o mapeamento TLB antes de devolver um hit. Um teste com 24 páginas verifica que a busca de uma página examina somente os candidatos daquela página. Esta otimização prepara o recompilador próprio; o cache JIT ainda não executa no caminho de gameplay Android, então ela não deve ser contabilizada como ganho atual de FPS.
+
+
+### Cobertura do recompilador ARM64 próprio — shifts EE
+
+O compilador de blocos AArch64 próprio agora aceita `SLL/SRL/SRA`, `SLLV/SRLV/SRAV`, `DSLL/DSRL/DSRA`, variantes `DSLL32/DSRL32/DSRA32` e shifts variáveis `DSLLV/DSRLV/DSRAV`. Os shifts word usam instruções W e emitem `SXTW` antes de gravar o GPR, preservando a extensão de sinal do R5900. Os casos de 64 bits usam instruções X. Os testes comparam os words gerados com codificações montadas independentemente por assembler AArch64. A cobertura amplia o JIT próprio, mas ele continua dormente e ainda não substitui o recompilador do backend no jogo Android.

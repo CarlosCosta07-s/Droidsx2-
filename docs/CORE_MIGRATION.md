@@ -96,6 +96,7 @@ Prioridade inicial: estado da CPU, decodificação/execução, memória, TLB, CO
 - [x] Implementar na ALU própria `SLL/SRL/SRA` e `DSLL/DSRL/DSRA`, incluindo as variantes `DSLL32/DSRL32/DSRA32`, com máscaras de shift arquiteturais e extensão de sinal explícita; o patch CMake encaminha os handlers do runtime R5900 para essas funções sem alterar dispatch ou propriedade de GPR.
 - [x] Compartilhar também os shifts variáveis `SLLV/SRLV/SRAV` e `DSLLV/DSRLV/DSRAV`; os contadores de shift usam apenas os 5/6 bits inferiores de Rs e os resultados word-width são sign-extended. O interpretador próprio e os handlers do runtime usam agora as mesmas funções `EeIntegerAlu`, com testes de execução para shifts constantes e variáveis.
 - [ ] Confirmar no CI Android a aplicação dos patches de deslocamentos constantes e variáveis e executar comparação diferencial em BIOS/jogos no runtime ativo.
+- [x] Ampliar o compilador ARM64 próprio para emitir shifts constantes/variáveis de 32/64 bits; o teste confere as codificações AArch64 e a sign-extensão word-width. O JIT continua sem execução no caminho de gameplay.
 - [ ] Comparar os resultados do primeiro lote ALU migrado em BIOS/jogos no runtime Android antes de ampliar o dispatcher próprio.
 - [ ] Comparar diferencialmente overflow de `DADD/DSUB/DADDI`, incluindo exceção em delay slot, no runtime Android e em snapshots de referência.
 - [ ] Validar em APK/aparelho ARM64 a atualização Count/Compare migrada, incluindo MTC0 Count/Compare, IM7, branch delay e a janela Compare + 1000.

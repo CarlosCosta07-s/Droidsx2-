@@ -13,6 +13,19 @@ std::uint32_t special(std::uint32_t rs, std::uint32_t rt, std::uint32_t rd,
     return (rs << 21U) | (rt << 16U) | (rd << 11U) | function;
 }
 
+std::uint32_t specialShift(std::uint32_t rs, std::uint32_t rt, std::uint32_t rd,
+                           std::uint32_t amount, std::uint32_t function) {
+    return (rs << 21U) | (rt << 16U) | (rd << 11U) |
+           (amount << 6U) | function;
+}
+
+bool containsWord(const EeArm64CodeImage& image, std::uint32_t word) {
+    for (std::size_t index = 0U; index < image.codeWordCount; ++index) {
+        if (image.words[index] == word) return true;
+    }
+    return false;
+}
+
 void testCompilesSafePrefixAndPreservesBranchForInterpreter() {
     EeDecodedBlock block{};
     block.valid = true;
@@ -52,6 +65,64 @@ void testCompilesSafePrefixAndPreservesBranchForInterpreter() {
         matches = image.words[index] == expected[index];
     }
     check(matches, "emitted words match independently assembled AArch64 instructions");
+}
+
+
+void testCompilesR5900WordAndDoublewordShifts() {
+    EeDecodedBlock block{};
+    block.valid = true;
+    block.startPc = 0x80005000U;
+    block.instructionCount = 12U;
+    block.pageStampCount = 1U;
+    block.pageStamps[0] = {0x80005000U, 0x00005000U, 1U, 3U};
+    block.instructions[0] = specialShift(0U, 2U, 3U, 1U, 0x00U); // SLL
+    block.instructions[1] = specialShift(0U, 2U, 4U, 2U, 0x02U); // SRL
+    block.instructions[2] = specialShift(0U, 2U, 5U, 3U, 0x03U); // SRA
+    block.instructions[3] = special(1U, 2U, 6U, 0x04U); // SLLV
+    block.instructions[4] = special(1U, 2U, 7U, 0x06U); // SRLV
+    block.instructions[5] = special(1U, 2U, 8U, 0x07U); // SRAV
+    block.instructions[6] = specialShift(0U, 2U, 9U, 31U, 0x38U); // DSLL
+    block.instructions[7] = specialShift(0U, 2U, 10U, 0U, 0x3EU); // DSRL32
+    block.instructions[8] = specialShift(0U, 2U, 11U, 0U, 0x3FU); // DSRA32
+    block.instructions[9] = special(1U, 2U, 12U, 0x14U); // DSLLV
+    block.instructions[10] = special(1U, 2U, 13U, 0x16U); // DSRLV
+    block.instructions[11] = special(1U, 2U, 14U, 0x17U); // DSRAV
+
+    const EeArm64CodeImage image = EeArm64BlockCompiler{}.compile(block);
+    check(image.status == EeArm64CompileStatus::Compiled &&
+              image.compiledInstructionCount == block.instructionCount,
+          "AArch64 compiler accepts all constant and variable R5900 shifts");
+
+    const std::uint32_t expectedOperations[] = {
+        0x531F794BU, // LSL W11,W10,#1
+        0x53027D4BU, // LSR W11,W10,#2
+        0x13037D4BU, // ASR W11,W10,#3
+        0x1AC9214BU, // LSLV W11,W10,W9
+        0x1AC9254BU, // LSRV W11,W10,W9
+        0x1AC9294BU, // ASRV W11,W10,W9
+        0xD361814BU, // LSL X11,X10,#31
+        0xD360FD4BU, // LSR X11,X10,#32
+        0x9360FD4BU, // ASR X11,X10,#32
+        0x9AC9214BU, // LSLV X11,X10,X9
+        0x9AC9254BU, // LSRV X11,X10,X9
+        0x9AC9294BU  // ASRV X11,X10,X9
+    };
+    bool allOperationsPresent = true;
+    for (const std::uint32_t expected : expectedOperations) {
+        allOperationsPresent = allOperationsPresent && containsWord(image, expected);
+    }
+    check(allOperationsPresent,
+          "shift opcodes match independently assembled AArch64 instructions");
+
+    const std::uint32_t signExtend = 0x93407D6BU; // SXTW X11,W11
+    std::uint32_t signExtendCount = 0U;
+    for (std::size_t index = 0U; index < image.codeWordCount; ++index) {
+        if (image.words[index] == signExtend) ++signExtendCount;
+    }
+    check(signExtendCount == 6U,
+          "every 32-bit shift sign-extends before storing the guest GPR");
+    check(image.resumePc == block.startPc + block.instructionCount * 4U,
+          "shift block resumes after all twelve guest instructions");
 }
 
 void testNorUsesOrThenBitwiseInvert() {
@@ -162,6 +233,7 @@ void testCodeCacheReusesAndRejectsStaleDecodedSource() {
 
 int main() {
     testCompilesSafePrefixAndPreservesBranchForInterpreter();
+    testCompilesR5900WordAndDoublewordShifts();
     testNorUsesOrThenBitwiseInvert();
     testLuiSignExtensionAndZeroRegister();
     testUnsupportedInstructionProducesInterpreterFallback();
