@@ -78,6 +78,58 @@ public:
             : static_cast<std::uint64_t>(value);
     }
 
+    // R5900 word shifts always sign-extend their 32-bit result to the GPR lane.
+    static constexpr std::uint64_t shiftLeftLogical32(
+        std::uint32_t value, std::uint32_t shift) noexcept {
+        return signExtendWord(value << (shift & 0x1FU));
+    }
+
+    static constexpr std::uint64_t shiftRightLogical32(
+        std::uint32_t value, std::uint32_t shift) noexcept {
+        return signExtendWord(value >> (shift & 0x1FU));
+    }
+
+    // Implement sign propagation with unsigned masks. This avoids relying on
+    // implementation-defined right shifts of negative signed integers.
+    static constexpr std::uint32_t shiftRightArithmetic32Bits(
+        std::uint32_t value, std::uint32_t shift) noexcept {
+        const std::uint32_t amount = shift & 0x1FU;
+        if (amount == 0U) {
+            return value;
+        }
+        const std::uint32_t shifted = value >> amount;
+        return (value & 0x80000000U) != 0U
+            ? (shifted | (0xFFFFFFFFU << (32U - amount)))
+            : shifted;
+    }
+
+    static constexpr std::uint64_t shiftRightArithmetic32(
+        std::uint32_t value, std::uint32_t shift) noexcept {
+        return signExtendWord(shiftRightArithmetic32Bits(value, shift));
+    }
+
+    static constexpr std::uint64_t shiftLeftLogical64(
+        std::uint64_t value, std::uint32_t shift) noexcept {
+        return value << (shift & 0x3FU);
+    }
+
+    static constexpr std::uint64_t shiftRightLogical64(
+        std::uint64_t value, std::uint32_t shift) noexcept {
+        return value >> (shift & 0x3FU);
+    }
+
+    static constexpr std::uint64_t shiftRightArithmetic64(
+        std::uint64_t value, std::uint32_t shift) noexcept {
+        const std::uint32_t amount = shift & 0x3FU;
+        if (amount == 0U) {
+            return value;
+        }
+        const std::uint64_t shifted = value >> amount;
+        return (value & 0x8000000000000000ULL) != 0U
+            ? (shifted | (0xFFFFFFFFFFFFFFFFULL << (64U - amount)))
+            : shifted;
+    }
+
     // ADDU/SUBU/ADDIU wrap at 32 bits, then sign-extend the word result.
     static constexpr std::uint64_t addUnsigned32(
         std::uint32_t lhs, std::uint32_t rhs) noexcept {
