@@ -138,6 +138,54 @@ void comparisons() {
           "SLTIU compares a positive immediate as unsigned");
 }
 
+void shifts() {
+    using droidsx2::core::ps2::EeIntegerAlu;
+
+    check(EeIntegerAlu::shiftLeftLogical32(1U, 31U) ==
+              0xFFFFFFFF80000000ULL,
+          "SLL wraps at 32 bits and sign-extends its result");
+    check(EeIntegerAlu::shiftRightLogical32(0x80000000U, 1U) ==
+              0x0000000040000000ULL,
+          "SRL shifts the word logically and sign-extends the result");
+    check(EeIntegerAlu::shiftRightLogical32(0x80000000U, 0U) ==
+              0xFFFFFFFF80000000ULL,
+          "SRL by zero preserves the sign-extended word");
+    check(EeIntegerAlu::shiftRightArithmetic32(0xFFFFFFF8U, 2U) ==
+              0xFFFFFFFFFFFFFFFEULL,
+          "SRA propagates the word sign bit");
+    check(EeIntegerAlu::shiftRightArithmetic32(0x80000000U, 32U) ==
+              0xFFFFFFFF80000000ULL,
+          "SRA masks shift amounts to five bits");
+
+    check(EeIntegerAlu::shiftLeftLogical64(1U, 32U) ==
+              0x0000000100000000ULL,
+          "DSLL32 shifts into the high word");
+    check(EeIntegerAlu::shiftLeftLogical64(1U, 63U) ==
+              0x8000000000000000ULL,
+          "DSLL supports the maximum six-bit shift");
+    check(EeIntegerAlu::shiftLeftLogical64(0x1234U, 64U) == 0x1234U,
+          "DSLL masks a shift amount of 64 to zero");
+    check(EeIntegerAlu::shiftRightLogical64(
+              0x8000000000000000ULL, 63U) == 1U,
+          "DSRL shifts the 64-bit value logically");
+    check(EeIntegerAlu::shiftRightLogical64(
+              0x8000000000000000ULL, 64U) ==
+              0x8000000000000000ULL,
+          "DSRL masks a shift amount of 64 to zero");
+    check(EeIntegerAlu::shiftRightArithmetic64(
+              0x8000000000000000ULL, 32U) ==
+              0xFFFFFFFF80000000ULL,
+          "DSRA32 propagates sign across the 32-bit boundary");
+    check(EeIntegerAlu::shiftRightArithmetic64(
+              0x8000000000000000ULL, 63U) ==
+              0xFFFFFFFFFFFFFFFFULL,
+          "DSRA sign-fills the full 64-bit result");
+    check(EeIntegerAlu::shiftRightArithmetic64(
+              0x8000000000000000ULL, 64U) ==
+              0x8000000000000000ULL,
+          "DSRA masks a shift amount of 64 to zero");
+}
+
 void logical() {
     using droidsx2::core::ps2::EeIntegerAlu;
     constexpr std::uint64_t a = 0xF0F00FF0A55AA55AULL;
@@ -192,6 +240,7 @@ void immediates() {
 int main() {
     arithmetic();
     comparisons();
+    shifts();
     logical();
     immediates();
     if (failures != 0) {
