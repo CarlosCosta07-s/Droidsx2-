@@ -113,6 +113,44 @@ public:
         };
     }
 
+    // The R5900 MADD/MADDU families add a word product to a 64-bit
+    // accumulator formed from two sign-extended 32-bit HI/LO words.
+    static constexpr WordHiLoResult multiplyAccumulateSignedWord(
+        std::uint32_t accumulatorLow,
+        std::uint32_t accumulatorHigh,
+        std::uint32_t lhs,
+        std::uint32_t rhs) noexcept {
+        const WordHiLoResult product = multiplySignedWord(lhs, rhs);
+        const std::uint64_t productBits =
+            (static_cast<std::uint64_t>(static_cast<std::uint32_t>(product.high)) << 32U) |
+            static_cast<std::uint32_t>(product.low);
+        const std::uint64_t accumulator =
+            (static_cast<std::uint64_t>(accumulatorHigh) << 32U) | accumulatorLow;
+        const std::uint64_t result = accumulator + productBits;
+        return {
+            signExtendWord(static_cast<std::uint32_t>(result)),
+            signExtendWord(static_cast<std::uint32_t>(result >> 32U))
+        };
+    }
+
+    static constexpr WordHiLoResult multiplyAccumulateUnsignedWord(
+        std::uint32_t accumulatorLow,
+        std::uint32_t accumulatorHigh,
+        std::uint32_t lhs,
+        std::uint32_t rhs) noexcept {
+        const WordHiLoResult product = multiplyUnsignedWord(lhs, rhs);
+        const std::uint64_t productBits =
+            (static_cast<std::uint64_t>(static_cast<std::uint32_t>(product.high)) << 32U) |
+            static_cast<std::uint32_t>(product.low);
+        const std::uint64_t accumulator =
+            (static_cast<std::uint64_t>(accumulatorHigh) << 32U) | accumulatorLow;
+        const std::uint64_t result = accumulator + productBits;
+        return {
+            signExtendWord(static_cast<std::uint32_t>(result)),
+            signExtendWord(static_cast<std::uint32_t>(result >> 32U))
+        };
+    }
+
     static constexpr WordHiLoResult divideSignedWord(
         std::uint32_t lhs, std::uint32_t rhs) noexcept {
         const bool lhsNegative = (lhs & 0x80000000U) != 0U;

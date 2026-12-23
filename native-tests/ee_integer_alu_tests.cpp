@@ -334,11 +334,37 @@ void multiplyAndDivide() {
           "DIVU preserves the R5900 divide-by-zero HI/LO result");
 }
 
+void multiplyAccumulate() {
+    using droidsx2::core::ps2::EeIntegerAlu;
+
+    const auto signedPrimary = EeIntegerAlu::multiplyAccumulateSignedWord(
+        0xFFFFFFFEU, 1U, 3U, 0xFFFFFFFFU);
+    check(signedPrimary.low == 0xFFFFFFFFFFFFFFFBULL &&
+              signedPrimary.high == 1U,
+          "MADD adds a negative signed product to the primary HI/LO accumulator");
+
+    const auto unsignedPrimary = EeIntegerAlu::multiplyAccumulateUnsignedWord(
+        0xFFFFFFFFU, 0U, 1U, 1U);
+    check(unsignedPrimary.low == 0U && unsignedPrimary.high == 1U,
+          "MADDU propagates a low-word carry into the high accumulator word");
+
+    const auto signedSecondary = EeIntegerAlu::multiplyAccumulateSignedWord(
+        10U, 1U, 3U, 7U);
+    check(signedSecondary.low == 31U && signedSecondary.high == 1U,
+          "MADD1 uses the same signed accumulator semantics for HI1/LO1");
+
+    const auto unsignedSecondary = EeIntegerAlu::multiplyAccumulateUnsignedWord(
+        31U, 1U, 3U, 7U);
+    check(unsignedSecondary.low == 52U && unsignedSecondary.high == 1U,
+          "MADDU1 uses the same unsigned accumulator semantics for HI1/LO1");
+}
+
 } // namespace
 
 int main() {
     arithmetic();
     multiplyAndDivide();
+    multiplyAccumulate();
     comparisons();
     shifts();
     logical();

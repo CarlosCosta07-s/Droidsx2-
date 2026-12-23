@@ -1681,30 +1681,19 @@ EeStepResult EeInterpreter::step() noexcept {
         }
         case 0x1CU: // MADD
         case 0x1DU: { // MADDU
-            const std::uint32_t lhs = static_cast<std::uint32_t>(rsValue);
-            const std::uint32_t rhs = static_cast<std::uint32_t>(rtValue);
-            const std::uint64_t accumulator =
-                (static_cast<std::uint64_t>(wordLane(state_.hi, 0U)) << 32U) |
-                wordLane(state_.lo, 0U);
-            std::uint64_t product = 0U;
-            if (function == 0x1CU) {
-                const std::int64_t signedLhs = signedValue32(lhs);
-                const std::int64_t signedRhs = signedValue32(rhs);
-                product = static_cast<std::uint64_t>(signedLhs * signedRhs);
-            } else {
-                product = static_cast<std::uint64_t>(lhs) *
-                          static_cast<std::uint64_t>(rhs);
-            }
-            const std::uint64_t accumulated = accumulator + product;
-            const std::uint32_t lowWord = static_cast<std::uint32_t>(accumulated);
-            const std::uint32_t highWord =
-                static_cast<std::uint32_t>(accumulated >> 32U);
-            state_.lo.low = signExtend32(lowWord);
-            state_.hi.low = signExtend32(highWord);
-            if (rd != 0U) {
-                // SPECIAL MADD/MADDU write only the low 64-bit GPR lane.
-                state_.gpr[rd].low = state_.lo.low;
-            }
+            const EeIntegerAlu::WordHiLoResult result = function == 0x1CU
+                ? EeIntegerAlu::multiplyAccumulateSignedWord(
+                    wordLane(state_.lo, 0U), wordLane(state_.hi, 0U),
+                    static_cast<std::uint32_t>(rsValue),
+                    static_cast<std::uint32_t>(rtValue))
+                : EeIntegerAlu::multiplyAccumulateUnsignedWord(
+                    wordLane(state_.lo, 0U), wordLane(state_.hi, 0U),
+                    static_cast<std::uint32_t>(rsValue),
+                    static_cast<std::uint32_t>(rtValue));
+            state_.lo.low = result.low;
+            state_.hi.low = result.high;
+            // SPECIAL MADD/MADDU write only the low 64-bit GPR lane.
+            writeGpr(state_, rd, result.low);
             break;
         }
         case 0x20U: { // ADD
@@ -2488,18 +2477,17 @@ EeStepResult EeInterpreter::step() noexcept {
     case 0x16U: return scheduleBranch(signedValue64(rsValue) <= 0, true, branchTarget(nextPc, immediate)); // BLEZL
     case 0x17U: return scheduleBranch(signedValue64(rsValue) > 0, true, branchTarget(nextPc, immediate)); // BGTZL
     case 0x1CU: { // MMI primary opcode; operation is selected by funct.
-        const auto secondaryMultiplyResult = [&](std::uint64_t product) noexcept {
-            const std::uint32_t lowWord = static_cast<std::uint32_t>(product);
-            const std::uint32_t highWord = static_cast<std::uint32_t>(product >> 32U);
-            state_.lo.high = signExtend32(lowWord);
-            state_.hi.high = signExtend32(highWord);
-            if (rd != 0U) writeGpr(state_, rd, state_.lo.high);
+        const auto secondaryMultiplyResult = [&](
+            const EeIntegerAlu::WordHiLoResult& result) noexcept {
+            state_.lo.high = result.low;
+            state_.hi.high = result.high;
+            if (rd != 0U) writeGpr(state_, rd, result.low);
         };
 
-        const auto secondaryDivideResult = [&](std::uint32_t quotient,
-                                                std::uint32_t remainder) noexcept {
-            state_.lo.high = signExtend32(quotient);
-            state_.hi.high = signExtend32(remainder);
+        const auto secondaryDivideResult = [&](
+            const EeIntegerAlu::WordHiLoResult& result) noexcept {
+            state_.lo.high = result.low;
+            state_.hi.high = result.high;
         };
 
         switch (function) {
@@ -2742,60 +2730,45 @@ EeStepResult EeInterpreter::step() noexcept {
             state_.lo.high = rsValue;
             break;
         case 0x18U: { // MULT1
-            const std::int64_t lhs = signedValue32(static_cast<std::uint32_t>(rsValue));
-            const std::int64_t rhs = signedValue32(static_cast<std::uint32_t>(rtValue));
-            secondaryMultiplyResult(static_cast<std::uint64_t>(lhs * rhs));
+            const auto result = EeIntegerAlu::multiplySignedWord(
+                static_cast<std::uint32_t>(rsValue),
+                static_cast<std::uint32_t>(rtValue));
+            secondaryMultiplyResult(result);
             break;
         }
         case 0x19U: { // MULTU1
-            const std::uint64_t product =
-                static_cast<std::uint64_t>(static_cast<std::uint32_t>(rsValue)) *
-                static_cast<std::uint64_t>(static_cast<std::uint32_t>(rtValue));
-            secondaryMultiplyResult(product);
+            const auto result = EeIntegerAlu::multiplyUnsignedWord(
+                static_cast<std::uint32_t>(rsValue),
+                static_cast<std::uint32_t>(rtValue));
+            secondaryMultiplyResult(result);
             break;
         }
         case 0x1AU: { // DIV1
-            const std::int32_t lhs = signedValue32(static_cast<std::uint32_t>(rsValue));
-            const std::int32_t rhs = signedValue32(static_cast<std::uint32_t>(rtValue));
-            if (static_cast<std::uint32_t>(lhs) == 0x80000000U &&
-                static_cast<std::uint32_t>(rhs) == 0xFFFFFFFFU) {
-                secondaryDivideResult(0x80000000U, 0U);
-            } else if (rhs != 0) {
-                secondaryDivideResult(
-                    static_cast<std::uint32_t>(lhs / rhs),
-                    static_cast<std::uint32_t>(lhs % rhs));
-            } else {
-                secondaryDivideResult(lhs < 0 ? 1U : 0xFFFFFFFFU,
-                                      static_cast<std::uint32_t>(lhs));
-            }
+            const auto result = EeIntegerAlu::divideSignedWord(
+                static_cast<std::uint32_t>(rsValue),
+                static_cast<std::uint32_t>(rtValue));
+            secondaryDivideResult(result);
             break;
         }
         case 0x1BU: { // DIVU1
-            const std::uint32_t lhs = static_cast<std::uint32_t>(rsValue);
-            const std::uint32_t rhs = static_cast<std::uint32_t>(rtValue);
-            if (rhs != 0U) {
-                secondaryDivideResult(lhs / rhs, lhs % rhs);
-            } else {
-                secondaryDivideResult(0xFFFFFFFFU, lhs);
-            }
+            const auto result = EeIntegerAlu::divideUnsignedWord(
+                static_cast<std::uint32_t>(rsValue),
+                static_cast<std::uint32_t>(rtValue));
+            secondaryDivideResult(result);
             break;
         }
         case 0x20U: // MADD1
         case 0x21U: { // MADDU1
-            const std::uint64_t accumulator =
-                static_cast<std::uint64_t>(static_cast<std::uint32_t>(state_.lo.high)) |
-                (static_cast<std::uint64_t>(static_cast<std::uint32_t>(state_.hi.high)) << 32U);
-            std::uint64_t product = 0U;
-            if (function == 0x20U) {
-                const std::int64_t lhs = signedValue32(static_cast<std::uint32_t>(rsValue));
-                const std::int64_t rhs = signedValue32(static_cast<std::uint32_t>(rtValue));
-                product = static_cast<std::uint64_t>(lhs * rhs);
-            } else {
-                product =
-                    static_cast<std::uint64_t>(static_cast<std::uint32_t>(rsValue)) *
-                    static_cast<std::uint64_t>(static_cast<std::uint32_t>(rtValue));
-            }
-            secondaryMultiplyResult(accumulator + product);
+            const EeIntegerAlu::WordHiLoResult result = function == 0x20U
+                ? EeIntegerAlu::multiplyAccumulateSignedWord(
+                    wordLane(state_.lo, 2U), wordLane(state_.hi, 2U),
+                    static_cast<std::uint32_t>(rsValue),
+                    static_cast<std::uint32_t>(rtValue))
+                : EeIntegerAlu::multiplyAccumulateUnsignedWord(
+                    wordLane(state_.lo, 2U), wordLane(state_.hi, 2U),
+                    static_cast<std::uint32_t>(rsValue),
+                    static_cast<std::uint32_t>(rtValue));
+            secondaryMultiplyResult(result);
             break;
         }
         case 0x29U: { // MMI3 subtable
