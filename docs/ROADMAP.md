@@ -15,6 +15,7 @@ Marco de interface concluído nesta etapa:
 - [x] Adicionar opção Android de desempenho sustentado, opt-in e limitada a sessões em aparelhos que declaram suporte; suspender automaticamente no estado térmico severo ou superior.
 - [ ] Validar o novo layout em aparelhos físicos de diferentes proporções e densidades; os valores padrão são apenas ponto de partida e o editor continua sendo a opção para ajustar posições.
 - [ ] Medir frame time, custo de CPU/GPU, temperatura e estabilidade de FPS durante sessões longas em aparelhos físicos; o HUD expõe parte dos contadores nativos e o nível térmico do sistema, mas ainda não substitui um benchmark controlado.
+- [ ] Criar resultados comparáveis por jogo e backend com cenas repetíveis, duração igual, resolução interna igual e métricas de FPS médio/1% low, frame time, ocupação EE/GS/VU/GPU, memória e estado térmico.
 - [ ] Integrar opções reais de escala interna do GS, fila de comandos, VSync e frameskip somente quando houver APIs funcionais no renderer Android e testes por jogo.
 - [ ] Adicionar atalho de velocidade/fast-forward apenas depois de existir uma chamada nativa segura para controlar a velocidade da VM e o áudio em conjunto.
 
@@ -27,6 +28,7 @@ Marco de interface concluído nesta etapa:
 - [x] Definir processo de substituição por função com testes de paridade e integração obrigatória no APK.
 - [ ] Concluir a matriz de dependências e cobertura por subsistema.
 - [ ] Migrar o EE/R5900 próprio para o caminho ativo do runtime Android.
+- [ ] Ampliar a cobertura do EE próprio por grupos pequenos; o lote atual encaminha `SLL/SRL/SRA` e `DSLL/DSRL/DSRA`/variantes 32 para `EeIntegerAlu`, com CI Android e teste diferencial ainda pendentes.
 - [ ] Migrar o IOP/R3000A próprio e a interconexão de dispositivos.
 - [ ] Migrar VU, GS, SPU2 e CD/DVD por contratos e testes diferenciais.
 - [ ] Remover a dependência do núcleo PCSX2/ARMSX2 somente após substituir todas as responsabilidades de hardware.
