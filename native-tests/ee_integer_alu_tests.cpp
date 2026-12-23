@@ -100,6 +100,44 @@ void arithmetic() {
           "DADDI sign-extends a negative immediate");
 }
 
+void comparisons() {
+    using droidsx2::core::ps2::EeIntegerAlu;
+    constexpr std::uint64_t kSignedMin = 0x8000000000000000ULL;
+    constexpr std::uint64_t kSignedMax = 0x7FFFFFFFFFFFFFFFULL;
+    constexpr std::uint64_t kAllOnes = 0xFFFFFFFFFFFFFFFFULL;
+
+    check(EeIntegerAlu::lessThanSigned(kSignedMin, kSignedMax),
+          "SLT orders the signed minimum below the signed maximum");
+    check(!EeIntegerAlu::lessThanSigned(kSignedMax, kSignedMin),
+          "SLT orders positive signed values above negative values");
+    check(EeIntegerAlu::lessThanSigned(kAllOnes, 0U),
+          "SLT orders -1 below zero");
+    check(!EeIntegerAlu::lessThanSigned(kAllOnes, kAllOnes),
+          "SLT reports equality as false");
+
+    check(!EeIntegerAlu::lessThanUnsigned(kSignedMin, kSignedMax),
+          "SLTU compares the high-bit pattern as a large unsigned value");
+    check(EeIntegerAlu::lessThanUnsigned(kSignedMax, kSignedMin),
+          "SLTU orders the unsigned maximum-half boundary");
+    check(EeIntegerAlu::lessThanUnsigned(0U, kAllOnes),
+          "SLTU orders zero below the unsigned maximum");
+
+    check(EeIntegerAlu::lessThanSignedImmediate(kAllOnes, 1U),
+          "SLTI compares against a positive immediate");
+    check(!EeIntegerAlu::lessThanSignedImmediate(kSignedMax, 0xFFFFU),
+          "SLTI sign-extends a negative immediate");
+    check(EeIntegerAlu::lessThanSignedImmediate(
+              0xFFFFFFFFFFFFFFFEULL, 0xFFFFU),
+          "SLTI orders negative register and immediate values");
+
+    check(EeIntegerAlu::lessThanUnsignedImmediate(kSignedMin, 0xFFFFU),
+          "SLTIU sign-extends the immediate before unsigned comparison");
+    check(!EeIntegerAlu::lessThanUnsignedImmediate(kAllOnes, 0xFFFFU),
+          "SLTIU equality with sign-extended -1 is false");
+    check(EeIntegerAlu::lessThanUnsignedImmediate(0U, 1U),
+          "SLTIU compares a positive immediate as unsigned");
+}
+
 void logical() {
     using droidsx2::core::ps2::EeIntegerAlu;
     constexpr std::uint64_t a = 0xF0F00FF0A55AA55AULL;
@@ -153,6 +191,7 @@ void immediates() {
 
 int main() {
     arithmetic();
+    comparisons();
     logical();
     immediates();
     if (failures != 0) {

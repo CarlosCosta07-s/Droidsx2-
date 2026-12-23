@@ -1744,8 +1744,8 @@ EeStepResult EeInterpreter::step() noexcept {
         case 0x27U: writeGpr(state_, rd, EeIntegerAlu::bitNor(rsValue, rtValue)); break; // NOR
         case 0x28U: writeGpr(state_, rd, state_.sa); break; // MFSA
         case 0x29U: state_.sa = static_cast<std::uint32_t>(rsValue) & 0x0FU; break; // MTSA
-        case 0x2AU: writeGpr(state_, rd, signedValue64(rsValue) < signedValue64(rtValue)); break; // SLT
-        case 0x2BU: writeGpr(state_, rd, rsValue < rtValue); break; // SLTU
+        case 0x2AU: writeGpr(state_, rd, EeIntegerAlu::lessThanSigned(rsValue, rtValue)); break; // SLT
+        case 0x2BU: writeGpr(state_, rd, EeIntegerAlu::lessThanUnsigned(rsValue, rtValue)); break; // SLTU
         case 0x30U: // TGE
             if (signedValue64(rsValue) >= signedValue64(rtValue))
                 return raiseException(EeExceptionCode::Trap, instructionPc, inDelaySlot, instruction);
@@ -1892,11 +1892,12 @@ EeStepResult EeInterpreter::step() noexcept {
         break;
     }
     case 0x0AU: // SLTI
-        writeGpr(state_, rt, signedValue64(rsValue) < static_cast<std::int64_t>(immediate));
+        writeGpr(state_, rt, EeIntegerAlu::lessThanSignedImmediate(
+            rsValue, static_cast<std::uint16_t>(instruction)));
         break;
     case 0x0BU: // SLTIU
-        writeGpr(state_, rt, rsValue < static_cast<std::uint64_t>(
-            static_cast<std::int64_t>(immediate)));
+        writeGpr(state_, rt, EeIntegerAlu::lessThanUnsignedImmediate(
+            rsValue, static_cast<std::uint16_t>(instruction)));
         break;
     case 0x0CU: writeGpr(state_, rt, EeIntegerAlu::andImmediate(rsValue, static_cast<std::uint16_t>(instruction))); break; // ANDI
     case 0x0DU: writeGpr(state_, rt, EeIntegerAlu::orImmediate(rsValue, static_cast<std::uint16_t>(instruction))); break; // ORI

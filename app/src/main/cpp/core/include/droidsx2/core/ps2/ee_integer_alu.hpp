@@ -109,6 +109,31 @@ public:
         return addSigned(lhs, signExtendImmediate(immediate));
     }
 
+    // Signed ordering is derived from the sign bits and unsigned bit patterns;
+    // no implementation-defined uint64_t-to-int64_t conversion is required.
+    static constexpr bool lessThanSigned(
+        std::uint64_t lhs, std::uint64_t rhs) noexcept {
+        const bool lhsNegative = (lhs & 0x8000000000000000ULL) != 0U;
+        const bool rhsNegative = (rhs & 0x8000000000000000ULL) != 0U;
+        return lhsNegative != rhsNegative ? lhsNegative : lhs < rhs;
+    }
+
+    static constexpr bool lessThanUnsigned(
+        std::uint64_t lhs, std::uint64_t rhs) noexcept {
+        return lhs < rhs;
+    }
+
+    static constexpr bool lessThanSignedImmediate(
+        std::uint64_t lhs, std::uint16_t immediate) noexcept {
+        return lessThanSigned(lhs, signExtendImmediate(immediate));
+    }
+
+    // SLTIU also sign-extends its 16-bit immediate before treating it as unsigned.
+    static constexpr bool lessThanUnsignedImmediate(
+        std::uint64_t lhs, std::uint16_t immediate) noexcept {
+        return lessThanUnsigned(lhs, signExtendImmediate(immediate));
+    }
+
     static constexpr std::uint64_t bitAnd(
         std::uint64_t lhs, std::uint64_t rhs) noexcept {
         return lhs & rhs;

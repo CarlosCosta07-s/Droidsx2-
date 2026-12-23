@@ -162,6 +162,51 @@ void testUnsignedWordArithmeticWrapAndSignExtension() {
           "ADDIU sign-extends its negative immediate in word mode");
 }
 
+void testIntegerComparisonInstructions() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeInterpreter interpreter(bus, cop0);
+
+    const std::uint32_t program[] = {
+        encodeR(1U, 2U, 4U, 0U, 0x2AU),         // SLT r4,r1,r2
+        encodeR(2U, 1U, 5U, 0U, 0x2AU),         // SLT r5,r2,r1
+        encodeR(3U, 2U, 6U, 0U, 0x2AU),         // SLT r6,r3,r2
+        encodeR(1U, 2U, 7U, 0U, 0x2BU),         // SLTU r7,r1,r2
+        encodeR(2U, 1U, 8U, 0U, 0x2BU),         // SLTU r8,r2,r1
+        encodeI(0x0AU, 3U, 9U, 1),              // SLTI r9,r3,1
+        encodeI(0x0AU, 2U, 10U, -1),             // SLTI r10,r2,-1
+        encodeI(0x0BU, 1U, 11U, -1),             // SLTIU r11,r1,-1
+        encodeI(0x0BU, 3U, 12U, -1),             // SLTIU r12,r3,-1
+        encodeI(0x0BU, 0U, 13U, 1)              // SLTIU r13,r0,1
+    };
+    writeProgram(memory, 0U, program,
+                 sizeof(program) / sizeof(program[0]));
+    interpreter.stateForTesting().pc = 0x80000000U;
+    interpreter.stateForTesting().gpr[1].low = 0x8000000000000000ULL;
+    interpreter.stateForTesting().gpr[2].low = 0x7FFFFFFFFFFFFFFFULL;
+    interpreter.stateForTesting().gpr[3].low = 0xFFFFFFFFFFFFFFFFULL;
+
+    for (std::size_t index = 0U;
+         index < sizeof(program) / sizeof(program[0]); ++index) {
+        check(interpreter.step().status == EeStepStatus::Executed,
+              "integer comparison instruction executes");
+    }
+
+    const auto& state = interpreter.state();
+    check(state.gpr[4].low == 1U && state.gpr[5].low == 0U &&
+              state.gpr[6].low == 1U,
+          "SLT handles negative/positive boundaries and equality ordering");
+    check(state.gpr[7].low == 0U && state.gpr[8].low == 1U,
+          "SLTU compares complete 64-bit unsigned register patterns");
+    check(state.gpr[9].low == 1U && state.gpr[10].low == 0U,
+          "SLTI uses a sign-extended signed immediate");
+    check(state.gpr[11].low == 1U && state.gpr[12].low == 0U &&
+              state.gpr[13].low == 1U,
+          "SLTIU sign-extends its immediate before unsigned comparison");
+}
+
 void testSignedWordArithmetic() {
     EeMemory memory;
     EeCop0 cop0;
@@ -3207,6 +3252,7 @@ int main() {
     testCop0TimerInterruptIsSampledAtInstructionBoundary();
     testIntegerArithmeticAndZeroRegister();
     testUnsignedWordArithmeticWrapAndSignExtension();
+    testIntegerComparisonInstructions();
     testSignedWordArithmetic();
     testSignedWordOverflowExceptions();
     testSignedDoublewordOverflowExceptions();
