@@ -46,6 +46,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
 import kr.co.iefriends.pcsx2.NativeApp
 import org.droidsx2.engine.AndroidRumbleFeedback
+import org.droidsx2.engine.AndroidPerformanceSnapshot
 import org.droidsx2.engine.AndroidPerformancePolicy
 import org.droidsx2.engine.NativeEmulationSurface
 import org.droidsx2.engine.NativeSession
@@ -88,7 +89,7 @@ fun GameScreen(
     var ended by remember { mutableStateOf(false) }
     var exitWhenStopped by remember { mutableStateOf(false) }
     var controlsVisible by remember(virtualControls.enabled) { mutableStateOf(virtualControls.enabled) }
-    var performanceFps by remember { mutableFloatStateOf(Float.NaN) }
+    var performanceSnapshot by remember { mutableStateOf<AndroidPerformanceSnapshot?>(null) }
 
     LaunchedEffect(isSurfaceReady) {
         if (isSurfaceReady && !started) {
@@ -115,16 +116,15 @@ fun GameScreen(
         if (!isRunning) AndroidRumbleFeedback.stop()
     }
 
-    // Sample the backend's own frame counter once per second. Display refresh rate
-    // is deliberately not used as a substitute for emulation FPS.
+    // Sample the backend's native counters once per second. The snapshot lets us
+    // distinguish EE/GS/VU pressure from GPU pressure instead of guessing from FPS.
     LaunchedEffect(isRunning) {
         if (!isRunning) {
-            performanceFps = Float.NaN
+            performanceSnapshot = null
             return@LaunchedEffect
         }
         while (true) {
-            val sample = runCatching { NativeApp.getFPS() }.getOrNull()
-            performanceFps = sample?.takeIf { it.isFinite() && it >= 0f } ?: Float.NaN
+            performanceSnapshot = AndroidPerformanceSnapshot.read()
             delay(1000)
         }
     }
@@ -169,20 +169,40 @@ fun GameScreen(
         )
 
         if (isRunning) {
-            val fpsLabel = if (performanceFps.isFinite()) {
-                "FPS: ${String.format(Locale.US, "%.1f", performanceFps)}"
-            } else {
-                "FPS: --"
-            }
-            Text(
-                text = fpsLabel,
+            val metrics = performanceSnapshot
+            val fpsLabel = metrics?.let {
+                "FPS: ${String.format(Locale.US, "%.1f", it.fps)}"
+            } ?: "FPS: --"
+            Column(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 16.dp, end = 18.dp),
-                color = Color(0xFF55E36F),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
-            )
+                    .padding(top = 12.dp, end = 14.dp)
+                    .background(Color.Black.copy(alpha = 0.58f), RoundedCornerShape(9.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = fpsLabel,
+                    color = Color(0xFF55E36F),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "EE ${metrics?.eePercent?.asPercent() ?: "--"}  ·  " +
+                        "GS ${metrics?.gsPercent?.asPercent() ?: "--"}  ·  " +
+                        "VU ${metrics?.vuPercent?.asPercent() ?: "--"}",
+                    color = Color.White.copy(alpha = 0.88f),
+                    fontSize = 10.sp
+                )
+                Text(
+                    text = "GPU ${metrics?.gpuPercent?.asPercent() ?: "--"}  ·  " +
+                        "${metrics?.averageFrameTimeMs?.asMilliseconds() ?: "--"} ms  ·  " +
+                        "${metrics?.speedPercent?.asPercent() ?: "--"} speed",
+                    color = Color.White.copy(alpha = 0.76f),
+                    fontSize = 10.sp
+                )
+            }
         }
 
         if (!ended) {
@@ -213,6 +233,12 @@ fun GameScreen(
         }
     }
 }
+
+private fun Float.asPercent(): String =
+    if (isFinite() && this >= 0f) String.format(Locale.US, "%.0f%%", this) else "--"
+
+private fun Float.asMilliseconds(): String =
+    if (isFinite() && this >= 0f) String.format(Locale.US, "%.1f", this) else "--"
 
 @Composable
 private fun LoadingVeil(status: String, modifier: Modifier = Modifier) {
