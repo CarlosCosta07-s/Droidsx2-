@@ -93,6 +93,8 @@ Prioridade inicial: estado da CPU, decodificação/execução, memória, TLB, CO
 - [x] Compartilhar os cálculos de overflow assinado de 32 bits para `ADD`, `SUB` e `ADDI`, com resultado estendido corretamente para 64 bits; o host continua responsável pela exceção e o caminho `SUB` mantém seu ajuste de PC.
 - [x] Compartilhar também wrap de 32 bits e sinal-extensão de `ADDIU`, `ADDU` e `SUBU`; o executor upstream preserva dispatch, leituras/escritas GPR e a regra de destino `$zero`.
 - [x] Compartilhar as comparações assinadas e sem sinal de `SLT`, `SLTU`, `SLTI` e `SLTIU`; o imediato de `SLTIU` é estendido com sinal antes da comparação sem sinal.
+- [x] Implementar na ALU própria `SLL/SRL/SRA` e `DSLL/DSRL/DSRA`, incluindo as variantes `DSLL32/DSRL32/DSRA32`, com máscaras de shift arquiteturais e extensão de sinal explícita; o patch CMake encaminha os handlers do runtime R5900 para essas funções sem alterar dispatch ou propriedade de GPR.
+- [ ] Confirmar no CI Android a aplicação do patch de deslocamentos e executar comparação diferencial em BIOS/jogos no runtime ativo.
 - [ ] Comparar os resultados do primeiro lote ALU migrado em BIOS/jogos no runtime Android antes de ampliar o dispatcher próprio.
 - [ ] Comparar diferencialmente overflow de `DADD/DSUB/DADDI`, incluindo exceção em delay slot, no runtime Android e em snapshots de referência.
 - [ ] Validar em APK/aparelho ARM64 a atualização Count/Compare migrada, incluindo MTC0 Count/Compare, IM7, branch delay e a janela Compare + 1000.
