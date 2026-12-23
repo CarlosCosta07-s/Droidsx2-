@@ -142,7 +142,7 @@ fun GameScreen(
         }
     }
 
-    LaunchedEffect(isRunning, sustainedPerformanceEnabled, sustainedPerformanceSupported) {
+    LaunchedEffect(isRunning, sustainedPerformanceEnabled, sustainedPerformanceSupported, thermalStatus) {
         val shouldEnable = AndroidPerformancePolicy.shouldEnableSustainedMode(
             sessionRunning = isRunning,
             userEnabled = sustainedPerformanceEnabled,
