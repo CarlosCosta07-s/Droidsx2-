@@ -57,6 +57,8 @@ Em 21/12/2026, o usuário confirmou em aparelho real que **Scooby-Doo! First Fri
 
 A tela de jogo agora expõe os FPS medidos pelo próprio núcleo. O ajuste experimental ADPF fica desativado por padrão e pode ser ativado em Ajustes; ele só atua em Android 13 ou superior e não garante aumento de FPS.
 
+O pacote Android também precisa conter `resources/patches.zip`, fornecido pelos assets Android da revisão ARMSX2 fixada. A tarefa Gradle agora copia esse arquivo explicitamente e falha se ele não chegar ao diretório de assets gerados. No primeiro início após instalar a nova build, confirme que o aviso de patches internos indisponíveis não aparece.
+
 O aplicativo usa a VM Android/ARM64 integrada ao Droidsx2, com o hardware PS2 e o host Android fornecidos pelo submódulo ARMSX2/PCSX2. A superfície Android é entregue ao renderer GS; a ponte de entrada atende controles virtuais e controles físicos compatíveis; o host SDL3 participa da integração Android.
 
 Ainda é necessário validar em aparelho real, separadamente:
@@ -65,7 +67,8 @@ Ainda é necessário validar em aparelho real, separadamente:
 - Continuidade da renderização GS além da tela inicial de créditos e estabilidade de vídeo.
 - Saída de áudio e sincronização.
 - Inicialização de jogos em cada formato.
-- Funcionamento de controles virtuais, controles físicos e vibração.
+- Controles virtuais: os analógicos esquerdo e direito devem aparecer com contorno legível; teste movimento em todas as direções e os cliques L3/R3. Se algum estiver oculto, abra a edição de controles e ative “Exibir os dois analógicos”; as posições personalizadas devem ser preservadas.
+- Funcionamento de controles físicos e vibração.
 - Pausa, retomada e encerramento da sessão sem travar ou fechar o aplicativo.
 - Consumo de memória, temperatura e desempenho em sessões prolongadas.
 

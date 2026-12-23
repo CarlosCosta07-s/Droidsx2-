@@ -299,7 +299,7 @@ private fun ControlGroupContent(
                 VirtualStick(
                     group = group,
                     interactive = interactive,
-                    modifier = Modifier.align(Alignment.TopCenter).size(92.dp),
+                    modifier = Modifier.align(Alignment.TopCenter).size(100.dp),
                     onAxisMove = onAxisMove
                 )
                 ControlButton(
@@ -576,29 +576,52 @@ private fun VirtualStick(
         val center = Offset(size.width / 2f, size.height / 2f)
         val radius = size.minDimension * 0.47f
         val thumbCenter = Offset(
-            center.x + axisX * radius * 0.24f,
-            center.y + axisY * radius * 0.24f
+            center.x + axisX * radius * 0.36f,
+            center.y + axisY * radius * 0.36f
         )
-        val thumbRadius = radius * 0.72f
+        val thumbRadius = radius * 0.70f
+        val thumbIsCentered = axisX == 0f && axisY == 0f
 
-        // Transparent rings keep the game visible underneath, like a physical
-        // controller silhouette rather than a filled mobile-game button.
+        // A dark outer keyline plus a bright inner line keeps the stick readable
+        // over both dark and bright game scenes without covering the playfield.
         drawCircle(
-            Color(0xB9C2CC),
+            Color(0x55253649),
+            radius = radius,
+            center = center
+        )
+        drawCircle(
+            Color(0xD90A1420),
             radius = radius,
             center = center,
-            style = Stroke(width = 1.8.dp.toPx())
+            style = Stroke(width = 4.dp.toPx())
         )
         drawCircle(
-            Color.White.copy(alpha = if (axisX == 0f && axisY == 0f) 0.025f else 0.08f),
+            Color(0xFFF0F5FA),
+            radius = radius,
+            center = center,
+            style = Stroke(width = 2.dp.toPx())
+        )
+        drawCircle(
+            Color(0xA82A4058),
             radius = thumbRadius,
             center = thumbCenter
         )
         drawCircle(
-            Color(0xD4DCE4),
+            Color(0xE20A1420),
             radius = thumbRadius,
             center = thumbCenter,
-            style = Stroke(width = 1.8.dp.toPx())
+            style = Stroke(width = 3.6.dp.toPx())
+        )
+        drawCircle(
+            Color(0xFFF8FAFD),
+            radius = thumbRadius,
+            center = thumbCenter,
+            style = Stroke(width = 2.dp.toPx())
+        )
+        drawCircle(
+            Color(0xFFEAF1F8).copy(alpha = if (thumbIsCentered) 0.72f else 0.95f),
+            radius = 2.6.dp.toPx(),
+            center = thumbCenter
         )
     }
 }
@@ -614,6 +637,13 @@ fun VirtualControlsEditorScreen(
     val selectedGroup = VirtualControlGroup.valueOf(selectedName)
     val placement = settings.placements[selectedGroup]
         ?: VirtualControlsDefaults.placements(settings.profile).getValue(selectedGroup)
+    val defaultPlacements = VirtualControlsDefaults.placements(settings.profile)
+    val bothAnalogSticksVisible = listOf(
+        VirtualControlGroup.LEFT_STICK,
+        VirtualControlGroup.RIGHT_STICK
+    ).all { group ->
+        (settings.placements[group] ?: defaultPlacements.getValue(group)).visible
+    }
     val selectedStickSettings = when (selectedGroup) {
         VirtualControlGroup.LEFT_STICK -> settings.leftStick
         VirtualControlGroup.RIGHT_STICK -> settings.rightStick
@@ -758,6 +788,39 @@ fun VirtualControlsEditorScreen(
                     Switch(
                         checked = settings.enabled,
                         onCheckedChange = { onSettingsChange(settings.copy(enabled = it)) },
+                        colors = SwitchDefaults.colors(
+                            checkedTrackColor = Ps2Colors.Cyan,
+                            checkedThumbColor = Ps2Colors.Void
+                        )
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "Exibir os dois analógicos",
+                            style = TextStyle(
+                                fontFamily = Ps2Fonts.Ui,
+                                fontSize = 12.sp,
+                                color = Ps2Colors.TextSecondary
+                            )
+                        )
+                        Text(
+                            "Reativa os dois lados sem redefinir o layout.",
+                            style = TextStyle(
+                                fontFamily = Ps2Fonts.Ui,
+                                fontSize = 10.sp,
+                                color = Ps2Colors.TextMuted
+                            )
+                        )
+                    }
+                    Switch(
+                        checked = bothAnalogSticksVisible,
+                        onCheckedChange = {
+                            onSettingsChange(
+                                VirtualControlsDefaults.setAnalogSticksVisible(settings, it)
+                            )
+                        },
                         colors = SwitchDefaults.colors(
                             checkedTrackColor = Ps2Colors.Cyan,
                             checkedThumbColor = Ps2Colors.Void

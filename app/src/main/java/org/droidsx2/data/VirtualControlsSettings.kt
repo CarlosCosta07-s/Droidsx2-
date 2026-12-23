@@ -67,11 +67,16 @@ object VirtualControlsDefaults {
         val scale = if (compact) 0.82f else 1f
         val opacity = if (compact) 0.60f else 0.78f
         return VirtualControlGroup.entries.associateWith { group ->
+            val groupOpacity = when (group) {
+                VirtualControlGroup.LEFT_STICK,
+                VirtualControlGroup.RIGHT_STICK -> if (compact) 0.78f else 0.92f
+                else -> opacity
+            }
             VirtualControlPlacement(
                 x = group.defaultX,
                 y = group.defaultY,
                 scale = scale,
-                opacity = opacity,
+                opacity = groupOpacity,
                 visible = true
             )
         }
@@ -109,6 +114,30 @@ object VirtualControlsDefaults {
         return current.copy(
             profile = VirtualControlsProfile.CUSTOM,
             placements = current.placements + (group to sanitize(placement))
+        )
+    }
+
+    /**
+     * Re-enables or hides both analog sticks without resetting their saved
+     * positions, sizes, or opacity. This also repairs layouts where one stick
+     * was accidentally hidden in the editor.
+     */
+    fun setAnalogSticksVisible(
+        current: VirtualControlsSettings,
+        visible: Boolean
+    ): VirtualControlsSettings {
+        val defaults = placements(current.profile)
+        val left = current.placements[VirtualControlGroup.LEFT_STICK]
+            ?: defaults.getValue(VirtualControlGroup.LEFT_STICK)
+        val right = current.placements[VirtualControlGroup.RIGHT_STICK]
+            ?: defaults.getValue(VirtualControlGroup.RIGHT_STICK)
+
+        return current.copy(
+            profile = VirtualControlsProfile.CUSTOM,
+            placements = current.placements + mapOf(
+                VirtualControlGroup.LEFT_STICK to sanitize(left.copy(visible = visible)),
+                VirtualControlGroup.RIGHT_STICK to sanitize(right.copy(visible = visible))
+            )
         )
     }
 

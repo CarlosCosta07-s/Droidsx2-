@@ -110,6 +110,14 @@ val generateArmsx2SdlJava by tasks.registering(Sync::class) {
     }
 }
 
+// The Android patch catalog is stored beside the upstream Android assets, not in bin/resources.
+val armsx2AndroidPatchArchive = armsx2Root.file(
+    "platforms/android/app/src/main/assets/resources/patches.zip"
+).get().asFile
+val packagedArmsx2PatchArchive = layout.buildDirectory.file(
+    "generated/armsx2SharedResources/resources/patches.zip"
+).get().asFile
+
 val generateArmsx2SharedResources by tasks.registering(Sync::class) {
     from(armsx2Root.dir("bin/resources")) {
         exclude("shaders/**")
@@ -118,7 +126,25 @@ val generateArmsx2SharedResources by tasks.registering(Sync::class) {
         into("resources")
     }
     from(armsx2Root.file("bin/resources/GameIndex.yaml"))
+    from(armsx2AndroidPatchArchive) {
+        into("resources")
+    }
     into(layout.buildDirectory.dir("generated/armsx2SharedResources"))
+
+    doLast {
+        if (!armsx2AndroidPatchArchive.isFile || armsx2AndroidPatchArchive.length() == 0L) {
+            throw GradleException(
+                "The pinned ARMSX2 Android assets are missing resources/patches.zip."
+            )
+        }
+        if (!packagedArmsx2PatchArchive.isFile ||
+            packagedArmsx2PatchArchive.length() != armsx2AndroidPatchArchive.length()
+        ) {
+            throw GradleException(
+                "ARMSX2 resources/patches.zip was not copied into the Droidsx2 Android assets."
+            )
+        }
+    }
 }
 val generateArmsx2LicenseDocs by tasks.registering(Sync::class) {
     from(armsx2Root.dir("bin/docs")) {

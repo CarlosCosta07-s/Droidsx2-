@@ -34,6 +34,16 @@ class VirtualControlsDefaultsTest {
         assertTrue(dpad.y < leftStick.y)
         assertTrue(rightStick.x < faceButtons.x)
         assertTrue(faceButtons.x > 0.85f)
+        assertTrue(leftStick.visible)
+        assertTrue(rightStick.visible)
+        assertTrue(
+            leftStick.opacity >
+                settings.placements.getValue(VirtualControlGroup.DPAD).opacity
+        )
+        assertTrue(
+            rightStick.opacity >
+                settings.placements.getValue(VirtualControlGroup.DPAD).opacity
+        )
     }
 
     @Test
@@ -50,6 +60,40 @@ class VirtualControlsDefaultsTest {
             compact.placements.getValue(VirtualControlGroup.DPAD).opacity <
                 classic.placements.getValue(VirtualControlGroup.DPAD).opacity
         )
+    }
+
+    @Test
+    fun visibilityShortcutReenablesBothSticksAndPreservesTheirLayout() {
+        val defaults = VirtualControlsDefaults.create()
+        val original = defaults.copy(
+            profile = VirtualControlsProfile.CUSTOM,
+            placements = defaults.placements + mapOf(
+                VirtualControlGroup.LEFT_STICK to defaults.placements
+                    .getValue(VirtualControlGroup.LEFT_STICK)
+                    .copy(x = 0.12f, scale = 1.25f, opacity = 0.55f, visible = false),
+                VirtualControlGroup.RIGHT_STICK to defaults.placements
+                    .getValue(VirtualControlGroup.RIGHT_STICK)
+                    .copy(x = 0.76f, scale = 0.90f, opacity = 0.70f, visible = false)
+            )
+        )
+
+        val visible = VirtualControlsDefaults.setAnalogSticksVisible(original, true)
+        val left = visible.placements.getValue(VirtualControlGroup.LEFT_STICK)
+        val right = visible.placements.getValue(VirtualControlGroup.RIGHT_STICK)
+
+        assertEquals(VirtualControlsProfile.CUSTOM, visible.profile)
+        assertTrue(left.visible)
+        assertTrue(right.visible)
+        assertEquals(0.12f, left.x, 0.0001f)
+        assertEquals(0.76f, right.x, 0.0001f)
+        assertEquals(1.25f, left.scale, 0.0001f)
+        assertEquals(0.90f, right.scale, 0.0001f)
+        assertEquals(0.55f, left.opacity, 0.0001f)
+        assertEquals(0.70f, right.opacity, 0.0001f)
+
+        val hidden = VirtualControlsDefaults.setAnalogSticksVisible(visible, false)
+        assertFalse(hidden.placements.getValue(VirtualControlGroup.LEFT_STICK).visible)
+        assertFalse(hidden.placements.getValue(VirtualControlGroup.RIGHT_STICK).visible)
     }
 
     @Test

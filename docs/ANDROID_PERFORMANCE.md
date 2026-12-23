@@ -1,0 +1,48 @@
+# Desempenho Android: pesquisa e plano de validação
+
+Atualizado em 23/12/2026. Este documento separa melhorias já aplicáveis no Droidsx2 de recursos que ainda precisam de integração e teste no aparelho.
+
+## O que a pesquisa confirma
+
+- **ARMSX2 3.0.5 (22/12/2026):** a versão estável mais recente consultada adiciona Panel Sync, leitura de disco em memória, pacing dinâmico para jogos selecionados e melhorias de cadência/latência. A parte de frame generation LSFG depende de DLL externa e não deve ser tratada como aumento da velocidade real de emulação Android. Fonte: [ARMSX2 3.0.5](https://armsx2.net/updates/3.0.5).
+- **ARMSX2 2.9–2.9.2:** a linha introduziu compilação VU1 antecipada, IOP em thread separada, ajustes automáticos por jogo e otimizações do recompilador IOP. A documentação oficial cita Shadow of the Colossus, God of War II e Burnout 3 como títulos que podem se beneficiar da separação do IOP, mas os ganhos dependem da CPU e do jogo. Fontes: [ARMSX2 2.9](https://armsx2.net/updates/2.9), [ARMSX2 2.9.2](https://armsx2.net/updates/2.9.2).
+- **NetherSX2:** a FAQ recomenda Vulkan como primeiro backend a testar, mas ressalta diferenças por GPU/jogo. Desativar readbacks pode ajudar em alguns casos e quebrar efeitos gráficos em outros; underclock/cycle skip também pode prejudicar compatibilidade. Fonte: [NetherSX2 FAQ](https://github.com/Trixarian/NetherSX2-patch/blob/main/assets/faq.html).
+- **PPSSPP:** a documentação recomenda reduzir a resolução de renderização para 1x/2x em aparelhos limitados e deixar frameskip como último recurso, pois ele reduz a quantidade de quadros desenhados e pode causar flicker. É uma referência de interface e metodologia; as opções específicas de PSP não são transferidas automaticamente para PS2. Fontes: [PPSSPP — recomendações](https://www.ppsspp.org/docs/settings/recommended/), [PPSSPP — gráficos](https://www.ppsspp.org/docs/settings/graphics/).
+- **Dolphin:** o guia de desempenho alerta que separar CPU e GPU em dual-core pode causar problemas de sincronização em alguns jogos. A lição aplicável é não ativar paralelismo indiscriminadamente sem teste de estabilidade. Fonte: [Dolphin — performance guide](https://dolphin-emu.org/docs/guides/performance-guide/).
+
+## Decisões para o Droidsx2
+
+1. Manter Vulkan como primeira opção de teste, mas preservar OpenGL como alternativa por jogo e aparelho. A captura enviada já usa Vulkan; isso não prova que ele seja o backend mais rápido no dispositivo em todas as cenas.
+2. Comparar resolução interna nativa/1x e 2x antes de ativar filtros ou efeitos extras. Não reduzir a resolução do painel Android para mascarar um gargalo da emulação.
+3. Não aplicar globalmente skip de readback, cycle skip, underclock do EE ou frameskip. Essas opções podem alterar efeitos, timing ou velocidade real do jogo. Qualquer futura exposição será por perfil de jogo, com reversão simples.
+4. Usar o monitor já existente: FPS, velocidade, tempo médio de quadro, EE, IOP, VU, GS, GPU e estado térmico. O valor de FPS isolado não identifica o gargalo.
+5. Manter ADPF e Sustained Performance opcionais e condicionados ao suporte/estado térmico do Android. Não forçar modo de desempenho quando o sistema indicar condição térmica severa.
+
+## Estado técnico verificado no repositório
+
+- O APK usa a biblioteca integrada `droids2-core`, que contém o runtime Android e o backend ARMSX2/PCSX2; a migração do núcleo próprio ainda não substituiu o caminho de gameplay.
+- O submódulo está fixado no commit `e101b7feae6c0b0b55b8ef7121986691591e66af`. O código dessa revisão já contém diretórios `pcsx2/IopThread` e `pcsx2/AutoTune`; a existência do código não prova que as opções estejam expostas na interface Droidsx2 ou ativadas para cada título.
+- A versão 3.0.5 está 121 commits à frente da revisão fixada. Não atualizar o submódulo inteiro às cegas: primeiro comparar o contrato JNI/host Android, as alterações CMake e os patches locais; depois integrar em etapas e deixar a CI validar. A atualização pode trazer correções importantes, mas o build depende de adaptações específicas do Droidsx2.
+- A tela de diagnóstico enviada mostra uma amostra de aproximadamente 36,8 FPS, 25,3 ms e 61% de velocidade, com estado térmico normal. É um único instante, não um benchmark controlado nem prova de um gargalo específico.
+
+## Matriz de jogos para teste
+
+Use cópias de jogos obtidas legalmente. Registre aparelho, versão do Android, backend, resolução, cena e estado térmico em cada execução.
+
+| Papel do teste | Jogos sugeridos | O que observar |
+|---|---|---|
+| Smoke test / inicialização | Scooby-Doo! First Frights | boot, tela inicial, transição para gameplay, áudio e controles |
+| CPU/VU e cenas pesadas | Shadow of the Colossus, God of War II, Jak 3 | velocidade real, VU1, EE, IOP e consistência de frame time |
+| GS/GPU e carga mista | Gran Turismo 4, Black, Zone of the Enders 2 | GPU/GS, artefatos, readbacks e queda em cenas de efeito |
+| Carga mista adicional | Burnout 3 | streaming, IOP, CPU e estabilidade durante gameplay |
+
+Procedimento recomendado: aquecer o jogo na mesma cena, medir três sessões de 60–90 segundos, comparar a mediana de FPS e velocidade, e repetir em Vulkan/OpenGL e 1x/2x sem alterar outras opções entre as rodadas. Separar resultados frios e após aquecimento; não comparar medições feitas em condições térmicas diferentes.
+
+## Próximas integrações prioritárias
+
+1. Expor configurações IOP Thread, VU1 AOT e AutoTune por jogo através de uma ponte nativa estável, somente depois de confirmar que o backend ativo aceita as opções e que o aparelho tem núcleos suficientes.
+2. Avaliar Panel Sync e melhorias de pacing da revisão 3.0.5 sem importar o frame generation de desktop para Android.
+3. Comparar leitura de disco normal com preload em jogos que sofrem com armazenamento lento; limitar uso de RAM e manter fallback.
+4. Integrar o JIT ARM64 próprio ao caminho real apenas depois de testes diferenciais. Hoje ele não explica nem melhora os FPS de gameplay, pois permanece fora do dispatcher ativo.
+
+A regra permanece: primeiro paridade e estabilidade; depois desempenho medido. Nenhuma otimização será considerada concluída apenas por compilar.
