@@ -81,3 +81,12 @@ Não trazer a interface Qt, integração de janela/host desktop, APIs de Windows
 4. Adicionar o uso real ao motor e testes determinísticos.
 5. Atualizar esta tabela no mesmo commit da importação.
 6. Rodar os testes nativos e o build Android antes de considerar o trecho validado.
+
+
+### R5900 integer shifts — reimplementação Droidsx2
+
+- Referência comportamental fixada: `ARMSX2/ARMSX2` commit `e101b7feae6c0b0b55b8ef7121986691591e66af`, arquivo `pcsx2/R5900OpcodeImpl.cpp` (handlers SLL/SRL/SRA e DSLL/DSRL/DSRA/variantes 32).
+- Implementação própria: `EeIntegerAlu::shiftLeftLogical32`, `shiftRightLogical32`, `shiftRightArithmetic32`, `shiftLeftLogical64`, `shiftRightLogical64` e `shiftRightArithmetic64`.
+- O patch `droids2_patch_upstream_ee_shift_alu.cmake` encaminha os handlers constantes do runtime ativo para a ALU Droidsx2. O host continua dono do dispatch e do banco GPR; não há cópia dos corpos upstream.
+- A extensão de sinal dos resultados word-width é explícita; os deslocamentos aritméticos propagam o bit de sinal com máscaras unsigned, sem depender de right shift de inteiro negativo definido pela implementação do compilador.
+- Testes locais cobrem limites 0/31/32/63/64, word sign-extension e preenchimento aritmético. A validação final ainda depende do CI Android e de teste diferencial em jogo.
