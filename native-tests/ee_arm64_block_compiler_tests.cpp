@@ -87,6 +87,10 @@ void testCompilesR5900WordAndDoublewordShifts() {
     block.instructions[9] = special(1U, 2U, 12U, 0x14U); // DSLLV
     block.instructions[10] = special(1U, 2U, 13U, 0x16U); // DSRLV
     block.instructions[11] = special(1U, 2U, 14U, 0x17U); // DSRAV
+    block.instructions[12] = specialShift(0U, 2U, 15U, 0U, 0x3CU); // DSLL32
+    block.instructions[13] = specialShift(0U, 2U, 16U, 5U, 0x3AU); // DSRL
+    block.instructions[14] = specialShift(0U, 2U, 17U, 6U, 0x3BU); // DSRA
+    block.instructionCount = 15U;
 
     const EeArm64CodeImage image = EeArm64BlockCompiler{}.compile(block);
     check(image.status == EeArm64CompileStatus::Compiled &&
@@ -105,7 +109,10 @@ void testCompilesR5900WordAndDoublewordShifts() {
         0x9360FD4BU, // ASR X11,X10,#32
         0x9AC9214BU, // LSLV X11,X10,X9
         0x9AC9254BU, // LSRV X11,X10,X9
-        0x9AC9294BU  // ASRV X11,X10,X9
+        0x9AC9294BU, // ASRV X11,X10,X9
+        0xD3607D4BU, // LSL X11,X10,#32
+        0xD345FD4BU, // LSR X11,X10,#5
+        0x9346FD4BU  // ASR X11,X10,#6
     };
     bool allOperationsPresent = true;
     for (const std::uint32_t expected : expectedOperations) {

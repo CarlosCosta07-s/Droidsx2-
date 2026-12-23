@@ -169,8 +169,11 @@ private:
     static constexpr std::size_t kNoPageIndex = kPageIndexCapacity;
 
     static std::size_t pageHash(std::uint32_t virtualPageBase) noexcept {
-        const std::uint32_t pageWord = virtualPageBase >> 2U;
-        const std::uint32_t mixed = pageWord * 2654435761U;
+        // Code-page stamps are aligned at 4 KiB or larger boundaries.
+        // Mix the page number so low alignment bits do not collapse all pages
+        // into the same hash bucket.
+        const std::uint32_t pageNumber = virtualPageBase >> 12U;
+        const std::uint32_t mixed = pageNumber * 2654435761U;
         return static_cast<std::size_t>(mixed) & (kPageIndexCapacity - 1U);
     }
 

@@ -115,8 +115,11 @@ void testEeShiftOperationsUseArchitecturalCountsAndSignExtension() {
         encodeR(6U, 5U, 7U, 0U, 0x06U),    // SRLV r7,r5,r6
         encodeR(8U, 5U, 9U, 0U, 0x07U),    // SRAV r9,r5,r8
         encodeR(0U, 10U, 11U, 31U, 0x38U), // DSLL r11,r10,31
+        encodeR(0U, 10U, 20U, 0U, 0x3CU),  // DSLL32 r20,r10,0
         encodeR(0U, 12U, 13U, 0U, 0x3EU),  // DSRL32 r13,r12,0
         encodeR(0U, 12U, 14U, 0U, 0x3FU),  // DSRA32 r14,r12,0
+        encodeR(0U, 12U, 21U, 5U, 0x3AU),  // DSRL r21,r12,5
+        encodeR(0U, 12U, 22U, 6U, 0x3BU),  // DSRA r22,r12,6
         encodeR(15U, 16U, 17U, 0U, 0x14U), // DSLLV r17,r16,r15
         encodeR(15U, 12U, 18U, 0U, 0x16U), // DSRLV r18,r12,r15
         encodeR(15U, 12U, 19U, 0U, 0x17U)  // DSRAV r19,r12,r15
@@ -141,10 +144,16 @@ void testEeShiftOperationsUseArchitecturalCountsAndSignExtension() {
           "SRAV sign-fills the 32-bit negative operand");
     check(result.gpr[11].low == 0x0000000080000000ULL,
           "DSLL preserves the full 64-bit word result");
+    check(result.gpr[20].low == 0x0000000100000000ULL,
+          "DSLL32 shifts into the upper word");
     check(result.gpr[13].low == 0x0000000080000000ULL,
           "DSRL32 shifts the high word into the low word");
     check(result.gpr[14].low == 0xFFFFFFFF80000000ULL,
           "DSRA32 propagates the sign across the 32-bit boundary");
+    check(result.gpr[21].low == 0x0400000000000000ULL,
+          "DSRL performs a 64-bit logical immediate shift");
+    check(result.gpr[22].low == 0xFE00000000000000ULL,
+          "DSRA performs a 64-bit arithmetic immediate shift");
     check(result.gpr[17].low == 0x8000000000000000ULL,
           "DSLLV accepts the six-bit shift count");
     check(result.gpr[18].low == 1U,

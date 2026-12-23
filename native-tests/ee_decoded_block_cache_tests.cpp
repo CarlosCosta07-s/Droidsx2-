@@ -191,6 +191,50 @@ void testPageIndexOnlyExaminesBlocksFromRequestedCodePage() {
           "page lookup examines only the one candidate in its page bucket");
 }
 
+
+void testPageIndexProbesPastTombstoneAfterBlockEviction() {
+    EeMemory memory;
+    EeCop0 cop0;
+    cop0.reset();
+    EeMemoryBus bus(memory, cop0);
+    EeDecodedBlockCache cache;
+
+    constexpr std::uint32_t virtualBase = 0x80000000U;
+    constexpr std::size_t collidingPage = 128U;
+    const auto writeNopPage = [&](std::size_t page) {
+        const std::uint32_t physical = static_cast<std::uint32_t>(
+            page * EeMemory::kCodePageSize);
+        check(memory.write32(physical, 0U),
+              "write a NOP into a page-index collision test page");
+    };
+
+    writeNopPage(0U);
+    writeNopPage(collidingPage);
+    check(cache.acquire(virtualBase, bus).status == EeDecodedBlockStatus::Decoded,
+          "insert the first page in a shared hash bucket");
+    const std::uint32_t collidingPc = virtualBase +
+        static_cast<std::uint32_t>(collidingPage * EeMemory::kCodePageSize);
+    check(cache.acquire(collidingPc, bus).status == EeDecodedBlockStatus::Decoded,
+          "insert a second page with the same hash bucket");
+
+    // Fill the remaining slots. The 65th block evicts page zero, leaving a
+    // tombstone before the still-resident colliding page in the probe chain.
+    for (std::size_t page = 1U; page <= 63U; ++page) {
+        writeNopPage(page);
+        const std::uint32_t pc = virtualBase +
+            static_cast<std::uint32_t>(page * EeMemory::kCodePageSize);
+        check(cache.acquire(pc, bus).status == EeDecodedBlockStatus::Decoded,
+              "fill one additional indexed page");
+    }
+
+    check(cache.stats().residentBlocks == EeDecodedBlockCache::kCapacity &&
+              cache.stats().evictedBlocks == 1U,
+          "bounded cache evicts exactly one block after reaching capacity");
+    const EeDecodedBlockResult hit = cache.acquire(collidingPc, bus);
+    check(hit.status == EeDecodedBlockStatus::CacheHit && hit.block != nullptr,
+          "lookup continues through a deleted page bucket to find a colliding resident page");
+}
+
 void testUnmappedCodeDoesNotEnterCache() {
     EeMemory memory;
     EeCop0 cop0;
@@ -215,6 +259,7 @@ int main() {
     testBranchDelayAcrossCodePageBoundary();
     testTlbRemapInvalidatesDecodedBlock();
     testPageIndexOnlyExaminesBlocksFromRequestedCodePage();
+    testPageIndexProbesPastTombstoneAfterBlockEviction();
     testUnmappedCodeDoesNotEnterCache();
 
     if (failures != 0) {
