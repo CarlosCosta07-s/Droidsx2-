@@ -28,7 +28,11 @@ function(_droids2_replace_hilo_function SOURCE_VARIABLE START_ANCHOR END_ANCHOR 
         message(FATAL_ERROR "Droidsx2 HI/LO ALU migration: pinned ${LABEL} function boundary changed.")
     endif()
     string(SUBSTRING "${_source}" 0 ${_start} _before)
-    string(SUBSTRING "${_source}" ${_end} -1 _after)
+    # The end anchor intentionally begins at the original function's closing
+    # newline+brace. Skip those two characters because NEW_FUNCTION already
+    # contains its closing brace; retain the following separator/comment.
+    math(EXPR _after_position "${_end} + 2")
+    string(SUBSTRING "${_source}" ${_after_position} -1 _after)
     set(_updated "${_before}${NEW_FUNCTION}${_after}")
     set(${SOURCE_VARIABLE} "${_updated}" PARENT_SCOPE)
 endfunction()
