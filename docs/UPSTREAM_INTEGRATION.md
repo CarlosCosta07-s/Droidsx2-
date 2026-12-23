@@ -86,3 +86,8 @@ BIOS, jogos e arquivos protegidos não são distribuídos pelo Droidsx2. O aplic
 O Droidsx2 pode consultar ARMSX2/PCSX2 para dados factuais de hardware — endereços físicos, offsets, tamanhos de memória, valores de reset, máscaras, campos de bits e enumerações. Esses dados são registrados em tabelas próprias e tipadas em `hardware_data.hpp`, com snapshot e arquivos de origem documentados em `docs/ARMSX2_DATA_CATALOG.md`.
 
 Dados catalogados são referências, não garantias automáticas do comportamento real. Discrepâncias devem ser verificadas contra outras fontes, traces e testes. A implementação comportamental continua no Droidsx2, exceto pelos utilitários genéricos explicitamente inventariados.
+
+
+### Lote R5900 de deslocamentos constantes
+
+O Droidsx2 agora fornece a semântica de shifts word/longword em `EeIntegerAlu`. O patch de configuração CMake roteia `SLL`, `SRL`, `SRA`, `DSLL`, `DSRL`, `DSRA` e as variantes `DSLL32/DSRL32/DSRA32` ao código próprio, mantendo o dispatch, o contexto GPR e a propriedade do estado no runtime. As operações de 32 bits retornam a word sign-extended; as operações aritméticas usam propagação de sinal por máscaras unsigned. O conjunto de testes cobre os limites de deslocamento e a extensão de sinal. A integração foi escrita, mas permanece condicionada ao resultado do CI Android e à validação diferencial em aparelho/jogo.
