@@ -196,7 +196,7 @@ void shifts() {
     check(EeIntegerAlu::shiftRightArithmeticVariable32(0x80000000U, 31U) ==
               0xFFFFFFFFFFFFFFFFULL,
           "SRAV propagates sign with the maximum word shift");
-    check(EeIntegerAlu::shiftRightArithmeticVariable32(0x80000000U, 63U) ==
+    check(EeIntegerAlu::shiftRightArithmeticVariable32(0x80000000U, 32U) ==
               0xFFFFFFFF80000000ULL,
           "SRAV masks the variable shift count to five bits");
 

@@ -199,7 +199,8 @@ fun GameScreen(
                     rightStickSettings = virtualControls.rightStick
                 )
             },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            update = { it.setSessionActive(isRunning) }
         )
 
         if (isRunning) {

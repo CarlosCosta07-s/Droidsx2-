@@ -1,0 +1,25 @@
+package org.droidsx2.engine
+
+/** Decisões de apresentação e áudio de uma sessão, separadas do Android para teste. */
+internal object AndroidSessionPolicy {
+    enum class FocusAction { PAUSE, RESUME, NONE }
+
+    /**
+     * Só uma perda temporária (ligação, assistente) pausa a VM. Numa perda permanente o
+     * jogo continua: não há botão de retomar e a sessão ficaria presa na pausa.
+     */
+    fun onAudioFocusChange(
+        lostTransiently: Boolean,
+        gained: Boolean,
+        pausedByFocus: Boolean,
+        windowFocused: Boolean
+    ): FocusAction = when {
+        lostTransiently -> FocusAction.PAUSE
+        gained && pausedByFocus && windowFocused -> FocusAction.RESUME
+        else -> FocusAction.NONE
+    }
+
+    /** Cadência a pedir à tela (NTSC ~59,94 / PAL 50), ou null enquanto a VM não informa. */
+    fun frameRateToRequest(nominalRate: Float, requestedRate: Float): Float? =
+        nominalRate.takeIf { it.isFinite() && it > 1f && it != requestedRate }
+}

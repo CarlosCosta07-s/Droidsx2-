@@ -3,11 +3,13 @@ package org.droidsx2.engine
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.hardware.input.InputManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import org.droidsx2.data.AnalogStickSettings
@@ -26,6 +28,59 @@ class NativeEmulationSurface(
     private var displayListenerRegistered = false
     private var inputDeviceListenerRegistered = false
     private val controllerInputState = AndroidControllerInputState()
+    private val audioFocus = AndroidAudioFocus(context) { hasWindowFocus() }
+    private var sessionActive = false
+    private var requestedFrameRate = 0f
+
+    // A cadência do jogo só existe depois que a VM sobe e muda entre NTSC e PAL.
+    private val frameRateMonitor = object : Runnable {
+        override fun run() {
+            if (!sessionActive) return
+            applyFrameRate()
+            mainHandler.postDelayed(this, FRAME_RATE_POLL_MS)
+        }
+    }
+
+    /** Liga ou desliga o que só faz sentido com um jogo rodando nesta superfície. */
+    fun setSessionActive(active: Boolean) {
+        if (sessionActive == active) return
+        sessionActive = active
+        keepScreenOn = active
+        mainHandler.removeCallbacks(frameRateMonitor)
+        if (active) {
+            audioFocus.acquire()
+            mainHandler.post(frameRateMonitor)
+        } else {
+            audioFocus.release()
+            clearFrameRate()
+        }
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (hasWindowFocus && sessionActive) audioFocus.acquire()
+    }
+
+    private fun applyFrameRate() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !holder.surface.isValid) return
+        val rate = AndroidSessionPolicy.frameRateToRequest(
+            NativeApp.getNominalFrameRate(),
+            requestedFrameRate
+        ) ?: return
+        runCatching {
+            holder.surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+        }.onSuccess { requestedFrameRate = rate }
+    }
+
+    private fun clearFrameRate() {
+        if (requestedFrameRate == 0f) return
+        requestedFrameRate = 0f
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && holder.surface.isValid) {
+            runCatching {
+                holder.surface.setFrameRate(0f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+            }
+        }
+    }
 
     private val inputDeviceListener = object : InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(deviceId: Int) = Unit
@@ -69,9 +124,14 @@ class NativeEmulationSurface(
         }
         reportDisplayRefreshRate()
         requestFocus()
+        // Entrega o analógico sem esperar o próximo quadro da interface.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_JOYSTICK)
+        }
     }
 
     override fun onDetachedFromWindow() {
+        setSessionActive(false)
         releaseAllControllerInputs()
         AndroidRumbleFeedback.clearControllerInput()
         if (inputDeviceListenerRegistered) {
@@ -230,6 +290,7 @@ class NativeEmulationSurface(
 
     private companion object {
         const val TRIGGER_DEADZONE = 1024
+        const val FRAME_RATE_POLL_MS = 2000L
         const val PAD_L_UP = 110
         const val PAD_L_RIGHT = 111
         const val PAD_L_DOWN = 112
@@ -264,6 +325,8 @@ class NativeEmulationSurface(
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         releaseAllControllerInputs()
         AndroidRumbleFeedback.clearControllerInput()
+        // Uma superfície nova não herda o pedido feito à anterior.
+        requestedFrameRate = 0f
         NativeApp.setDisplayRefreshRate(0f)
         NativeApp.onNativeSurfaceDestroyed()
         NativeSession.onNativeSurfaceUnavailable()
