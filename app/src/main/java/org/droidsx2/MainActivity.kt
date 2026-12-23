@@ -55,10 +55,15 @@ class MainActivity : ComponentActivity() {
             getSystemService(PowerManager::class.java)
                 ?.isSustainedPerformanceModeSupported() == true
         }.getOrDefault(false)
+        val thermalStatus = runCatching {
+            getSystemService(PowerManager::class.java)?.currentThermalStatus
+        }.getOrNull()
         val shouldEnable = AndroidPerformancePolicy.shouldEnableSustainedMode(
             sessionRunning = NativeSession.isRunning.value,
             userEnabled = userEnabled,
-            deviceSupported = deviceSupported
+            deviceSupported = deviceSupported,
+            thermalStatus = thermalStatus,
+            severeThermalStatus = PowerManager.THERMAL_STATUS_SEVERE
         )
         runCatching { window.setSustainedPerformanceMode(shouldEnable) }
     }
