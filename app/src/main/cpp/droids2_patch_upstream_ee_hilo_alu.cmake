@@ -23,10 +23,17 @@ endif()
 function(_droids2_replace_hilo_function SOURCE_VARIABLE START_ANCHOR END_ANCHOR NEW_FUNCTION LABEL)
     set(_source "${${SOURCE_VARIABLE}}")
     string(FIND "${_source}" "${START_ANCHOR}" _start)
-    string(FIND "${_source}" "${END_ANCHOR}" _end)
-    if(_start EQUAL -1 OR _end EQUAL -1 OR _end LESS_EQUAL _start)
-        message(FATAL_ERROR "Droidsx2 HI/LO ALU migration: pinned ${LABEL} function boundary changed.")
+    if(_start EQUAL -1)
+        message(FATAL_ERROR "Droidsx2 HI/LO ALU migration: pinned ${LABEL} function start changed.")
     endif()
+    # Search for the closing anchor only after this handler begins. The
+    # upstream MULT and MULTU functions share the same following comment.
+    string(SUBSTRING "${_source}" ${_start} -1 _function_tail)
+    string(FIND "${_function_tail}" "${END_ANCHOR}" _relative_end)
+    if(_relative_end EQUAL -1)
+        message(FATAL_ERROR "Droidsx2 HI/LO ALU migration: pinned ${LABEL} function end changed.")
+    endif()
+    math(EXPR _end "${_start} + ${_relative_end}")
     string(SUBSTRING "${_source}" 0 ${_start} _before)
     # The end anchor intentionally begins at the original function's closing
     # newline+brace. Skip those two characters because NEW_FUNCTION already
