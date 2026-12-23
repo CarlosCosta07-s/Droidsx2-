@@ -184,6 +184,38 @@ void shifts() {
               0x8000000000000000ULL, 64U) ==
               0x8000000000000000ULL,
           "DSRA masks a shift amount of 64 to zero");
+
+    check(EeIntegerAlu::shiftLeftLogicalVariable32(1U, 31U) ==
+              0xFFFFFFFF80000000ULL,
+          "SLLV uses the low five bits and sign-extends the word");
+    check(EeIntegerAlu::shiftLeftLogicalVariable32(1U, 32U) == 1U,
+          "SLLV masks the variable shift count to five bits");
+    check(EeIntegerAlu::shiftRightLogicalVariable32(0x80000000U, 1U) ==
+              0x0000000040000000ULL,
+          "SRLV shifts logically with a register-supplied count");
+    check(EeIntegerAlu::shiftRightArithmeticVariable32(0x80000000U, 31U) ==
+              0xFFFFFFFFFFFFFFFFULL,
+          "SRAV propagates sign with the maximum word shift");
+    check(EeIntegerAlu::shiftRightArithmeticVariable32(0x80000000U, 63U) ==
+              0xFFFFFFFF80000000ULL,
+          "SRAV masks the variable shift count to five bits");
+
+    check(EeIntegerAlu::shiftLeftLogicalVariable64(1U, 63U) ==
+              0x8000000000000000ULL,
+          "DSLLV accepts the maximum six-bit shift");
+    check(EeIntegerAlu::shiftLeftLogicalVariable64(0x1234U, 64U) == 0x1234U,
+          "DSLLV masks the variable shift count to six bits");
+    check(EeIntegerAlu::shiftRightLogicalVariable64(
+              0x8000000000000000ULL, 63U) == 1U,
+          "DSRLV shifts logically using all six count bits");
+    check(EeIntegerAlu::shiftRightArithmeticVariable64(
+              0x8000000000000000ULL, 63U) ==
+              0xFFFFFFFFFFFFFFFFULL,
+          "DSRAV sign-fills a variable shift of 63");
+    check(EeIntegerAlu::shiftRightArithmeticVariable64(
+              0x8000000000000000ULL, 64U) ==
+              0x8000000000000000ULL,
+          "DSRAV masks a variable shift count of 64 to zero");
 }
 
 void logical() {

@@ -173,9 +173,14 @@ Não escolher um único "melhor ajuste Android". Primeiro classificar o gargalo 
 
 ### Próximas etapas técnicas do Droidsx2
 
-1. Fechar o CI e a comparação diferencial do lote de shifts EE já encaminhado para `EeIntegerAlu`.
+1. Fechar o CI e a comparação diferencial do lote de shifts EE constantes e variáveis já encaminhado para `EeIntegerAlu`.
 2. Adicionar medições nativas de tempo por subsistema, evitando estimar carga a partir de FPS isolado.
 3. Medir e reduzir custos de chamadas/janelas JNI, alocações e sincronizações do caminho Android sem bloquear callbacks de áudio ou de GPU.
 4. Só então conectar ajustes reais de resolução GS, política de readback e fila de comandos ao renderer usado no APK.
 5. Migrar EE, IOP, VU, GS e SPU2 em blocos pequenos com valores de hardware preservados, teste de referência e integração no runtime antes de avançar.
 
+
+
+### Diagnóstico de clocks e posicionamento no Droidsx2
+
+O menu de jogo agora oferece uma captura manual de CPU/GPU, limites de frequência observados, zonas térmicas e posicionamento de threads. A leitura do host via sysfs é executada apenas após toque do usuário, em worker de I/O; ela não é consultada no loop de emulação nem substitui o uso de CPU/GPU do monitor de performance. Nós sysfs podem estar ausentes ou bloqueados pelo fabricante, por isso o app mostra "indisponível" sem fabricar valores. Os clocks representam amostras instantâneas; para obter tendências, a próxima etapa é comparar várias capturas em uma cena estável e cruzá-las com traces Perfetto/APA.

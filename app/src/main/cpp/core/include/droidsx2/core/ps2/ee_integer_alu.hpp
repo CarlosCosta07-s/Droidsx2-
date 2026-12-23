@@ -130,6 +130,39 @@ public:
             : shifted;
     }
 
+    // Variable-shift R5900 instructions use only the low five/six bits of Rs.
+    // Keep these wrappers separate so the active dispatcher and the reference
+    // interpreter share exactly the same guest-visible count semantics.
+    static constexpr std::uint64_t shiftLeftLogicalVariable32(
+        std::uint32_t value, std::uint32_t amount) noexcept {
+        return shiftLeftLogical32(value, amount & 0x1FU);
+    }
+
+    static constexpr std::uint64_t shiftRightLogicalVariable32(
+        std::uint32_t value, std::uint32_t amount) noexcept {
+        return shiftRightLogical32(value, amount & 0x1FU);
+    }
+
+    static constexpr std::uint64_t shiftRightArithmeticVariable32(
+        std::uint32_t value, std::uint32_t amount) noexcept {
+        return shiftRightArithmetic32(value, amount & 0x1FU);
+    }
+
+    static constexpr std::uint64_t shiftLeftLogicalVariable64(
+        std::uint64_t value, std::uint32_t amount) noexcept {
+        return shiftLeftLogical64(value, amount & 0x3FU);
+    }
+
+    static constexpr std::uint64_t shiftRightLogicalVariable64(
+        std::uint64_t value, std::uint32_t amount) noexcept {
+        return shiftRightLogical64(value, amount & 0x3FU);
+    }
+
+    static constexpr std::uint64_t shiftRightArithmeticVariable64(
+        std::uint64_t value, std::uint32_t amount) noexcept {
+        return shiftRightArithmetic64(value, amount & 0x3FU);
+    }
+
     // ADDU/SUBU/ADDIU wrap at 32 bits, then sign-extend the word result.
     static constexpr std::uint64_t addUnsigned32(
         std::uint32_t lhs, std::uint32_t rhs) noexcept {
