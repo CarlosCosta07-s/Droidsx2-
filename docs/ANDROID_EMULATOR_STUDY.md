@@ -105,7 +105,7 @@ Lições aproveitáveis, sem importar o núcleo nem presumir equivalência entre
 
 Estado real do Droidsx2 nesta revisão:
 - A sessão de jogo Android continua usando o host PCSX2/ARMSX2 integrado ao alvo nativo único. O interpretador próprio Droidsx2 continua sendo um caminho de diagnóstico, não o backend de gameplay.
-- O painel expõe atualmente a dica opcional ADPF e o FPS medido pelo monitor nativo. Ainda não há controles Android próprios e comprovadamente ligados à escala interna GS, frameskip ou fila de comandos do renderer.
+- O HUD Android lê um snapshot do monitor nativo: FPS, velocidade da emulação, ocupação de EE/GS/VU, uso de GPU quando o backend oferece timer e tempo médio de frame. A amostragem ocorre uma vez por segundo e não depende da taxa de atualização do painel. O ADPF continua opcional. Ainda não há controles Droidsx2 próprios e comprovadamente ligados à escala interna GS, frameskip ou fila de comandos do renderer.
 - A próxima otimização deve começar por medir frame time, tempo de CPU/GPU e estabilidade térmica em aparelhos ARM64. Só depois disso devem ser adicionados perfis automáticos ou opções gráficas; valores de FPS isolados não identificam o gargalo.
 - As recomendações deste estudo descrevem princípios técnicos observados na documentação do PPSSPP. Não implicam que código, configurações ou resultados de um emulador PSP sejam diretamente transferíveis para PS2.
 
