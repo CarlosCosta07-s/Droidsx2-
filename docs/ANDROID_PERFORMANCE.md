@@ -1,6 +1,6 @@
 # Desempenho Android: pesquisa e plano de validação
 
-Atualizado em 23/12/2026. Este documento separa melhorias já aplicáveis no Droidsx2 de recursos que ainda precisam de integração e teste no aparelho.
+Atualizado em 24/12/2026. Este documento separa melhorias já aplicáveis no Droidsx2 de recursos que ainda precisam de integração e teste no aparelho.
 
 ## O que a pesquisa confirma
 
@@ -90,3 +90,8 @@ Os helpers `PEXCH` e `PEXEH` agora usam permutadores próprios de halfword por m
 ## Permutações adicionais MMI
 
 Os helpers próprios agora cobrem também `PREVH`, `PCPYH`, `PEXCW`, `PEXEW` e `PROT3W`. As operações de permutação leem a origem de 128 bits antes de escrever o destino; isso evita corrupção quando os registradores de origem e destino coincidem. Os testes comparam as lanes com modelos independentes em padrões de fronteira, bits isolados e 65.536 entradas determinísticas. Essas mudanças reduzem helpers executados diretamente pelo código upstream, mas não substituem o dispatcher/interpretador nem comprovam aumento de FPS.
+
+
+## Cadência de exibição Android — 24/12/2026
+
+A superfície de jogo solicita ao compositor a cadência nominal informada pela VM usando `Surface.FRAME_RATE_COMPATIBILITY_DEFAULT`. Essa é a classificação indicada pelo Android para conteúdo de jogos; `FRAME_RATE_COMPATIBILITY_FIXED_SOURCE` é voltada a conteúdo de vídeo. O pedido é consultivo: o sistema pode escolher uma taxa de atualização compatível quando o painel e as políticas do aparelho permitem, mas não muda a velocidade de execução da VM nem garante mais FPS. A superfície também evita repetir o pedido quando a taxa nova difere menos de 0,05 Hz da última solicitação aceita e limpa o pedido ao encerrar ou destruir a superfície. Fonte: [Android — Surface.setFrameRate](https://developer.android.com/reference/android/view/Surface#setFrameRate(float,int)).

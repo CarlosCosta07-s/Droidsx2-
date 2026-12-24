@@ -68,7 +68,9 @@ class NativeEmulationSurface(
             requestedFrameRate
         ) ?: return
         runCatching {
-            holder.surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+            // This is game content, not a fixed-rate video stream. DEFAULT lets Android
+            // select a compatible display mode without applying video-specific semantics.
+            holder.surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
         }.onSuccess { requestedFrameRate = rate }
     }
 

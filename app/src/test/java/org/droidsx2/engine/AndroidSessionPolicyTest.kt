@@ -42,5 +42,10 @@ class AndroidSessionPolicyTest {
         assertEquals(59.94f, AndroidSessionPolicy.frameRateToRequest(59.94f, 0f)!!, 0f)
         assertNull(AndroidSessionPolicy.frameRateToRequest(59.94f, 59.94f))
         assertEquals(50f, AndroidSessionPolicy.frameRateToRequest(50f, 59.94f)!!, 0f)
+        assertNull(AndroidSessionPolicy.frameRateToRequest(59.95f, 59.94f))
+        assertEquals(60f, AndroidSessionPolicy.frameRateToRequest(60f, 59.94f)!!, 0f)
+        assertNull(AndroidSessionPolicy.frameRateToRequest(-1f, 0f))
+        assertNull(AndroidSessionPolicy.frameRateToRequest(Float.POSITIVE_INFINITY, 0f))
+        assertEquals(50f, AndroidSessionPolicy.frameRateToRequest(50f, Float.NaN)!!, 0f)
     }
 }

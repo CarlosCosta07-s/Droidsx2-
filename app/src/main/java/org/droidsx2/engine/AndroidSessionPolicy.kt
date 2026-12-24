@@ -2,6 +2,8 @@ package org.droidsx2.engine
 
 /** Decisões de apresentação e áudio de uma sessão, separadas do Android para teste. */
 internal object AndroidSessionPolicy {
+    private const val FRAME_RATE_CHANGE_EPSILON_HZ = 0.05f
+
     enum class FocusAction { PAUSE, RESUME, NONE }
 
     /**
@@ -20,6 +22,14 @@ internal object AndroidSessionPolicy {
     }
 
     /** Cadência a pedir à tela (NTSC ~59,94 / PAL 50), ou null enquanto a VM não informa. */
-    fun frameRateToRequest(nominalRate: Float, requestedRate: Float): Float? =
-        nominalRate.takeIf { it.isFinite() && it > 1f && it != requestedRate }
+    fun frameRateToRequest(nominalRate: Float, requestedRate: Float): Float? {
+        if (!nominalRate.isFinite() || nominalRate <= 1f) return null
+        val requestedRateKnown = requestedRate.isFinite() && requestedRate > 1f
+        if (requestedRateKnown &&
+            kotlin.math.abs(nominalRate - requestedRate) <= FRAME_RATE_CHANGE_EPSILON_HZ
+        ) {
+            return null
+        }
+        return nominalRate
+    }
 }
