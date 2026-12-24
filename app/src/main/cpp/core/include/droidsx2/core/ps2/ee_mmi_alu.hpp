@@ -77,6 +77,68 @@ public:
         std::uint16_t lhs, std::uint16_t rhs) noexcept {
         return greaterThanSignedHalfword(lhs, rhs) ? lhs : rhs;
     }
+
+    static constexpr std::uint8_t addByte(
+        std::uint8_t lhs, std::uint8_t rhs) noexcept {
+        return static_cast<std::uint8_t>(
+            static_cast<std::uint16_t>(lhs) + rhs);
+    }
+
+    static constexpr std::uint8_t subtractByte(
+        std::uint8_t lhs, std::uint8_t rhs) noexcept {
+        return static_cast<std::uint8_t>(
+            static_cast<std::uint16_t>(lhs) - rhs);
+    }
+
+    static constexpr bool greaterThanSignedByte(
+        std::uint8_t lhs, std::uint8_t rhs) noexcept {
+        const bool lhsNegative = (lhs & 0x80U) != 0U;
+        const bool rhsNegative = (rhs & 0x80U) != 0U;
+        return lhsNegative != rhsNegative ? !lhsNegative : lhs > rhs;
+    }
+
+    static constexpr std::uint8_t equalByteMask(
+        std::uint8_t lhs, std::uint8_t rhs) noexcept {
+        return lhs == rhs ? 0xFFU : 0U;
+    }
+
+    static constexpr std::uint8_t addSaturatingSignedByte(
+        std::uint8_t lhs, std::uint8_t rhs) noexcept {
+        const int result = signedByteValue(lhs) + signedByteValue(rhs);
+        return encodeSignedByte(clampSignedByte(result));
+    }
+
+    static constexpr std::uint8_t subtractSaturatingSignedByte(
+        std::uint8_t lhs, std::uint8_t rhs) noexcept {
+        const int result = signedByteValue(lhs) - signedByteValue(rhs);
+        return encodeSignedByte(clampSignedByte(result));
+    }
+
+    static constexpr std::uint8_t addSaturatingUnsignedByte(
+        std::uint8_t lhs, std::uint8_t rhs) noexcept {
+        const unsigned int result = static_cast<unsigned int>(lhs) + rhs;
+        return static_cast<std::uint8_t>(result > 0xFFU ? 0xFFU : result);
+    }
+
+    static constexpr std::uint8_t subtractSaturatingUnsignedByte(
+        std::uint8_t lhs, std::uint8_t rhs) noexcept {
+        return lhs > rhs ? static_cast<std::uint8_t>(lhs - rhs) : 0U;
+    }
+
+private:
+    static constexpr int signedByteValue(std::uint8_t value) noexcept {
+        return (value & 0x80U) != 0U
+            ? static_cast<int>(value) - 0x100
+            : static_cast<int>(value);
+    }
+
+    static constexpr int clampSignedByte(int value) noexcept {
+        return value < -128 ? -128 : (value > 127 ? 127 : value);
+    }
+
+    static constexpr std::uint8_t encodeSignedByte(int value) noexcept {
+        return static_cast<std::uint8_t>(value);
+    }
 };
 
 } // namespace droidsx2::core::ps2

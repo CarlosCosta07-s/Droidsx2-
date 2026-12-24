@@ -162,3 +162,6 @@ Prioridade inicial: estado da CPU, decodificação/execução, memória, TLB, CO
 ## Regra de desempenho
 
 Primeiro equivalência e estabilidade; depois otimização. Benchmarks devem usar o mesmo aparelho, BIOS/jogo, cena, resolução e configuração. Uma implementação própria mais rápida só será considerada melhor após medição repetível, sem perda de resultados ou compatibilidade.
+
+
+- [x] Compartilhar as operações MMI de byte `PADDB/PSUBB`, `PCGTB/PCEQB`, `PADDSB/PSUBSB` e `PADDUB/PSUBUB` com a ALU própria, preservando o dispatch e os registradores de 128 bits do host. Os testes percorrem todos os 65.536 pares de bytes por operação e verificam wrap, comparação assinada, máscara de igualdade e saturação assinada/sem sinal. O patch CMake é separado e idempotente em relação à migração anterior de word/halfword.
