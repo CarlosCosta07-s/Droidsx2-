@@ -11,7 +11,6 @@ namespace droidsx2::core::ps2 {
 namespace {
 constexpr std::uint32_t kRamCachedBase = hardware_data::memory::kKseg0Base;
 constexpr std::uint32_t kRamUncachedBase = hardware_data::memory::kKseg1Base;
-constexpr std::uint64_t kAddressSpaceLimit = 0x1'0000'0000ULL;
 
 void setError(std::string* error, const char* message) {
     if (error != nullptr) {
@@ -137,41 +136,54 @@ bool EeMemory::resolve(std::uint32_t address, std::size_t width, Mapping& mappin
         return false;
     }
 
-    const std::uint64_t end = static_cast<std::uint64_t>(address) + width;
-    if (end > kAddressSpaceLimit) {
+    // Resolve the most common memory windows with unsigned 32-bit offsets.
+    // The final width check is done against the remaining bytes in the region,
+    // so address wraparound and cross-region accesses are rejected without a
+    // 64-bit end-address calculation.
+    Region region = Region::MainRam;
+    std::uint32_t offset = 0U;
+    std::uint32_t available = 0U;
+
+    if (address < kMainRamSize) {
+        offset = address - kMainRamBase;
+        available = static_cast<std::uint32_t>(kMainRamSize);
+    } else if (address >= kRamCachedBase &&
+               address - kRamCachedBase < kMainRamSize) {
+        offset = address - kRamCachedBase;
+        available = static_cast<std::uint32_t>(kMainRamSize);
+    } else if (address >= kRamUncachedBase &&
+               address - kRamUncachedBase < kMainRamSize) {
+        offset = address - kRamUncachedBase;
+        available = static_cast<std::uint32_t>(kMainRamSize);
+    } else if (address >= kScratchpadBase &&
+               address - kScratchpadBase < kScratchpadSize) {
+        region = Region::Scratchpad;
+        offset = address - kScratchpadBase;
+        available = static_cast<std::uint32_t>(kScratchpadSize);
+    } else if (address >= kBiosBase &&
+               address - kBiosBase < kBiosSize) {
+        region = Region::Bios;
+        offset = address - kBiosBase;
+        available = static_cast<std::uint32_t>(kBiosSize);
+    } else if (address >= kBiosCachedBase &&
+               address - kBiosCachedBase < kBiosSize) {
+        region = Region::Bios;
+        offset = address - kBiosCachedBase;
+        available = static_cast<std::uint32_t>(kBiosSize);
+    } else if (address >= kBiosUncachedBase &&
+               address - kBiosUncachedBase < kBiosSize) {
+        region = Region::Bios;
+        offset = address - kBiosUncachedBase;
+        available = static_cast<std::uint32_t>(kBiosSize);
+    } else {
         return false;
     }
 
-    const auto mapRange = [address, width, &mapping](std::uint32_t base,
-                                                     std::size_t size,
-                                                     Region region) noexcept {
-        const std::uint64_t start = base;
-        const std::uint64_t finish = start + size;
-        const std::uint64_t accessStart = address;
-        const std::uint64_t accessEnd = accessStart + width;
-        if (accessStart < start || accessEnd > finish) {
-            return false;
-        }
-        mapping = {region, static_cast<std::size_t>(accessStart - start)};
-        return true;
-    };
-
-    // Physical RAM window plus the direct cached/uncached kernel aliases.
-    if (mapRange(kMainRamBase, kMainRamSize, Region::MainRam) ||
-        mapRange(kRamCachedBase, kMainRamSize, Region::MainRam) ||
-        mapRange(kRamUncachedBase, kMainRamSize, Region::MainRam)) {
-        return true;
+    if (width > static_cast<std::size_t>(available - offset)) {
+        return false;
     }
-
-    // The EE scratchpad is a separate on-chip region, not part of main RAM.
-    if (mapRange(kScratchpadBase, kScratchpadSize, Region::Scratchpad)) {
-        return true;
-    }
-
-    // BIOS ROM is visible through physical, cached and uncached addresses.
-    return mapRange(kBiosBase, kBiosSize, Region::Bios) ||
-           mapRange(kBiosCachedBase, kBiosSize, Region::Bios) ||
-           mapRange(kBiosUncachedBase, kBiosSize, Region::Bios);
+    mapping = {region, static_cast<std::size_t>(offset)};
+    return true;
 }
 
 const std::uint8_t* EeMemory::regionData(Region region) const noexcept {

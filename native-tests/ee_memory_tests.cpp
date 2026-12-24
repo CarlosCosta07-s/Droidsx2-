@@ -105,6 +105,56 @@ void testScratchpad() {
           "scratchpad read");
 }
 
+void testRegionEndBoundsAndAddressWrap() {
+    EeMemory memory;
+    std::uint8_t byte = 0U;
+    std::uint16_t half = 0U;
+    std::uint32_t word = 0U;
+
+    const auto ramLast = static_cast<std::uint32_t>(EeMemory::kMainRamSize - 1U);
+    check(memory.write8(ramLast, 0xA5U) &&
+              memory.read8(0x801FFFFFU, byte) && byte == 0xA5U,
+          "last byte of EE RAM remains accessible through the cached alias");
+    check(!memory.read16(ramLast, half),
+          "halfword access crossing the physical RAM end is rejected");
+    check(!memory.write32(0x81FFFFFEU, 0x12345678U),
+          "word access crossing the cached RAM alias end is rejected");
+    std::uint64_t doubleword = 0U;
+    check(!memory.read64(0xA1FFFFFCU, doubleword),
+          "wide access crossing the uncached RAM alias end is rejected");
+
+    const auto scratchLast = EeMemory::kScratchpadBase +
+        static_cast<std::uint32_t>(EeMemory::kScratchpadSize - 1U);
+    check(memory.write8(scratchLast, 0x5AU) &&
+              memory.read8(scratchLast, byte) && byte == 0x5AU,
+          "last byte of scratchpad remains accessible");
+    check(!memory.read16(scratchLast, half),
+          "scratchpad access cannot spill into the next address region");
+
+    std::vector<std::uint8_t> bios(EeMemory::kBiosSize, 0U);
+    bios.back() = 0xC3U;
+    check(memory.loadBiosBytes(bios.data(), bios.size()),
+          "load BIOS fixture for upper-window boundary tests");
+    const auto biosLast = EeMemory::kBiosBase +
+        static_cast<std::uint32_t>(EeMemory::kBiosSize - 1U);
+    check(memory.read8(biosLast, byte) && byte == 0xC3U,
+          "last byte of physical BIOS remains accessible");
+    check(memory.read8(EeMemory::kBiosCachedBase +
+                       static_cast<std::uint32_t>(EeMemory::kBiosSize - 1U), byte) &&
+              byte == 0xC3U,
+          "last byte of cached BIOS alias remains accessible");
+    check(memory.read8(EeMemory::kBiosUncachedBase +
+                       static_cast<std::uint32_t>(EeMemory::kBiosSize - 1U), byte) &&
+              byte == 0xC3U,
+          "last byte of uncached BIOS alias remains accessible");
+    check(!memory.read32(EeMemory::kBiosUncachedBase +
+                         static_cast<std::uint32_t>(EeMemory::kBiosSize - 2U), word),
+          "word access crossing uncached BIOS end is rejected");
+
+    check(!memory.read32(0xFFFFFFFCU, word),
+          "address-space wraparound cannot alias into a valid memory region");
+}
+
 void testBiosReadOnlyAliases() {
     EeMemory memory;
     std::vector<std::uint8_t> bios(EeMemory::kBiosSize, 0U);
@@ -422,6 +472,7 @@ int main() {
     testRamAliasesAndWidths();
     testCodePageGenerations();
     testScratchpad();
+    testRegionEndBoundsAndAddressWrap();
     testBiosReadOnlyAliases();
     testSystemLifecycle();
     testTlbBasicTranslationAndAsid();
