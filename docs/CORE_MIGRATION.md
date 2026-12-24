@@ -177,3 +177,6 @@ Primeiro equivalência e estabilidade; depois otimização. Benchmarks devem usa
 
 
 - [x] Migrar `PLZCW` para a ALU própria. O helper conta as cópias consecutivas do bit de sinal depois do bit original, mantendo o comportamento do backend de referência (`CountLeadingSignBits - 1`). Os testes cobrem zero, -1, limites de sinal, bits isolados e 65.536 palavras pseudoaleatórias determinísticas. A substituição preserva a entrada de opcode e o armazenamento dos dois words do registrador vetorial.
+
+
+- [x] Migrar as operações lógicas MMI `PAND`, `POR`, `PXOR` e `PNOR` para helpers de 64 bits na ALU própria. O opcode continua gravando os dois words de 64 bits do registrador de 128 bits e mantém a regra de destino zero do backend. Os testes comparam padrões extremos/alternados e 65.536 pares determinísticos de qwords com as operações de referência.

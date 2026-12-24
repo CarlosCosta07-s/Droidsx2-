@@ -75,3 +75,8 @@ A etapa mais recente também redireciona os helpers `PMINW` e `PMINH` para a ALU
 ## Próxima etapa MMI: PLZCW
 
 O helper de contagem de bits de sinal de `PLZCW` passou a pertencer à ALU Droidsx2. A rotina tem um caso explícito para sequência normalizada zero e mantém o resultado entre 0 e 31. A cobertura nativa compara os resultados com um modelo independente em valores de fronteira, padrões one-hot e uma varredura pseudoaleatória determinística. A alteração reduz mais uma dependência aritmética do helper upstream, mas não altera por si só o backend de gameplay nem comprova ganho de FPS.
+
+
+## Migração das operações lógicas MMI
+
+Os quatro helpers de lógica packed `PAND`, `POR`, `PXOR` e `PNOR` agora chamam a ALU própria para cada metade de 64 bits do GPR de 128 bits. A estrutura externa da instrução permanece no backend de referência. A mudança melhora a propriedade do código aritmético/lógico, mas não é uma otimização de desempenho medida e não muda o backend que executa os jogos.

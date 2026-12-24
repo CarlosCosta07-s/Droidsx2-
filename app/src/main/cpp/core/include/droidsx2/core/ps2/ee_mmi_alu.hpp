@@ -49,6 +49,26 @@ public:
         return leadingZeros - 1U;
     }
 
+    static constexpr std::uint64_t bitwiseAnd64(
+        std::uint64_t lhs, std::uint64_t rhs) noexcept {
+        return lhs & rhs;
+    }
+
+    static constexpr std::uint64_t bitwiseOr64(
+        std::uint64_t lhs, std::uint64_t rhs) noexcept {
+        return lhs | rhs;
+    }
+
+    static constexpr std::uint64_t bitwiseXor64(
+        std::uint64_t lhs, std::uint64_t rhs) noexcept {
+        return lhs ^ rhs;
+    }
+
+    static constexpr std::uint64_t bitwiseNor64(
+        std::uint64_t lhs, std::uint64_t rhs) noexcept {
+        return ~(lhs | rhs);
+    }
+
     static constexpr std::uint32_t addSaturatingSignedWord(
         std::uint32_t lhs, std::uint32_t rhs) noexcept {
         const std::uint32_t result = lhs + rhs;

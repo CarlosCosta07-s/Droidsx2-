@@ -55,6 +55,41 @@ void leadingSignWordOperation() {
     check(matches, "PLZCW matches the sign-run reference for edge, one-hot and 65,536 deterministic words");
 }
 
+void bitwiseOperations() {
+    using droidsx2::core::ps2::EeMmiAlu;
+    constexpr std::uint64_t probes[] = {
+        0x0000000000000000ULL, 0xFFFFFFFFFFFFFFFFULL,
+        0xAAAAAAAAAAAAAAAAULL, 0x5555555555555555ULL,
+        0xFFFFFFFF00000000ULL, 0x00000000FFFFFFFFULL,
+        0x8000000000000000ULL, 0x0000000000000001ULL,
+        0x0123456789ABCDEFULL, 0xFEDCBA9876543210ULL
+    };
+
+    bool matches = true;
+    for (const auto lhs : probes) {
+        for (const auto rhs : probes) {
+            matches &= EeMmiAlu::bitwiseAnd64(lhs, rhs) == (lhs & rhs);
+            matches &= EeMmiAlu::bitwiseOr64(lhs, rhs) == (lhs | rhs);
+            matches &= EeMmiAlu::bitwiseXor64(lhs, rhs) == (lhs ^ rhs);
+            matches &= EeMmiAlu::bitwiseNor64(lhs, rhs) == ~(lhs | rhs);
+        }
+    }
+
+    // Deterministic 64-bit input sweep validates both halves of each GPR lane.
+    std::uint64_t state = 0x9E3779B97F4A7C15ULL;
+    for (unsigned int sample = 0U; sample < 65536U; ++sample) {
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        const std::uint64_t lhs = state;
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        const std::uint64_t rhs = state;
+        matches &= EeMmiAlu::bitwiseAnd64(lhs, rhs) == (lhs & rhs);
+        matches &= EeMmiAlu::bitwiseOr64(lhs, rhs) == (lhs | rhs);
+        matches &= EeMmiAlu::bitwiseXor64(lhs, rhs) == (lhs ^ rhs);
+        matches &= EeMmiAlu::bitwiseNor64(lhs, rhs) == ~(lhs | rhs);
+    }
+    check(matches, "PAND/POR/PXOR/PNOR match bitwise reference over edge patterns and 65,536 deterministic qword pairs");
+}
+
 void wordOperations() {
     using droidsx2::core::ps2::EeMmiAlu;
     check(EeMmiAlu::equalWordMask(0xFFFFFFFFU, 0xFFFFFFFFU) == 0xFFFFFFFFU,
@@ -280,6 +315,7 @@ void halfwordOperations() {
 } // namespace
 
 int main() {
+    bitwiseOperations();
     wordOperations();
     leadingSignWordOperation();
     halfwordOperations();
