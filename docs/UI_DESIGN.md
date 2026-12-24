@@ -75,3 +75,8 @@ de vídeo ao girar.
 O HUD de partida inicia em modo compacto, mostrando FPS e um acionador de detalhes. A expansão exibe as métricas nativas de EE/IOP/VU, GS/GPU, tempo médio de quadro, velocidade e estado térmico. A captura de clocks permanece explícita e manual, para não consultar sysfs durante o gameplay.
 
 A categoria **Desempenho** reúne o modo sustentado Android e o ADPF, com explicação de que ambos são pedidos ao sistema e não garantem velocidade adicional. BIOS, armazenamento e diagnóstico do núcleo permanecem na categoria Sistema.
+
+
+## Edição segura dos controles — 24/12/2026
+
+O editor de controles permite restaurar somente o grupo selecionado, sem alterar as posições dos demais grupos. A ação restaura posição, tamanho e opacidade ao padrão do perfil atual, preservando a visibilidade definida pelo usuário. Ao selecionar um analógico, também aparece uma ação separada para zerar zona morta, sensibilidade e correção do centro. A restauração geral do layout continua disponível.

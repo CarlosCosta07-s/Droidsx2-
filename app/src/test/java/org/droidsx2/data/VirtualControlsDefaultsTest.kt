@@ -63,6 +63,84 @@ class VirtualControlsDefaultsTest {
     }
 
     @Test
+    fun resettingOneGroupPreservesEveryOtherGroupAndItsVisibility() {
+        val defaults = VirtualControlsDefaults.create()
+        val custom = defaults.copy(
+            profile = VirtualControlsProfile.CUSTOM,
+            placements = defaults.placements + mapOf(
+                VirtualControlGroup.LEFT_STICK to defaults.placements
+                    .getValue(VirtualControlGroup.LEFT_STICK)
+                    .copy(x = 0.34f, y = 0.42f, scale = 1.30f, opacity = 0.40f),
+                VirtualControlGroup.RIGHT_STICK to defaults.placements
+                    .getValue(VirtualControlGroup.RIGHT_STICK)
+                    .copy(x = 0.74f, visible = false)
+            )
+        )
+
+        val reset = VirtualControlsDefaults.resetGroupPlacement(
+            custom,
+            VirtualControlGroup.LEFT_STICK
+        )
+        val resetLeft = reset.placements.getValue(VirtualControlGroup.LEFT_STICK)
+        val untouchedRight = reset.placements.getValue(VirtualControlGroup.RIGHT_STICK)
+
+        assertEquals(VirtualControlsProfile.CUSTOM, reset.profile)
+        assertEquals(
+            defaults.placements.getValue(VirtualControlGroup.LEFT_STICK).x,
+            resetLeft.x,
+            0.0001f
+        )
+        assertEquals(
+            defaults.placements.getValue(VirtualControlGroup.LEFT_STICK).y,
+            resetLeft.y,
+            0.0001f
+        )
+        assertEquals(
+            defaults.placements.getValue(VirtualControlGroup.LEFT_STICK).scale,
+            resetLeft.scale,
+            0.0001f
+        )
+        assertEquals(
+            defaults.placements.getValue(VirtualControlGroup.LEFT_STICK).opacity,
+            resetLeft.opacity,
+            0.0001f
+        )
+        assertTrue(resetLeft.visible)
+        assertEquals(0.74f, untouchedRight.x, 0.0001f)
+        assertFalse(untouchedRight.visible)
+        assertEquals(
+            defaults.placements.getValue(VirtualControlGroup.DPAD),
+            reset.placements.getValue(VirtualControlGroup.DPAD)
+        )
+    }
+
+    @Test
+    fun resettingHiddenGroupDoesNotMakeItVisible() {
+        val defaults = VirtualControlsDefaults.create()
+        val hidden = VirtualControlsDefaults.updatePlacement(
+            defaults,
+            VirtualControlGroup.RIGHT_STICK,
+            defaults.placements.getValue(VirtualControlGroup.RIGHT_STICK).copy(
+                visible = false,
+                x = 0.81f
+            )
+        )
+
+        val reset = VirtualControlsDefaults.resetGroupPlacement(
+            hidden,
+            VirtualControlGroup.RIGHT_STICK
+        )
+        val right = reset.placements.getValue(VirtualControlGroup.RIGHT_STICK)
+
+        assertFalse(right.visible)
+        assertEquals(
+            defaults.placements.getValue(VirtualControlGroup.RIGHT_STICK).x,
+            right.x,
+            0.0001f
+        )
+    }
+
+    @Test
     fun visibilityShortcutReenablesBothSticksAndPreservesTheirLayout() {
         val defaults = VirtualControlsDefaults.create()
         val original = defaults.copy(

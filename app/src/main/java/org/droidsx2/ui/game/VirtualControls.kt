@@ -1077,6 +1077,35 @@ fun VirtualControlsEditorScreen(
 
                 Spacer(Modifier.height(8.dp))
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Ps2PillButton(
+                        "RESTAURAR GRUPO",
+                        onClick = {
+                            onSettingsChange(
+                                VirtualControlsDefaults.resetGroupPlacement(
+                                    settings,
+                                    selectedGroup
+                                )
+                            )
+                        },
+                        modifier = Modifier.weight(1f),
+                        primary = false
+                    )
+                    selectedStickSettings?.let {
+                        Ps2PillButton(
+                            "ZERAR ANALÓGICO",
+                            onClick = {
+                                updateSelectedStickSettings(AnalogStickSettings())
+                            },
+                            modifier = Modifier.weight(1f),
+                            primary = false
+                        )
+                    }
+                }
+
                 Ps2PillButton(
                     "RESTAURAR LAYOUT",
                     onClick = {

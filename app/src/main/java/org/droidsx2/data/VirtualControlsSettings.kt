@@ -122,6 +122,23 @@ object VirtualControlsDefaults {
      * positions, sizes, or opacity. This also repairs layouts where one stick
      * was accidentally hidden in the editor.
      */
+    /**
+     * Restores only one control group's position, scale and opacity. Visibility
+     * is kept as the user set it, and every other group's placement is untouched.
+     */
+    fun resetGroupPlacement(
+        current: VirtualControlsSettings,
+        group: VirtualControlGroup
+    ): VirtualControlsSettings {
+        val defaults = placements(current.profile).getValue(group)
+        val currentPlacement = current.placements[group] ?: defaults
+        return updatePlacement(
+            current,
+            group,
+            defaults.copy(visible = currentPlacement.visible)
+        )
+    }
+
     fun setAnalogSticksVisible(
         current: VirtualControlsSettings,
         visible: Boolean
