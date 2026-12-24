@@ -52,6 +52,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.droidsx2.engine.AndroidRumbleFeedback
 import org.droidsx2.engine.AndroidPerformanceSnapshot
+import kr.co.iefriends.pcsx2.NativeApp
 import org.droidsx2.engine.AndroidPowerSnapshot
 import org.droidsx2.engine.AndroidPerformancePolicy
 import org.droidsx2.engine.NativeEmulationSurface
@@ -269,18 +270,28 @@ private fun PerformanceHud(
     var performanceSnapshot by remember {
         mutableStateOf<AndroidPerformanceSnapshot?>(null)
     }
+    var fps by remember { mutableStateOf<Float?>(null) }
     var expanded by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    // The collapsed HUD needs only one float. Avoid building and parsing the
+    // full native JSON snapshot until the user opens the detailed telemetry.
+    LaunchedEffect(expanded) {
         while (true) {
-            performanceSnapshot = AndroidPerformanceSnapshot.read()
+            if (expanded) {
+                val snapshot = AndroidPerformanceSnapshot.read()
+                performanceSnapshot = snapshot
+                fps = snapshot?.fps ?: readLightweightFps()
+            } else {
+                performanceSnapshot = null
+                fps = readLightweightFps()
+            }
             delay(1000)
         }
     }
 
     val metrics = performanceSnapshot
-    val fpsLabel = metrics?.let {
-        "FPS: ${String.format(Locale.US, "%.1f", it.fps)}"
+    val fpsLabel = fps?.let {
+        "FPS: ${String.format(Locale.US, "%.1f", it)}"
     } ?: "FPS: --"
 
     Column(
@@ -358,6 +369,10 @@ private fun PerformanceHud(
         }
     }
 }
+
+private fun readLightweightFps(): Float? = runCatching {
+    NativeApp.getFPS().takeIf { it.isFinite() && it >= 0f }
+}.getOrNull()
 
 private fun Float.asPercent(): String =
     if (isFinite() && this >= 0f) String.format(Locale.US, "%.0f%%", this) else "--"

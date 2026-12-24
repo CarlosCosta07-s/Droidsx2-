@@ -55,3 +55,8 @@ A regra permanece: primeiro paridade e estabilidade; depois desempenho medido. N
 - As opções Android de desempenho sustentado e ADPF foram movidas para uma categoria dedicada de Desempenho, separada da configuração do sistema/BIOS.
 - A correção de build do arquivo de patches usa `Directory.file(...).asFile`; não usa `.get()` sobre o `RegularFile`. O CI atual em `fb62cb5` concluiu testes e build com sucesso.
 - O núcleo próprio recebeu migração de helpers MMI para `PADDW/PSUBW`, `PCGTW/PMAXW`, `PADDH/PSUBH`, `PCGTH/PMAXH` e `PADDSW/PSUBSW`. Isso reduz duplicação da aritmética no runtime, mantendo GPR e dispatch no host; ainda requer validação diferencial com jogos.
+
+
+## HUD de telemetria — amostragem seletiva (24/12/2026)
+
+Quando o HUD está recolhido, a interface consulta somente o getter nativo de FPS (float) e não constrói nem converte o JSON completo de métricas. Ao expandir, volta a ler o snapshot EE/IOP/VU/GS/GPU e frame time uma vez por segundo. A mudança reduz JNI/string allocation e parsing enquanto o HUD está compacto; não altera o agendamento das threads de emulação nem promete aumento de FPS.
