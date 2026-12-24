@@ -64,6 +64,7 @@ import org.droidsx2.ui.theme.Ps2Fonts
 import java.io.File
 import java.util.Locale
 import kotlin.math.PI
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Tela da sessão PS2. A superfície é entregue ao host Android upstream do GS. */
@@ -290,9 +291,7 @@ private fun PerformanceHud(
     }
 
     val metrics = performanceSnapshot
-    val fpsLabel = fps?.let {
-        "FPS: ${String.format(Locale.US, "%.1f", it)}"
-    } ?: "FPS: --"
+    val fpsLabel = fps?.asFpsLabel() ?: "FPS: --"
 
     Column(
         modifier = modifier
@@ -373,6 +372,12 @@ private fun PerformanceHud(
 private fun readLightweightFps(): Float? = runCatching {
     NativeApp.getFPS().takeIf { it.isFinite() && it >= 0f }
 }.getOrNull()
+
+private fun Float.asFpsLabel(): String {
+    if (!isFinite() || this < 0f) return "FPS: --"
+    val tenths = (this * 10f).roundToInt()
+    return "FPS: ${tenths / 10}.${tenths % 10}"
+}
 
 private fun Float.asPercent(): String =
     if (isFinite() && this >= 0f) String.format(Locale.US, "%.0f%%", this) else "--"
