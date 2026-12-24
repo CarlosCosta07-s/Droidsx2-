@@ -78,6 +78,68 @@ public:
         return greaterThanSignedHalfword(lhs, rhs) ? lhs : rhs;
     }
 
+    static constexpr std::uint16_t equalHalfwordMask(
+        std::uint16_t lhs, std::uint16_t rhs) noexcept {
+        return lhs == rhs ? 0xFFFFU : 0U;
+    }
+
+    static constexpr std::uint32_t equalWordMask(
+        std::uint32_t lhs, std::uint32_t rhs) noexcept {
+        return lhs == rhs ? 0xFFFFFFFFU : 0U;
+    }
+
+    static constexpr std::uint16_t addSaturatingSignedHalfword(
+        std::uint16_t lhs, std::uint16_t rhs) noexcept {
+        const int result = signedHalfwordValue(lhs) + signedHalfwordValue(rhs);
+        return encodeSignedHalfword(clampSignedHalfword(result));
+    }
+
+    static constexpr std::uint16_t subtractSaturatingSignedHalfword(
+        std::uint16_t lhs, std::uint16_t rhs) noexcept {
+        const int result = signedHalfwordValue(lhs) - signedHalfwordValue(rhs);
+        return encodeSignedHalfword(clampSignedHalfword(result));
+    }
+
+    static constexpr std::uint16_t addSaturatingUnsignedHalfword(
+        std::uint16_t lhs, std::uint16_t rhs) noexcept {
+        const std::uint32_t result = static_cast<std::uint32_t>(lhs) + rhs;
+        return static_cast<std::uint16_t>(
+            result > 0xFFFFU ? 0xFFFFU : result);
+    }
+
+    static constexpr std::uint16_t subtractSaturatingUnsignedHalfword(
+        std::uint16_t lhs, std::uint16_t rhs) noexcept {
+        return lhs > rhs ? static_cast<std::uint16_t>(lhs - rhs) : 0U;
+    }
+
+    static constexpr std::uint32_t addSaturatingUnsignedWord(
+        std::uint32_t lhs, std::uint32_t rhs) noexcept {
+        const std::uint64_t result =
+            static_cast<std::uint64_t>(lhs) + rhs;
+        return result > 0xFFFFFFFFULL
+            ? 0xFFFFFFFFU
+            : static_cast<std::uint32_t>(result);
+    }
+
+    static constexpr std::uint32_t subtractSaturatingUnsignedWord(
+        std::uint32_t lhs, std::uint32_t rhs) noexcept {
+        return lhs > rhs ? lhs - rhs : 0U;
+    }
+
+    static constexpr std::uint16_t absoluteSaturatingHalfword(
+        std::uint16_t value) noexcept {
+        if (value == 0x8000U) return 0x7FFFU;
+        return (value & 0x8000U) != 0U
+            ? static_cast<std::uint16_t>(0U - value)
+            : value;
+    }
+
+    static constexpr std::uint32_t absoluteSaturatingWord(
+        std::uint32_t value) noexcept {
+        if (value == 0x80000000U) return 0x7FFFFFFFU;
+        return (value & 0x80000000U) != 0U ? 0U - value : value;
+    }
+
     static constexpr std::uint8_t addByte(
         std::uint8_t lhs, std::uint8_t rhs) noexcept {
         return static_cast<std::uint8_t>(
@@ -126,6 +188,20 @@ public:
     }
 
 private:
+    static constexpr int signedHalfwordValue(std::uint16_t value) noexcept {
+        return (value & 0x8000U) != 0U
+            ? static_cast<int>(value) - 0x10000
+            : static_cast<int>(value);
+    }
+
+    static constexpr int clampSignedHalfword(int value) noexcept {
+        return value < -32768 ? -32768 : (value > 32767 ? 32767 : value);
+    }
+
+    static constexpr std::uint16_t encodeSignedHalfword(int value) noexcept {
+        return static_cast<std::uint16_t>(value);
+    }
+
     static constexpr int signedByteValue(std::uint8_t value) noexcept {
         return (value & 0x80U) != 0U
             ? static_cast<int>(value) - 0x100

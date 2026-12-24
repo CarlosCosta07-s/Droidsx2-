@@ -165,3 +165,6 @@ Primeiro equivalência e estabilidade; depois otimização. Benchmarks devem usa
 
 
 - [x] Compartilhar as operações MMI de byte `PADDB/PSUBB`, `PCGTB/PCEQB`, `PADDSB/PSUBSB` e `PADDUB/PSUBUB` com a ALU própria, preservando o dispatch e os registradores de 128 bits do host. Os testes percorrem todos os 65.536 pares de bytes por operação e verificam wrap, comparação assinada, máscara de igualdade e saturação assinada/sem sinal. O patch CMake é separado e idempotente em relação à migração anterior de word/halfword.
+
+
+- [x] Compartilhar operações MMI de saturação assinada e sem sinal de halfword, saturação unsigned de word, máscaras de igualdade de halfword/word e absoluto saturado (PADDSH, PSUBSH, PADDUH, PSUBUH, PADDUW, PSUBUW, PCEQH, PCEQW, PABSH, PABSW) com a ALU própria. Os testes percorrem todos os valores de entrada de 16 bits para PABSH e todas as entradas contra os principais limites de saturação para operações pairwise, além dos limites de word. A migração substitui apenas os helpers por lane; wrappers e despacho permanecem intactos.

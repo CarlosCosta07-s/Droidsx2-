@@ -15,6 +15,27 @@ void check(bool ok, const char* message) {
 
 void wordOperations() {
     using droidsx2::core::ps2::EeMmiAlu;
+    check(EeMmiAlu::equalWordMask(0xFFFFFFFFU, 0xFFFFFFFFU) == 0xFFFFFFFFU,
+          "PCEQW returns an all-ones mask for equal words");
+    check(EeMmiAlu::equalWordMask(0xFFFFFFFFU, 0U) == 0U,
+          "PCEQW returns zero for unequal words");
+    check(EeMmiAlu::addSaturatingUnsignedWord(0xFFFFFFFFU, 1U) ==
+              0xFFFFFFFFU,
+          "PADDUW clamps unsigned overflow");
+    check(EeMmiAlu::addSaturatingUnsignedWord(0xFFFFFFFEU, 1U) ==
+              0xFFFFFFFFU,
+          "PADDUW reaches the exact unsigned maximum");
+    check(EeMmiAlu::subtractSaturatingUnsignedWord(0U, 1U) == 0U,
+          "PSUBUW clamps unsigned underflow");
+    check(EeMmiAlu::subtractSaturatingUnsignedWord(0xFFFFFFFFU, 1U) ==
+              0xFFFFFFFEU,
+          "PSUBUW subtracts without underflow");
+    check(EeMmiAlu::absoluteSaturatingWord(0x80000000U) == 0x7FFFFFFFU,
+          "PABSW clamps signed minimum");
+    check(EeMmiAlu::absoluteSaturatingWord(0xFFFFFFFFU) == 1U,
+          "PABSW computes absolute value for negative one");
+    check(EeMmiAlu::absoluteSaturatingWord(0x7FFFFFFFU) == 0x7FFFFFFFU,
+          "PABSW preserves positive maximum");
     check(EeMmiAlu::addWord(0xFFFFFFFFU, 1U) == 0U,
           "PADDW wraps each 32-bit lane independently");
     check(EeMmiAlu::subtractWord(0U, 1U) == 0xFFFFFFFFU,
@@ -113,6 +134,77 @@ void byteOperations() {
 
 void halfwordOperations() {
     using droidsx2::core::ps2::EeMmiAlu;
+
+    bool signedAddMatches = true;
+    bool signedSubtractMatches = true;
+    bool unsignedAddMatches = true;
+    bool unsignedSubtractMatches = true;
+    bool equalityMatches = true;
+    bool absoluteMatches = true;
+    constexpr std::uint16_t probes[] = {
+        0x0000U, 0x0001U, 0x7FFFU, 0x8000U, 0xFFFFU
+    };
+
+    for (unsigned int lhs = 0U; lhs <= 0xFFFFU; ++lhs) {
+        const auto value = static_cast<std::uint16_t>(lhs);
+        const int signedValue = lhs >= 0x8000U
+            ? static_cast<int>(lhs) - 0x10000
+            : static_cast<int>(lhs);
+        const int absoluteExpected = signedValue == -32768
+            ? 32767
+            : (signedValue < 0 ? -signedValue : signedValue);
+        absoluteMatches &=
+            EeMmiAlu::absoluteSaturatingHalfword(value) ==
+                static_cast<std::uint16_t>(absoluteExpected);
+
+        for (const auto boundary : probes) {
+            const int signedBoundary = boundary >= 0x8000U
+                ? static_cast<int>(boundary) - 0x10000
+                : static_cast<int>(boundary);
+            const int signedSum = signedValue + signedBoundary;
+            const int signedDifference = signedValue - signedBoundary;
+            const auto expectedSignedSum = static_cast<std::uint16_t>(
+                signedSum < -32768 ? -32768 :
+                (signedSum > 32767 ? 32767 : signedSum));
+            const auto expectedSignedDifference = static_cast<std::uint16_t>(
+                signedDifference < -32768 ? -32768 :
+                (signedDifference > 32767 ? 32767 : signedDifference));
+            const auto expectedUnsignedSum = static_cast<std::uint16_t>(
+                lhs + boundary > 0xFFFFU ? 0xFFFFU : lhs + boundary);
+            const auto expectedUnsignedDifference = static_cast<std::uint16_t>(
+                lhs > boundary ? lhs - boundary : 0U);
+
+            signedAddMatches &=
+                EeMmiAlu::addSaturatingSignedHalfword(value, boundary) ==
+                    expectedSignedSum;
+            signedSubtractMatches &=
+                EeMmiAlu::subtractSaturatingSignedHalfword(value, boundary) ==
+                    expectedSignedDifference;
+            unsignedAddMatches &=
+                EeMmiAlu::addSaturatingUnsignedHalfword(value, boundary) ==
+                    expectedUnsignedSum;
+            unsignedSubtractMatches &=
+                EeMmiAlu::subtractSaturatingUnsignedHalfword(value, boundary) ==
+                    expectedUnsignedDifference;
+            equalityMatches &=
+                EeMmiAlu::equalHalfwordMask(value, boundary) ==
+                    (lhs == boundary ? 0xFFFFU : 0U);
+        }
+
+        const auto different = static_cast<std::uint16_t>(value ^ 1U);
+        equalityMatches &=
+            EeMmiAlu::equalHalfwordMask(value, value) == 0xFFFFU;
+        equalityMatches &=
+            EeMmiAlu::equalHalfwordMask(value, different) == 0U;
+    }
+
+    check(signedAddMatches, "PADDSH saturates signed halfword boundary pairs");
+    check(signedSubtractMatches, "PSUBSH saturates signed halfword boundary pairs");
+    check(unsignedAddMatches, "PADDUH saturates unsigned halfword boundary pairs");
+    check(unsignedSubtractMatches, "PSUBUH saturates unsigned halfword boundary pairs");
+    check(equalityMatches, "PCEQH returns the correct equality masks");
+    check(absoluteMatches, "PABSH handles every value and clamps signed minimum");
+
     check(EeMmiAlu::addHalfword(0xFFFFU, 1U) == 0U,
           "PADDH wraps each 16-bit lane");
     check(EeMmiAlu::subtractHalfword(0U, 1U) == 0xFFFFU,
