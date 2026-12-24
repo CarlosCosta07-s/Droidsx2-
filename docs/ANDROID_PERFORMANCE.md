@@ -105,3 +105,13 @@ A tela de jogo registra `PowerManager.OnThermalStatusChangedListener` enquanto e
 ## Continuação da migração MMI: igualdade de lanes — 24/12/2026
 
 Os helpers `PCEQW` e `PCEQH` agora delegam a comparação lane a lane à ALU própria `EeMmiAlu`, preservando os masks arquiteturais (32 bits ou 16 bits todos em 1 quando iguais, zero quando diferentes). O dispatch do opcode e o armazenamento do GPR de 128 bits permanecem no backend. A cobertura de `PCEQW` compara padrões de fronteira e 65.536 pares determinísticos; `PCEQH` já possui varredura de todos os valores de halfword contra casos iguais, diferentes e de fronteira. Esta migração melhora a propriedade e a cobertura do código, mas não é evidência de aumento de FPS no gameplay Android.
+
+## Ajustes de CPU por jogo — 24/12/2026
+
+A tela de desempenho da partida agora permite salvar, por serial, a escolha de IOP Thread (Auto/Ligado/Desligado), VU1 Thread/MTVU (Auto/Ligado/Desligado) e VU1 AOT. O serial é identificado lendo um descritor da imagem escolhida (ISO/CHD compatível), sem copiar a mídia. O registro fica nas preferências privadas do Droidsx2.
+
+Na inicialização seguinte, o frontend prepara somente essas três chaves no INI `gamesettings/<serial>_<CRC>.ini`. A ponte nova é de mesclagem: carrega o INI existente e altera apenas as chaves enviadas, preservando patches, cheats e outras opções de usuário. Isso é separado do exportador completo do upstream, que regenera várias seções e não deve receber um conjunto parcial de chaves.
+
+IOP Thread permanece em Auto por padrão. Mesmo quando o usuário escolhe Ligado, o `IopThread::ResolveMode` do núcleo pode recuar para Off em hosts que não sejam ARM64, jogos PS1/arcade, replay de GS dump, breakpoints de IOP ou aparelhos sem núcleos suficientes. A escolha VU1 Thread também continua sujeita ao posicionamento e às condições do núcleo. VU1 AOT usa o padrão upstream ligado. Fonte da política: [IopThreadMode.h do ARMSX2 fixado](https://github.com/ARMSX2/ARMSX2/blob/e101b7feae6c0b0b55b8ef7121986691591e66af/pcsx2/IopThread/IopThreadMode.h) e [Settings.kt](https://github.com/ARMSX2/ARMSX2/blob/e101b7feae6c0b0b55b8ef7121986691591e66af/platforms/android/app/src/main/java/com/armsx2/config/Settings.kt).
+
+As alterações são aplicadas no próximo boot do jogo, não durante a partida atual. AutoTune continua desativado na interface Droidsx2 até que a sincronização completa dos seus registros de alterações e reversões seja integrada. Ainda não existe benchmark em aparelho físico para afirmar ganho de FPS dessas opções.

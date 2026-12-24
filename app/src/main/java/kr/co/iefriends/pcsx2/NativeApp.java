@@ -4,6 +4,7 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.net.Uri;
 import android.os.Build;
+import android.os.ParcelFileDescriptor;
 import android.content.res.AssetManager;
 import android.view.Surface;
 
@@ -142,6 +143,16 @@ public final class NativeApp {
     /** On-demand CPU/GPU clocks, thermal zones and native thread-placement snapshot. */
     public static native String getPowerSnapshot();
 
+    /** Game identity probes used by the Droidsx2 per-game settings bridge. */
+    public static native String getGameSerial();
+    private static native String getGameSerialFromFd(int fd);
+
+    /** Merge-only staged INI writer: preserves all settings this frontend does not own. */
+    public static native boolean gameIniBeginMergeStage(String serial);
+    public static native void gameIniClearStage();
+    public static native void gameIniPut(String section, String key, String value);
+    public static native boolean gameIniCommitWrite();
+
     /** Optional Android PerformanceHintManager CPU scheduling hint (API 33+). */
     public static native void setAdpfEnabled(boolean enabled);
 
@@ -202,6 +213,27 @@ public final class NativeApp {
             return source;
         } catch (IllegalArgumentException error) {
             return null;
+        }
+    }
+
+    /**
+     * Reads the PS2 serial from the user's selected media without copying the image.
+     * The native probe takes ownership of the detached descriptor and closes it.
+     */
+    public static String getGameSerialFromUri(String uriString) {
+        Context app = context;
+        if (app == null || uriString == null || uriString.isEmpty()) return "";
+        Uri source = resolveNativeMediaUri(uriString);
+        if (source == null) return "";
+        try (ParcelFileDescriptor descriptor =
+                     app.getContentResolver().openFileDescriptor(source, "r")) {
+            if (descriptor == null) return "";
+            final int detachedFd = descriptor.detachFd();
+            final String serial = getGameSerialFromFd(detachedFd);
+            return serial == null ? "" : serial.trim();
+        } catch (Exception error) {
+            android.util.Log.w("Droidsx2GameSettings", "Não foi possível identificar o serial da imagem.", error);
+            return "";
         }
     }
 

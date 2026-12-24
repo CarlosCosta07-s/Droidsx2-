@@ -53,6 +53,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.droidsx2.engine.AndroidRumbleFeedback
+import org.droidsx2.data.GamePerformanceSettings
+import org.droidsx2.data.GamePerformanceSettingsStore
 import org.droidsx2.engine.AndroidPerformanceSnapshot
 import kr.co.iefriends.pcsx2.NativeApp
 import org.droidsx2.engine.AndroidPowerSnapshot
@@ -110,6 +112,14 @@ fun GameScreen(
     val status by NativeSession.status
     val isRunning by NativeSession.isRunning
     val isSurfaceReady by NativeSession.isSurfaceReady
+    val gameSerial by NativeSession.currentGameSerial
+    val gamePerformanceSettingsStore = remember(context) {
+        GamePerformanceSettingsStore(context)
+    }
+    var gamePerformanceSettings by remember {
+        mutableStateOf(GamePerformanceSettings())
+    }
+    var showGamePerformanceSettings by remember { mutableStateOf(false) }
 
     var started by remember { mutableStateOf(false) }
     var ended by remember { mutableStateOf(false) }
@@ -118,6 +128,16 @@ fun GameScreen(
     var showPowerDiagnostics by remember { mutableStateOf(false) }
     var loadingPowerSnapshot by remember { mutableStateOf(false) }
     var powerSnapshot by remember { mutableStateOf<AndroidPowerSnapshot?>(null) }
+
+    LaunchedEffect(gameSerial) {
+        gamePerformanceSettings = if (gameSerial.isNotBlank()) {
+            withContext(Dispatchers.IO) {
+                gamePerformanceSettingsStore.load(gameSerial) ?: GamePerformanceSettings()
+            }
+        } else {
+            GamePerformanceSettings()
+        }
+    }
 
     LaunchedEffect(isSurfaceReady) {
         if (isSurfaceReady && !started) {
@@ -202,7 +222,9 @@ fun GameScreen(
             PerformanceHud(
                 modifier = Modifier.align(Alignment.TopEnd),
                 thermalStatus = thermalStatus,
-                onCapturePowerDiagnostics = { showPowerDiagnostics = true }
+                onCapturePowerDiagnostics = { showPowerDiagnostics = true },
+                onEditGamePerformance = { showGamePerformanceSettings = true },
+                gamePerformanceAvailable = gameSerial.isNotBlank()
             )
         }
 
@@ -229,6 +251,18 @@ fun GameScreen(
                     TextButton(onClick = { showPowerDiagnostics = false }) {
                         Text("FECHAR")
                     }
+                }
+            )
+        }
+
+        if (showGamePerformanceSettings && gameSerial.isNotBlank()) {
+            GamePerformanceSettingsDialog(
+                initialSettings = gamePerformanceSettings,
+                onDismiss = { showGamePerformanceSettings = false },
+                onSave = { settings ->
+                    gamePerformanceSettingsStore.save(gameSerial, settings)
+                    gamePerformanceSettings = settings
+                    showGamePerformanceSettings = false
                 }
             )
         }
@@ -271,7 +305,9 @@ fun GameScreen(
 private fun PerformanceHud(
     modifier: Modifier = Modifier,
     thermalStatus: Int?,
-    onCapturePowerDiagnostics: () -> Unit
+    onCapturePowerDiagnostics: () -> Unit,
+    onEditGamePerformance: () -> Unit,
+    gamePerformanceAvailable: Boolean
 ) {
     var performanceSnapshot by remember {
         mutableStateOf<AndroidPerformanceSnapshot?>(null)
@@ -366,6 +402,20 @@ private fun PerformanceHud(
                     text = "CAPTURAR CLOCKS / TEMPERATURAS",
                     modifier = Modifier.clickable(onClick = onCapturePowerDiagnostics),
                     color = Ps2Colors.Cyan,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = if (gamePerformanceAvailable) {
+                        "OTIMIZAÇÕES DESTE JOGO"
+                    } else {
+                        "OPÇÕES POR JOGO INDISPONÍVEIS"
+                    },
+                    modifier = Modifier.clickable(
+                        enabled = gamePerformanceAvailable,
+                        onClick = onEditGamePerformance
+                    ),
+                    color = if (gamePerformanceAvailable) Ps2Colors.Cyan else Ps2Colors.TextMuted,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.SemiBold
                 )

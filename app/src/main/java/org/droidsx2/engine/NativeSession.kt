@@ -8,6 +8,7 @@ import android.os.Looper
 import android.util.Log
 import androidx.compose.runtime.mutableStateOf
 import org.droidsx2.data.GameMediaSupport
+import org.droidsx2.data.GamePerformanceSettingsStore
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -28,6 +29,7 @@ object NativeSession {
     val isRunning = mutableStateOf(false)
     val isPaused = mutableStateOf(false)
     val isSurfaceReady = mutableStateOf(false)
+    val currentGameSerial = mutableStateOf("")
 
     private val importWorker = Executors.newSingleThreadExecutor { task ->
         Thread(task, "Droidsx2-FileImport").apply { isDaemon = true }
@@ -118,6 +120,7 @@ object NativeSession {
             status.value = "Preparando o núcleo Android/ARM64..."
             isRunning.value = true
             isPaused.value = false
+            currentGameSerial.value = ""
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {
             markSessionStarting()
@@ -161,6 +164,40 @@ object NativeSession {
                 if (stopRequested.get()) {
                     throw NativeStartupCancelledException()
                 }
+
+                // Resolve the serial on the file-import worker. The FD probe handles ISO/CHD
+                // without copying the image; unknown formats simply keep core defaults.
+                NativeApp.gameIniClearStage()
+                val selectedSerial = gameUri?.takeIf { it.isNotBlank() }?.let { uri ->
+                    runCatching { NativeApp.getGameSerialFromUri(uri) }
+                        .onFailure { Log.w(TAG, "Não foi possível identificar o serial do jogo.", it) }
+                        .getOrDefault("")
+                }.orEmpty()
+                if (selectedSerial.isNotBlank()) {
+                    val gameSettings = runCatching {
+                        GamePerformanceSettingsStore(app).load(selectedSerial)
+                    }.onFailure {
+                        Log.w(TAG, "Não foi possível ler as otimizações salvas para este jogo.", it)
+                    }.getOrNull()
+                    if (gameSettings != null) {
+                        runCatching {
+                            if (!NativeApp.gameIniBeginMergeStage(selectedSerial)) {
+                                throw IOException("O núcleo recusou preparar o INI específico do jogo.")
+                            }
+                            gameSettings.toIniEntries().forEach { entry ->
+                                NativeApp.gameIniPut(entry.section, entry.key, entry.value)
+                            }
+                            if (!NativeApp.gameIniCommitWrite()) {
+                                throw IOException("Não foi possível preparar as opções para a próxima inicialização.")
+                            }
+                            Log.i(TAG, "Opções de desempenho preparadas para $selectedSerial.")
+                        }.onFailure { error ->
+                            NativeApp.gameIniClearStage()
+                            Log.w(TAG, "As opções por jogo não foram aplicadas; usando o perfil padrão.", error)
+                        }
+                    }
+                }
+                mainHandler.post { currentGameSerial.value = selectedSerial }
 
                 // PCSX2/ARMSX2 accepts Android content:// URIs through the
                 // openContentUri callback supplied by NativeApp. An empty path
@@ -226,6 +263,8 @@ object NativeSession {
     }
 
     private fun finishSession(message: String) {
+        runCatching { NativeApp.gameIniClearStage() }
+            .onFailure { Log.w(TAG, "Falha ao limpar opções pendentes do jogo.", it) }
         mainHandler.post {
             // Native rumble uses a repeating Android waveform. Always stop it when
             // the VM exits, including boot failures where no final zero-motor event
@@ -234,6 +273,7 @@ object NativeSession {
             status.value = message
             isRunning.value = false
             isPaused.value = false
+            currentGameSerial.value = ""
             operationActive.set(false)
             stopRequested.set(false)
         }
