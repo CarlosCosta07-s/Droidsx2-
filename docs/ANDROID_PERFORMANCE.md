@@ -80,3 +80,8 @@ O helper de contagem de bits de sinal de `PLZCW` passou a pertencer à ALU Droid
 ## Migração das operações lógicas MMI
 
 Os quatro helpers de lógica packed `PAND`, `POR`, `PXOR` e `PNOR` agora chamam a ALU própria para cada metade de 64 bits do GPR de 128 bits. A estrutura externa da instrução permanece no backend de referência. A mudança melhora a propriedade do código aritmético/lógico, mas não é uma otimização de desempenho medida e não muda o backend que executa os jogos.
+
+
+## Migração de permutações MMI
+
+Os helpers `PEXCH` e `PEXEH` agora usam permutadores próprios de halfword por metade de 64 bits. A cópia de origem é preservada calculando low/high antes de escrever o destino, inclusive quando os registradores se sobrepõem. A cobertura compara cada posição de lane com uma implementação de referência e percorre 65.536 padrões de entrada. Isso consolida propriedade do código, não constitui ainda evidência de aceleração no gameplay.

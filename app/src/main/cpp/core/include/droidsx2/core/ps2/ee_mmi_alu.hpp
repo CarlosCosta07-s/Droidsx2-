@@ -69,6 +69,22 @@ public:
         return ~(lhs | rhs);
     }
 
+    // PEXCH lane order: [0, 2, 1, 3] within each 64-bit half.
+    static constexpr std::uint64_t exchangeMiddleHalfwords64(
+        std::uint64_t value) noexcept {
+        return (value & 0xFFFF00000000FFFFULL) |
+               ((value & 0x00000000FFFF0000ULL) << 16U) |
+               ((value & 0x0000FFFF00000000ULL) >> 16U);
+    }
+
+    // PEXEH lane order: [2, 1, 0, 3] within each 64-bit half.
+    static constexpr std::uint64_t exchangeOuterHalfwords64(
+        std::uint64_t value) noexcept {
+        return (value & 0xFFFF0000FFFF0000ULL) |
+               ((value & 0x0000FFFF00000000ULL) >> 32U) |
+               ((value & 0x000000000000FFFFULL) << 32U);
+    }
+
     static constexpr std::uint32_t addSaturatingSignedWord(
         std::uint32_t lhs, std::uint32_t rhs) noexcept {
         const std::uint32_t result = lhs + rhs;

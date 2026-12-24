@@ -55,6 +55,58 @@ void leadingSignWordOperation() {
     check(matches, "PLZCW matches the sign-run reference for edge, one-hot and 65,536 deterministic words");
 }
 
+std::uint64_t referenceHalfwordShuffle(
+    std::uint64_t value, unsigned int lane0, unsigned int lane1,
+    unsigned int lane2, unsigned int lane3) {
+    const unsigned int sourceLanes[] = {lane0, lane1, lane2, lane3};
+    std::uint64_t result = 0U;
+    for (unsigned int outputLane = 0U; outputLane < 4U; ++outputLane) {
+        const std::uint64_t lane =
+            (value >> (sourceLanes[outputLane] * 16U)) & 0xFFFFULL;
+        result |= lane << (outputLane * 16U);
+    }
+    return result;
+}
+
+void halfwordShuffleOperations() {
+    using droidsx2::core::ps2::EeMmiAlu;
+    constexpr std::uint64_t probes[] = {
+        0x0000000000000000ULL, 0xFFFFFFFFFFFFFFFFULL,
+        0x0001000200030004ULL, 0xFFF080007FFF0001ULL,
+        0xAAAAAAAAAAAAAAAAULL, 0x5555555555555555ULL,
+        0x0123456789ABCDEFULL, 0xFEDCBA9876543210ULL
+    };
+
+    bool matches = true;
+    for (const auto value : probes) {
+        matches &= EeMmiAlu::exchangeMiddleHalfwords64(value) ==
+            referenceHalfwordShuffle(value, 0U, 2U, 1U, 3U);
+        matches &= EeMmiAlu::exchangeOuterHalfwords64(value) ==
+            referenceHalfwordShuffle(value, 2U, 1U, 0U, 3U);
+    }
+
+    // Every halfword lane is tested independently, including every bit position.
+    for (unsigned int lane = 0U; lane < 4U; ++lane) {
+        for (unsigned int bit = 0U; bit < 16U; ++bit) {
+            const std::uint64_t value = 1ULL << (lane * 16U + bit);
+            matches &= EeMmiAlu::exchangeMiddleHalfwords64(value) ==
+                referenceHalfwordShuffle(value, 0U, 2U, 1U, 3U);
+            matches &= EeMmiAlu::exchangeOuterHalfwords64(value) ==
+                referenceHalfwordShuffle(value, 2U, 1U, 0U, 3U);
+        }
+    }
+
+    std::uint64_t state = 0xD1B54A32D192ED03ULL;
+    for (unsigned int sample = 0U; sample < 65536U; ++sample) {
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        matches &= EeMmiAlu::exchangeMiddleHalfwords64(state) ==
+            referenceHalfwordShuffle(state, 0U, 2U, 1U, 3U);
+        matches &= EeMmiAlu::exchangeOuterHalfwords64(state) ==
+            referenceHalfwordShuffle(state, 2U, 1U, 0U, 3U);
+    }
+    check(matches, "PEXCH/PEXEH match independent halfword-lane reference for edge, single-bit and 65,536 deterministic qwords");
+}
+
 void bitwiseOperations() {
     using droidsx2::core::ps2::EeMmiAlu;
     constexpr std::uint64_t probes[] = {
@@ -315,6 +367,7 @@ void halfwordOperations() {
 } // namespace
 
 int main() {
+    halfwordShuffleOperations();
     bitwiseOperations();
     wordOperations();
     leadingSignWordOperation();
