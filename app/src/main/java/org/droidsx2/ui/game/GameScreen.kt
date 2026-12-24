@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -79,6 +80,7 @@ fun GameScreen(
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
+    val lifecycleOwner = context as? LifecycleOwner
     val sustainedPerformanceEnabled = remember(context) {
         context.applicationContext
             .getSharedPreferences("droidsx2", android.content.Context.MODE_PRIVATE)
@@ -155,7 +157,7 @@ fun GameScreen(
     LaunchedEffect(isRunning, sustainedPerformanceEnabled, sustainedPerformanceSupported, thermalStatus) {
         val shouldEnable = AndroidPerformancePolicy.shouldEnableSustainedMode(
             sessionRunning = isRunning,
-            activityResumed = activity?.lifecycle?.currentState
+            activityResumed = lifecycleOwner?.lifecycle?.currentState
                 ?.isAtLeast(Lifecycle.State.RESUMED) == true,
             userEnabled = sustainedPerformanceEnabled,
             deviceSupported = sustainedPerformanceSupported,
