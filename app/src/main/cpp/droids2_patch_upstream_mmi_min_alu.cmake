@@ -26,7 +26,7 @@ function(_droids2_replace_mmi_min_helper SOURCE_VARIABLE START_ANCHOR NEW_FUNCTI
         message(FATAL_ERROR "Droidsx2 MMI minimum migration: pinned ${LABEL} start changed.")
     endif()
     string(SUBSTRING "${_source}" ${_start} -1 _function_tail)
-    string(FIND "${_function_tail}" "\\n}" _relative_end)
+    string(FIND "${_function_tail}" "\n}" _relative_end)
     if(_relative_end EQUAL -1)
         message(FATAL_ERROR "Droidsx2 MMI minimum migration: pinned ${LABEL} end changed.")
     endif()
