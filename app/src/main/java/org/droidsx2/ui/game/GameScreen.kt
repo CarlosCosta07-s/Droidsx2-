@@ -109,6 +109,7 @@ fun GameScreen(
     var exitWhenStopped by remember { mutableStateOf(false) }
     var controlsVisible by remember(virtualControls.enabled) { mutableStateOf(virtualControls.enabled) }
     var performanceSnapshot by remember { mutableStateOf<AndroidPerformanceSnapshot?>(null) }
+    var performanceHudExpanded by remember { mutableStateOf(false) }
     var showPowerDiagnostics by remember { mutableStateOf(false) }
     var loadingPowerSnapshot by remember { mutableStateOf(false) }
     var powerSnapshot by remember { mutableStateOf<AndroidPowerSnapshot?>(null) }
@@ -212,53 +213,76 @@ fun GameScreen(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 12.dp, end = 14.dp)
-                    .background(Color.Black.copy(alpha = 0.58f), RoundedCornerShape(9.dp))
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 11.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Text(
-                    text = fpsLabel,
-                    color = Color(0xFF55E36F),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "EE ${metrics?.eePercent?.asPercent() ?: "--"}  ·  " +
-                        "IOP ${metrics?.iopPercent?.asPercent() ?: "--"}  ·  " +
-                        "VU ${metrics?.vuPercent?.asPercent() ?: "--"}",
-                    color = Color.White.copy(alpha = 0.88f),
-                    fontSize = 9.sp
-                )
-                Text(
-                    text = "GS ${metrics?.gsPercent?.asPercent() ?: "--"}  ·  " +
-                        "GS bk ${metrics?.gsBackPercent?.asPercent() ?: "--"}  ·  " +
-                        "GPU ${metrics?.gpuPercent?.asPercent() ?: "--"}",
-                    color = Color.White.copy(alpha = 0.82f),
-                    fontSize = 9.sp
-                )
-                Text(
-                    text = "${metrics?.averageFrameTimeMs?.asMilliseconds() ?: "--"} ms  ·  " +
-                        "${metrics?.speedPercent?.asPercent() ?: "--"} speed",
-                    color = Color.White.copy(alpha = 0.76f),
-                    fontSize = 9.sp
-                )
-                Text(
-                    text = "TÉRMICO: ${thermalStatus?.toThermalLabel() ?: "INDISPONÍVEL"}",
-                    color = if ((thermalStatus ?: 0) >= PowerManager.THERMAL_STATUS_SEVERE) {
-                        Color(0xFFFF8A65)
-                    } else {
-                        Color.White.copy(alpha = 0.68f)
-                    },
-                    fontSize = 9.sp
-                )
-                Text(
-                    text = "CAPTURAR CLOCKS / TEMPERATURAS",
-                    modifier = Modifier.clickable { showPowerDiagnostics = true },
-                    color = Ps2Colors.Cyan,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(7.dp))
+                        .clickable { performanceHudExpanded = !performanceHudExpanded }
+                        .padding(horizontal = 2.dp, vertical = 1.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = fpsLabel,
+                        color = Color(0xFF55E36F),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (performanceHudExpanded) "MENOS  ▴" else "DETALHES  ▾",
+                        color = Color.White.copy(alpha = 0.76f),
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                if (performanceHudExpanded) {
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = "EE ${metrics?.eePercent?.asPercent() ?: "--"}  ·  " +
+                                "IOP ${metrics?.iopPercent?.asPercent() ?: "--"}  ·  " +
+                                "VU ${metrics?.vuPercent?.asPercent() ?: "--"}",
+                            color = Color.White.copy(alpha = 0.90f),
+                            fontSize = 10.sp
+                        )
+                        Text(
+                            text = "GS ${metrics?.gsPercent?.asPercent() ?: "--"}  ·  " +
+                                "GS bk ${metrics?.gsBackPercent?.asPercent() ?: "--"}  ·  " +
+                                "GPU ${metrics?.gpuPercent?.asPercent() ?: "--"}",
+                            color = Color.White.copy(alpha = 0.84f),
+                            fontSize = 10.sp
+                        )
+                        Text(
+                            text = "${metrics?.averageFrameTimeMs?.asMilliseconds() ?: "--"} ms  ·  " +
+                                "${metrics?.speedPercent?.asPercent() ?: "--"} speed",
+                            color = Color.White.copy(alpha = 0.80f),
+                            fontSize = 10.sp
+                        )
+                        Text(
+                            text = "TÉRMICO: ${thermalStatus?.toThermalLabel() ?: "INDISPONÍVEL"}",
+                            color = if ((thermalStatus ?: 0) >= PowerManager.THERMAL_STATUS_SEVERE) {
+                                Color(0xFFFF8A65)
+                            } else {
+                                Color.White.copy(alpha = 0.72f)
+                            },
+                            fontSize = 9.sp
+                        )
+                        Text(
+                            text = "CAPTURAR CLOCKS / TEMPERATURAS",
+                            modifier = Modifier.clickable { showPowerDiagnostics = true },
+                            color = Ps2Colors.Cyan,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
             }
         }
 

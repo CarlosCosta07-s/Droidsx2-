@@ -49,9 +49,10 @@ import java.io.File
 
 private enum class SettingsCategory(val label: String, val symbol: PsSymbol) {
     System("SISTEMA", PsSymbol.Square),
-    Intro("ABERTURA", PsSymbol.Triangle),
+    Performance("DESEMPENHO", PsSymbol.Triangle),
     Controls("CONTROLES", PsSymbol.Cross),
-    About("SOBRE", PsSymbol.Circle)
+    Intro("ABERTURA", PsSymbol.Circle),
+    About("SOBRE", PsSymbol.Square)
 }
 
 /**
@@ -171,6 +172,9 @@ fun SettingsScreen(
                         }
                     }
                     item { SettingCard(title = "Hardware do aparelho", value = deviceProfileSummary) }
+                }
+
+                SettingsCategory.Performance -> {
                     item {
                         SettingCard(
                             title = "Desempenho sustentado para sessões longas",
@@ -215,6 +219,13 @@ fun SettingsScreen(
                             )
                         }
                     }
+                    item {
+                        SettingCard(
+                            title = "Como avaliar as opções",
+                            value = "Compare uma alteração por vez na mesma cena e nas mesmas condições térmicas. Essas opções solicitam políticas do Android; não aumentam a velocidade de emulação de forma garantida."
+                        )
+                    }
+                }
                 }
 
                 SettingsCategory.Intro -> {

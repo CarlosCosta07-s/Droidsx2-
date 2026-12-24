@@ -46,3 +46,12 @@ Procedimento recomendado: aquecer o jogo na mesma cena, medir três sessões de 
 4. Integrar o JIT ARM64 próprio ao caminho real apenas depois de testes diferenciais. Hoje ele não explica nem melhora os FPS de gameplay, pois permanece fora do dispatcher ativo.
 
 A regra permanece: primeiro paridade e estabilidade; depois desempenho medido. Nenhuma otimização será considerada concluída apenas por compilar.
+
+
+## Interface e otimizações — 24/12/2026
+
+- O HUD da partida passa a iniciar compacto, com FPS e expansão sob toque. O detalhamento EE/IOP/VU, GS/GPU, frame time, velocidade e condição térmica aparece somente quando solicitado.
+- A captura de clocks/temperaturas continua manual e fora do caminho quente.
+- As opções Android de desempenho sustentado e ADPF foram movidas para uma categoria dedicada de Desempenho, separada da configuração do sistema/BIOS.
+- A correção de build do arquivo de patches usa `Directory.file(...).asFile`; não usa `.get()` sobre o `RegularFile`. O CI atual em `fb62cb5` concluiu testes e build com sucesso.
+- O núcleo próprio recebeu migração de helpers MMI para `PADDW/PSUBW`, `PCGTW/PMAXW`, `PADDH/PSUBH`, `PCGTH/PMAXH` e `PADDSW/PSUBSW`. Isso reduz duplicação da aritmética no runtime, mantendo GPR e dispatch no host; ainda requer validação diferencial com jogos.
