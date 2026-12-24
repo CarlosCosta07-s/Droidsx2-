@@ -113,7 +113,7 @@ void testRegionEndBoundsAndAddressWrap() {
 
     const auto ramLast = static_cast<std::uint32_t>(EeMemory::kMainRamSize - 1U);
     check(memory.write8(ramLast, 0xA5U) &&
-              memory.read8(0x801FFFFFU, byte) && byte == 0xA5U,
+              memory.read8(0x81FFFFFFU, byte) && byte == 0xA5U,
           "last byte of EE RAM remains accessible through the cached alias");
     check(!memory.read16(ramLast, half),
           "halfword access crossing the physical RAM end is rejected");

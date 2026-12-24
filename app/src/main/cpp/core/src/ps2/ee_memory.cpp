@@ -144,7 +144,8 @@ bool EeMemory::resolve(std::uint32_t address, std::size_t width, Mapping& mappin
     std::uint32_t offset = 0U;
     std::uint32_t available = 0U;
 
-    if (address < kMainRamSize) {
+    if (address >= kMainRamBase &&
+        address - kMainRamBase < kMainRamSize) {
         offset = address - kMainRamBase;
         available = static_cast<std::uint32_t>(kMainRamSize);
     } else if (address >= kRamCachedBase &&
