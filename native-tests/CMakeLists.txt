@@ -137,3 +137,10 @@ target_link_libraries(droidsx2_ee_mmi_alu_tests PRIVATE droids2-original)
 target_compile_features(droidsx2_ee_mmi_alu_tests PRIVATE cxx_std_17)
 target_compile_options(droidsx2_ee_mmi_alu_tests PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME droidsx2_ee_mmi_alu_tests COMMAND droidsx2_ee_mmi_alu_tests)
+
+add_test(
+    NAME droidsx2_game_ini_merge_patch_tests
+    COMMAND ${CMAKE_COMMAND}
+        "-DDROIDS2_GAME_INI_MERGE_PATCH=${CMAKE_CURRENT_LIST_DIR}/../app/src/main/cpp/droids2_patch_upstream_game_ini_merge.cmake"
+        -P "${CMAKE_CURRENT_LIST_DIR}/game_ini_merge_patch_test.cmake"
+)
