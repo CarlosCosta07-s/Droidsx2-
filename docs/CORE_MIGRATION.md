@@ -168,3 +168,6 @@ Primeiro equivalência e estabilidade; depois otimização. Benchmarks devem usa
 
 
 - [x] Compartilhar operações MMI de saturação assinada e sem sinal de halfword, saturação unsigned de word, máscaras de igualdade de halfword/word e absoluto saturado (PADDSH, PSUBSH, PADDUH, PSUBUH, PADDUW, PSUBUW, PCEQH, PCEQW, PABSH, PABSW) com a ALU própria. Os testes percorrem todos os valores de entrada de 16 bits para PABSH e todas as entradas contra os principais limites de saturação para operações pairwise, além dos limites de word. A migração substitui apenas os helpers por lane; wrappers e despacho permanecem intactos.
+
+
+- [x] Simplificar o resolvedor de regiões do EE para comparar intervalos e offsets unsigned de 32 bits, com validação única da largura contra o espaço restante. Os testes verificam RAM física e aliases KSEG0/KSEG1, scratchpad, BIOS físico/cached/uncached, cruzamento de fim de região e endereços próximos ao limite de 32 bits. A alteração permanece no caminho do núcleo Droidsx2 de diagnóstico e ainda não melhora o gameplay servido pelo backend upstream.

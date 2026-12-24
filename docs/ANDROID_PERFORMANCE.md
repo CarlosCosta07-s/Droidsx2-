@@ -60,3 +60,8 @@ A regra permanece: primeiro paridade e estabilidade; depois desempenho medido. N
 ## HUD de telemetria — amostragem seletiva (24/12/2026)
 
 Quando o HUD está recolhido, a interface consulta somente o getter nativo de FPS (float) e não constrói nem converte o JSON completo de métricas. Ao expandir, volta a ler o snapshot EE/IOP/VU/GS/GPU e frame time uma vez por segundo. A mudança reduz JNI/string allocation e parsing enquanto o HUD está compacto; não altera o agendamento das threads de emulação nem promete aumento de FPS.
+
+
+## Resolvedor de memória do EE — 24/12/2026
+
+A resolução de regiões do núcleo próprio agora usa seleção direta por intervalo e offsets unsigned de 32 bits, seguida de uma única verificação da largura contra os bytes restantes. Foram removidos o cálculo genérico do endereço final em 64 bits e as verificações repetidas de início/fim por janela. Os aliases físicos, cached e uncached, scratchpad e BIOS continuam separados e preservam a mesma semântica. Testes cobrem o último byte e acessos que cruzariam os limites. Esta otimização afeta o interpretador Droidsx2 de diagnóstico; o gameplay Android ainda usa o backend ARMSX2/PCSX2, portanto não atribuir ganho de FPS ao emulador ativo sem integração e benchmark no aparelho.
