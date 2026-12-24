@@ -240,6 +240,35 @@ void bitwiseOperations() {
     check(matches, "PAND/POR/PXOR/PNOR match bitwise reference over edge patterns and 65,536 deterministic qword pairs");
 }
 
+void equalityOperations() {
+    using droidsx2::core::ps2::EeMmiAlu;
+    constexpr std::uint32_t probes[] = {
+        0x00000000U, 0x00000001U, 0x7FFFFFFFU, 0x80000000U,
+        0xFFFFFFFFU, 0xAAAAAAAAU, 0x55555555U, 0x01234567U,
+        0x89ABCDEFU
+    };
+
+    bool matches = true;
+    for (const auto lhs : probes) {
+        for (const auto rhs : probes) {
+            const std::uint32_t expected = lhs == rhs ? 0xFFFFFFFFU : 0U;
+            matches &= EeMmiAlu::equalWordMask(lhs, rhs) == expected;
+        }
+    }
+
+    // Independent deterministic pair sweep covers equal and unequal word lanes.
+    std::uint32_t state = 0x6D2B79F5U;
+    for (unsigned int sample = 0U; sample < 65536U; ++sample) {
+        state = state * 1664525U + 1013904223U;
+        const std::uint32_t lhs = state;
+        state = state * 1664525U + 1013904223U;
+        const std::uint32_t rhs = state;
+        const std::uint32_t expected = lhs == rhs ? 0xFFFFFFFFU : 0U;
+        matches &= EeMmiAlu::equalWordMask(lhs, rhs) == expected;
+    }
+    check(matches, "PCEQW returns full-lane masks matching independent equality for edge and 65,536 deterministic word pairs");
+}
+
 void wordOperations() {
     using droidsx2::core::ps2::EeMmiAlu;
     check(EeMmiAlu::equalWordMask(0xFFFFFFFFU, 0xFFFFFFFFU) == 0xFFFFFFFFU,
@@ -468,6 +497,7 @@ int main() {
     extendedPermutationOperations();
     halfwordShuffleOperations();
     bitwiseOperations();
+    equalityOperations();
     wordOperations();
     leadingSignWordOperation();
     halfwordOperations();
