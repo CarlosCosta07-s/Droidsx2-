@@ -183,3 +183,6 @@ Primeiro equivalência e estabilidade; depois otimização. Benchmarks devem usa
 
 
 - [x] Migrar `PEXCH` e `PEXEH` para permutadores de halfword de 64 bits na ALU própria. `PEXCH` aplica a ordem `[0,2,1,3]` e `PEXEH` a ordem `[2,1,0,3]` em cada metade de 64 bits do registrador de 128 bits. O handler calcula as duas metades antes de gravar o destino, preservando o caso em que origem e destino coincidem. Os testes verificam padrões de borda, cada bit de cada lane e 65.536 qwords determinísticos contra uma referência independente.
+
+
+- [x] Migrar `PREVH`, `PCPYH`, `PEXCW`, `PEXEW` e `PROT3W` para permutadores próprios de 128 bits. Os helpers implementam reversão/repetição de halfwords e as ordens de word `[0,2,1,3]`, `[2,1,0,3]` e `[1,2,0,3]`. Os handlers leem as duas metades antes de gravar o destino, preservando a operação com `Rd == Rt`. A cobertura usa modelo independente, bits isolados em todas as 128 posições e 65.536 pares determinísticos de qwords.

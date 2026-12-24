@@ -1,5 +1,6 @@
 #include "droidsx2/core/ps2/ee_mmi_alu.hpp"
 
+#include <array>
 #include <cstdint>
 #include <iostream>
 
@@ -66,6 +67,103 @@ std::uint64_t referenceHalfwordShuffle(
         result |= lane << (outputLane * 16U);
     }
     return result;
+}
+
+using MmiQwordPair = droidsx2::core::ps2::EeMmiAlu::QwordPair;
+
+std::uint32_t qwordPairWord(const MmiQwordPair& value, unsigned int index) {
+    switch (index) {
+    case 0U: return static_cast<std::uint32_t>(value.low);
+    case 1U: return static_cast<std::uint32_t>(value.low >> 32U);
+    case 2U: return static_cast<std::uint32_t>(value.high);
+    default: return static_cast<std::uint32_t>(value.high >> 32U);
+    }
+}
+
+MmiQwordPair referenceWordPermutation(
+    const MmiQwordPair& input,
+    const std::array<unsigned int, 4U>& order) {
+    const std::uint64_t word0 = qwordPairWord(input, order[0]);
+    const std::uint64_t word1 = qwordPairWord(input, order[1]);
+    const std::uint64_t word2 = qwordPairWord(input, order[2]);
+    const std::uint64_t word3 = qwordPairWord(input, order[3]);
+    return {
+        word0 | (word1 << 32U),
+        word2 | (word3 << 32U)
+    };
+}
+
+std::uint64_t referenceReverseHalfwords64(std::uint64_t input) {
+    std::uint64_t result = 0U;
+    for (unsigned int lane = 0U; lane < 4U; ++lane) {
+        const std::uint64_t value = (input >> (lane * 16U)) & 0xFFFFULL;
+        result |= value << ((3U - lane) * 16U);
+    }
+    return result;
+}
+
+std::uint64_t referenceRepeatFirstHalfword(std::uint64_t input) {
+    const std::uint64_t lane = input & 0xFFFFULL;
+    return lane | (lane << 16U) | (lane << 32U) | (lane << 48U);
+}
+
+void extendedPermutationOperations() {
+    using droidsx2::core::ps2::EeMmiAlu;
+    constexpr std::array<MmiQwordPair, 8U> probes{{
+        {0x0000000000000000ULL, 0x0000000000000000ULL},
+        {0xFFFFFFFFFFFFFFFFULL, 0xFFFFFFFFFFFFFFFFULL},
+        {0x0001000200030004ULL, 0x0005000600070008ULL},
+        {0x0123456789ABCDEFULL, 0xFEDCBA9876543210ULL},
+        {0xAAAAAAAAAAAAAAAAULL, 0x5555555555555555ULL},
+        {0x800000007FFFFFFFULL, 0x00000001FFFFFFFFULL},
+        {0xFFFF00000000FFFFULL, 0x0000FFFF0000FFFFULL},
+        {0xDEADBEEFCAFEBABEULL, 0x1020304050607080ULL}
+    }};
+    constexpr std::array<unsigned int, 4U> pexcwOrder{{0U, 2U, 1U, 3U}};
+    constexpr std::array<unsigned int, 4U> pexewOrder{{2U, 1U, 0U, 3U}};
+    constexpr std::array<unsigned int, 4U> prot3wOrder{{1U, 2U, 0U, 3U}};
+
+    bool matches = true;
+    const auto checkInput = [&](const MmiQwordPair& input) {
+        const auto reversed = EeMmiAlu::reverseHalfwords128(input.low, input.high);
+        matches &= reversed.low == referenceReverseHalfwords64(input.low);
+        matches &= reversed.high == referenceReverseHalfwords64(input.high);
+
+        const auto copied = EeMmiAlu::repeatFirstHalfword128(input.low, input.high);
+        matches &= copied.low == referenceRepeatFirstHalfword(input.low);
+        matches &= copied.high == referenceRepeatFirstHalfword(input.high);
+
+        const auto pexcw = EeMmiAlu::exchangeMiddleWords128(input.low, input.high);
+        const auto pexew = EeMmiAlu::exchangeOuterWords128(input.low, input.high);
+        const auto prot3w = EeMmiAlu::rotateThreeWords128(input.low, input.high);
+        const auto expectedPexcw = referenceWordPermutation(input, pexcwOrder);
+        const auto expectedPexew = referenceWordPermutation(input, pexewOrder);
+        const auto expectedProt3w = referenceWordPermutation(input, prot3wOrder);
+        matches &= pexcw.low == expectedPexcw.low && pexcw.high == expectedPexcw.high;
+        matches &= pexew.low == expectedPexew.low && pexew.high == expectedPexew.high;
+        matches &= prot3w.low == expectedProt3w.low && prot3w.high == expectedProt3w.high;
+    };
+
+    for (const auto& value : probes) checkInput(value);
+
+    // Every bit position is tested in both source qwords.
+    for (unsigned int bit = 0U; bit < 128U; ++bit) {
+        MmiQwordPair value{};
+        if (bit < 64U) value.low = 1ULL << bit;
+        else value.high = 1ULL << (bit - 64U);
+        checkInput(value);
+    }
+
+    // Deterministic sweep compares all five operations against independent references.
+    std::uint64_t state = 0xA0761D6478BD642FULL;
+    for (unsigned int sample = 0U; sample < 65536U; ++sample) {
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        const std::uint64_t low = state;
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        const std::uint64_t high = state;
+        checkInput({low, high});
+    }
+    check(matches, "PREVH/PCPYH/PEXCW/PEXEW/PROT3W match independent 128-bit lane references");
 }
 
 void halfwordShuffleOperations() {
@@ -367,6 +465,7 @@ void halfwordOperations() {
 } // namespace
 
 int main() {
+    extendedPermutationOperations();
     halfwordShuffleOperations();
     bitwiseOperations();
     wordOperations();

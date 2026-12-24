@@ -85,3 +85,8 @@ Os quatro helpers de lógica packed `PAND`, `POR`, `PXOR` e `PNOR` agora chamam 
 ## Migração de permutações MMI
 
 Os helpers `PEXCH` e `PEXEH` agora usam permutadores próprios de halfword por metade de 64 bits. A cópia de origem é preservada calculando low/high antes de escrever o destino, inclusive quando os registradores se sobrepõem. A cobertura compara cada posição de lane com uma implementação de referência e percorre 65.536 padrões de entrada. Isso consolida propriedade do código, não constitui ainda evidência de aceleração no gameplay.
+
+
+## Permutações adicionais MMI
+
+Os helpers próprios agora cobrem também `PREVH`, `PCPYH`, `PEXCW`, `PEXEW` e `PROT3W`. As operações de permutação leem a origem de 128 bits antes de escrever o destino; isso evita corrupção quando os registradores de origem e destino coincidem. Os testes comparam as lanes com modelos independentes em padrões de fronteira, bits isolados e 65.536 entradas determinísticas. Essas mudanças reduzem helpers executados diretamente pelo código upstream, mas não substituem o dispatcher/interpretador nem comprovam aumento de FPS.

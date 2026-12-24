@@ -8,6 +8,11 @@ namespace droidsx2::core::ps2 {
 // family. The caller owns the 128-bit GPR storage and lane dispatch.
 class EeMmiAlu final {
 public:
+    struct QwordPair final {
+        std::uint64_t low = 0U;
+        std::uint64_t high = 0U;
+    };
+
     static constexpr std::uint32_t addWord(
         std::uint32_t lhs, std::uint32_t rhs) noexcept {
         return lhs + rhs;
@@ -83,6 +88,59 @@ public:
         return (value & 0xFFFF0000FFFF0000ULL) |
                ((value & 0x0000FFFF00000000ULL) >> 32U) |
                ((value & 0x000000000000FFFFULL) << 32U);
+    }
+
+    static constexpr std::uint64_t reverseHalfwords64(
+        std::uint64_t value) noexcept {
+        return ((value & 0x000000000000FFFFULL) << 48U) |
+               ((value & 0x00000000FFFF0000ULL) << 16U) |
+               ((value & 0x0000FFFF00000000ULL) >> 16U) |
+               ((value & 0xFFFF000000000000ULL) >> 48U);
+    }
+
+    static constexpr QwordPair reverseHalfwords128(
+        std::uint64_t low, std::uint64_t high) noexcept {
+        return {reverseHalfwords64(low), reverseHalfwords64(high)};
+    }
+
+    static constexpr QwordPair repeatFirstHalfword128(
+        std::uint64_t low, std::uint64_t high) noexcept {
+        const std::uint64_t lowLane = low & 0xFFFFULL;
+        const std::uint64_t highLane = high & 0xFFFFULL;
+        const auto repeat = [](std::uint64_t lane) constexpr noexcept {
+            return lane | (lane << 16U) | (lane << 32U) | (lane << 48U);
+        };
+        return {repeat(lowLane), repeat(highLane)};
+    }
+
+    // PEXCW lane order [0,2,1,3], applied to the full 128-bit GPR.
+    static constexpr QwordPair exchangeMiddleWords128(
+        std::uint64_t low, std::uint64_t high) noexcept {
+        constexpr std::uint64_t kWordMask = 0xFFFFFFFFULL;
+        return {
+            (low & kWordMask) | ((high & kWordMask) << 32U),
+            ((low >> 32U) & kWordMask) | (high & 0xFFFFFFFF00000000ULL)
+        };
+    }
+
+    // PEXEW lane order [2,1,0,3], applied to the full 128-bit GPR.
+    static constexpr QwordPair exchangeOuterWords128(
+        std::uint64_t low, std::uint64_t high) noexcept {
+        constexpr std::uint64_t kWordMask = 0xFFFFFFFFULL;
+        return {
+            (high & kWordMask) | (low & 0xFFFFFFFF00000000ULL),
+            (low & kWordMask) | (high & 0xFFFFFFFF00000000ULL)
+        };
+    }
+
+    // PROT3W lane order [1,2,0,3], applied to the full 128-bit GPR.
+    static constexpr QwordPair rotateThreeWords128(
+        std::uint64_t low, std::uint64_t high) noexcept {
+        constexpr std::uint64_t kWordMask = 0xFFFFFFFFULL;
+        return {
+            ((low >> 32U) & kWordMask) | ((high & kWordMask) << 32U),
+            (low & kWordMask) | (high & 0xFFFFFFFF00000000ULL)
+        };
     }
 
     static constexpr std::uint32_t addSaturatingSignedWord(
