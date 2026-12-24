@@ -70,3 +70,8 @@ A resolução de regiões do núcleo próprio agora usa seleção direta por int
 ## Estado da migração MMI
 
 A etapa mais recente também redireciona os helpers `PMINW` e `PMINH` para a ALU própria, mantendo a camada de despacho e armazenamento de registradores do backend. A cobertura nativa verifica os limites signed e a seleção de mínimo em halfwords. Essa alteração reduz o conjunto de helpers MMI ainda mantidos diretamente no upstream, mas não deve ser interpretada como ganho medido no gameplay: a sessão Android continua executando o núcleo PCSX2/ARMSX2, e a comparação de desempenho precisa ocorrer em aparelho real.
+
+
+## Próxima etapa MMI: PLZCW
+
+O helper de contagem de bits de sinal de `PLZCW` passou a pertencer à ALU Droidsx2. A rotina tem um caso explícito para sequência normalizada zero e mantém o resultado entre 0 e 31. A cobertura nativa compara os resultados com um modelo independente em valores de fronteira, padrões one-hot e uma varredura pseudoaleatória determinística. A alteração reduz mais uma dependência aritmética do helper upstream, mas não altera por si só o backend de gameplay nem comprova ganho de FPS.

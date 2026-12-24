@@ -13,6 +13,48 @@ void check(bool ok, const char* message) {
     }
 }
 
+std::uint32_t referencePlzcw(std::uint32_t value) {
+    const std::uint32_t sign = value >> 31U;
+    std::uint32_t count = 0U;
+    for (int bit = 30; bit >= 0; --bit) {
+        if (((value >> static_cast<unsigned int>(bit)) & 1U) != sign) break;
+        ++count;
+    }
+    return count;
+}
+
+void leadingSignWordOperation() {
+    using droidsx2::core::ps2::EeMmiAlu;
+    constexpr std::uint32_t probes[] = {
+        0x00000000U, 0x00000001U, 0x00000002U, 0x3FFFFFFFU,
+        0x40000000U, 0x7FFFFFFFU, 0x80000000U, 0x80000001U,
+        0xBFFFFFFFU, 0xC0000000U, 0xFFFFFFFEU, 0xFFFFFFFFU,
+        0xAAAAAAAAU, 0x55555555U
+    };
+
+    bool matches = true;
+    for (const auto value : probes) {
+        matches &= EeMmiAlu::countLeadingSignBitsMinusOne(value) ==
+            referencePlzcw(value);
+    }
+    for (unsigned int bit = 0U; bit < 32U; ++bit) {
+        const std::uint32_t value = 1U << bit;
+        matches &= EeMmiAlu::countLeadingSignBitsMinusOne(value) ==
+            referencePlzcw(value);
+        matches &= EeMmiAlu::countLeadingSignBitsMinusOne(~value) ==
+            referencePlzcw(~value);
+    }
+
+    // Deterministic pseudo-random sweep catches mixed leading-bit patterns.
+    std::uint32_t state = 0xC001D00DU;
+    for (unsigned int sample = 0U; sample < 65536U; ++sample) {
+        state = state * 1664525U + 1013904223U;
+        matches &= EeMmiAlu::countLeadingSignBitsMinusOne(state) ==
+            referencePlzcw(state);
+    }
+    check(matches, "PLZCW matches the sign-run reference for edge, one-hot and 65,536 deterministic words");
+}
+
 void wordOperations() {
     using droidsx2::core::ps2::EeMmiAlu;
     check(EeMmiAlu::equalWordMask(0xFFFFFFFFU, 0xFFFFFFFFU) == 0xFFFFFFFFU,
@@ -239,6 +281,7 @@ void halfwordOperations() {
 
 int main() {
     wordOperations();
+    leadingSignWordOperation();
     halfwordOperations();
     byteOperations();
     if (failures != 0) {

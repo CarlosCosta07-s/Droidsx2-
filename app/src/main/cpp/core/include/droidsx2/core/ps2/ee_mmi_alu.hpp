@@ -35,6 +35,20 @@ public:
         return greaterThanSignedWord(lhs, rhs) ? rhs : lhs;
     }
 
+    static constexpr std::uint32_t countLeadingSignBitsMinusOne(
+        std::uint32_t value) noexcept {
+        const bool negative = (value & 0x80000000U) != 0U;
+        std::uint32_t normalized = negative ? ~value : value;
+        if (normalized == 0U) return 31U;
+
+        std::uint32_t leadingZeros = 0U;
+        while ((normalized & 0x80000000U) == 0U) {
+            ++leadingZeros;
+            normalized <<= 1U;
+        }
+        return leadingZeros - 1U;
+    }
+
     static constexpr std::uint32_t addSaturatingSignedWord(
         std::uint32_t lhs, std::uint32_t rhs) noexcept {
         const std::uint32_t result = lhs + rhs;

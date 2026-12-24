@@ -174,3 +174,6 @@ Primeiro equivalência e estabilidade; depois otimização. Benchmarks devem usa
 
 
 - [x] Compartilhar os helpers assinados de mínimo MMI `PMINW` e `PMINH` com a ALU própria. O patch é idempotente e aplicado depois da etapa de saturação; preserva dispatch, layout dos registradores e execução por lanes do host. Os testes cobrem limites de sinal, igualdade e todos os valores de halfword contra probes de fronteira. Isso ainda é uma migração parcial de helpers, não a substituição do subsistema MMI nem uma mudança comprovada de FPS.
+
+
+- [x] Migrar `PLZCW` para a ALU própria. O helper conta as cópias consecutivas do bit de sinal depois do bit original, mantendo o comportamento do backend de referência (`CountLeadingSignBits - 1`). Os testes cobrem zero, -1, limites de sinal, bits isolados e 65.536 palavras pseudoaleatórias determinísticas. A substituição preserva a entrada de opcode e o armazenamento dos dois words do registrador vetorial.
