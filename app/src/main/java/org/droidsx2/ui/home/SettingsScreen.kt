@@ -171,10 +171,10 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    item { SettingCard(title = "Hardware do aparelho", value = deviceProfileSummary) }
                 }
 
                 SettingsCategory.Performance -> {
+                    item { SettingCard(title = "Hardware do aparelho", value = deviceProfileSummary) }
                     item {
                         SettingCard(
                             title = "Desempenho sustentado para sessões longas",
@@ -225,7 +225,6 @@ fun SettingsScreen(
                             value = "Compare uma alteração por vez na mesma cena e nas mesmas condições térmicas. Essas opções solicitam políticas do Android; não aumentam a velocidade de emulação de forma garantida."
                         )
                     }
-                }
                 }
 
                 SettingsCategory.Intro -> {
