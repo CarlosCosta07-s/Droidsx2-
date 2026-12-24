@@ -115,6 +115,24 @@ class VirtualControlsDefaultsTest {
     }
 
     @Test
+    fun resettingGroupDoesNotTurnNamedProfileIntoCustom() {
+        val compact = VirtualControlsDefaults.withProfile(
+            VirtualControlsDefaults.create(),
+            VirtualControlsProfile.COMPACT
+        )
+        val reset = VirtualControlsDefaults.resetGroupPlacement(
+            compact,
+            VirtualControlGroup.RIGHT_STICK
+        )
+
+        assertEquals(VirtualControlsProfile.COMPACT, reset.profile)
+        assertEquals(
+            compact.placements.getValue(VirtualControlGroup.RIGHT_STICK),
+            reset.placements.getValue(VirtualControlGroup.RIGHT_STICK)
+        )
+    }
+
+    @Test
     fun resettingHiddenGroupDoesNotMakeItVisible() {
         val defaults = VirtualControlsDefaults.create()
         val hidden = VirtualControlsDefaults.updatePlacement(

@@ -132,10 +132,10 @@ object VirtualControlsDefaults {
     ): VirtualControlsSettings {
         val defaults = placements(current.profile).getValue(group)
         val currentPlacement = current.placements[group] ?: defaults
-        return updatePlacement(
-            current,
-            group,
-            defaults.copy(visible = currentPlacement.visible)
+        return current.copy(
+            placements = current.placements + (
+                group to sanitize(defaults.copy(visible = currentPlacement.visible))
+            )
         )
     }
 
