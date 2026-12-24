@@ -5,9 +5,11 @@ import android.os.Bundle
 import android.os.PowerManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.LaunchedEffect
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import org.droidsx2.engine.AndroidPerformancePolicy
 import org.droidsx2.engine.NativeEmulator
 import org.droidsx2.engine.NativeSession
@@ -39,6 +41,13 @@ class MainActivity : ComponentActivity() {
         )
 
         setContent {
+            // NativeSession.isRunning changes after the Activity has already resumed.
+            // Observe it so sustained mode is also applied when a game starts later.
+            val sessionRunning = NativeSession.isRunning.value
+            LaunchedEffect(sessionRunning) {
+                updateSustainedPerformanceMode()
+            }
+
             Ps2Theme {
                 Droidsx2App(
                     engineStatus = nativeStatus.message,
@@ -51,15 +60,17 @@ class MainActivity : ComponentActivity() {
     private fun updateSustainedPerformanceMode() {
         val userEnabled = getSharedPreferences("droidsx2", MODE_PRIVATE)
             .getBoolean("sustained_performance_enabled", false)
+        val powerManager = getSystemService(PowerManager::class.java)
         val deviceSupported = runCatching {
-            getSystemService(PowerManager::class.java)
-                ?.isSustainedPerformanceModeSupported() == true
+            powerManager?.isSustainedPerformanceModeSupported() == true
         }.getOrDefault(false)
         val thermalStatus = runCatching {
-            getSystemService(PowerManager::class.java)?.currentThermalStatus
+            powerManager?.currentThermalStatus
         }.getOrNull()
+        val activityResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         val shouldEnable = AndroidPerformancePolicy.shouldEnableSustainedMode(
             sessionRunning = NativeSession.isRunning.value,
+            activityResumed = activityResumed,
             userEnabled = userEnabled,
             deviceSupported = deviceSupported,
             thermalStatus = thermalStatus,

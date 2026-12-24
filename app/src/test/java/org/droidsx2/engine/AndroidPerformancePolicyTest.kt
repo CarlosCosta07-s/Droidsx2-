@@ -10,10 +10,11 @@ class AndroidPerformancePolicyTest {
     }
 
     @Test
-    fun sustainedModeRequiresAnActiveSessionUserOptInAndDeviceSupport() {
+    fun sustainedModeRequiresAnActiveForegroundSessionUserOptInAndDeviceSupport() {
         assertTrue(
             AndroidPerformancePolicy.shouldEnableSustainedMode(
                 sessionRunning = true,
+                activityResumed = true,
                 userEnabled = true,
                 deviceSupported = true,
                 thermalStatus = 0,
@@ -23,6 +24,7 @@ class AndroidPerformancePolicyTest {
         assertFalse(
             AndroidPerformancePolicy.shouldEnableSustainedMode(
                 sessionRunning = false,
+                activityResumed = true,
                 userEnabled = true,
                 deviceSupported = true,
                 thermalStatus = 0,
@@ -32,6 +34,17 @@ class AndroidPerformancePolicyTest {
         assertFalse(
             AndroidPerformancePolicy.shouldEnableSustainedMode(
                 sessionRunning = true,
+                activityResumed = false,
+                userEnabled = true,
+                deviceSupported = true,
+                thermalStatus = 0,
+                severeThermalStatus = THERMAL_SEVERE
+            )
+        )
+        assertFalse(
+            AndroidPerformancePolicy.shouldEnableSustainedMode(
+                sessionRunning = true,
+                activityResumed = true,
                 userEnabled = false,
                 deviceSupported = true,
                 thermalStatus = 0,
@@ -41,6 +54,7 @@ class AndroidPerformancePolicyTest {
         assertFalse(
             AndroidPerformancePolicy.shouldEnableSustainedMode(
                 sessionRunning = true,
+                activityResumed = true,
                 userEnabled = true,
                 deviceSupported = false,
                 thermalStatus = 0,
@@ -55,6 +69,7 @@ class AndroidPerformancePolicyTest {
             assertFalse(
                 AndroidPerformancePolicy.shouldEnableSustainedMode(
                     sessionRunning = true,
+                    activityResumed = true,
                     userEnabled = true,
                     deviceSupported = true,
                     thermalStatus = status,
@@ -69,6 +84,7 @@ class AndroidPerformancePolicyTest {
         assertFalse(
             AndroidPerformancePolicy.shouldEnableSustainedMode(
                 sessionRunning = true,
+                activityResumed = true,
                 userEnabled = true,
                 deviceSupported = true,
                 thermalStatus = null,
