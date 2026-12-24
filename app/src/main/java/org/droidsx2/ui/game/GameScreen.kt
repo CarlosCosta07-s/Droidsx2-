@@ -14,6 +14,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -108,8 +109,6 @@ fun GameScreen(
     var ended by remember { mutableStateOf(false) }
     var exitWhenStopped by remember { mutableStateOf(false) }
     var controlsVisible by remember(virtualControls.enabled) { mutableStateOf(virtualControls.enabled) }
-    var performanceSnapshot by remember { mutableStateOf<AndroidPerformanceSnapshot?>(null) }
-    var performanceHudExpanded by remember { mutableStateOf(false) }
     var showPowerDiagnostics by remember { mutableStateOf(false) }
     var loadingPowerSnapshot by remember { mutableStateOf(false) }
     var powerSnapshot by remember { mutableStateOf<AndroidPowerSnapshot?>(null) }
@@ -147,19 +146,6 @@ fun GameScreen(
             AndroidPowerSnapshot.read()
         }
         loadingPowerSnapshot = false
-    }
-
-    // Sample the backend's native counters once per second. The snapshot lets us
-    // distinguish EE/GS/VU pressure from GPU pressure instead of guessing from FPS.
-    LaunchedEffect(isRunning) {
-        if (!isRunning) {
-            performanceSnapshot = null
-            return@LaunchedEffect
-        }
-        while (true) {
-            performanceSnapshot = AndroidPerformanceSnapshot.read()
-            delay(1000)
-        }
     }
 
     LaunchedEffect(isRunning, sustainedPerformanceEnabled, sustainedPerformanceSupported, thermalStatus) {
@@ -205,85 +191,11 @@ fun GameScreen(
         )
 
         if (isRunning) {
-            val metrics = performanceSnapshot
-            val fpsLabel = metrics?.let {
-                "FPS: ${String.format(Locale.US, "%.1f", it.fps)}"
-            } ?: "FPS: --"
-            Column(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 12.dp, end = 14.dp)
-                    .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 11.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(7.dp))
-                        .clickable { performanceHudExpanded = !performanceHudExpanded }
-                        .padding(horizontal = 2.dp, vertical = 1.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = fpsLabel,
-                        color = Color(0xFF55E36F),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = if (performanceHudExpanded) "MENOS  ▴" else "DETALHES  ▾",
-                        color = Color.White.copy(alpha = 0.76f),
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-
-                if (performanceHudExpanded) {
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Text(
-                            text = "EE ${metrics?.eePercent?.asPercent() ?: "--"}  ·  " +
-                                "IOP ${metrics?.iopPercent?.asPercent() ?: "--"}  ·  " +
-                                "VU ${metrics?.vuPercent?.asPercent() ?: "--"}",
-                            color = Color.White.copy(alpha = 0.90f),
-                            fontSize = 10.sp
-                        )
-                        Text(
-                            text = "GS ${metrics?.gsPercent?.asPercent() ?: "--"}  ·  " +
-                                "GS bk ${metrics?.gsBackPercent?.asPercent() ?: "--"}  ·  " +
-                                "GPU ${metrics?.gpuPercent?.asPercent() ?: "--"}",
-                            color = Color.White.copy(alpha = 0.84f),
-                            fontSize = 10.sp
-                        )
-                        Text(
-                            text = "${metrics?.averageFrameTimeMs?.asMilliseconds() ?: "--"} ms  ·  " +
-                                "${metrics?.speedPercent?.asPercent() ?: "--"} speed",
-                            color = Color.White.copy(alpha = 0.80f),
-                            fontSize = 10.sp
-                        )
-                        Text(
-                            text = "TÉRMICO: ${thermalStatus?.toThermalLabel() ?: "INDISPONÍVEL"}",
-                            color = if ((thermalStatus ?: 0) >= PowerManager.THERMAL_STATUS_SEVERE) {
-                                Color(0xFFFF8A65)
-                            } else {
-                                Color.White.copy(alpha = 0.72f)
-                            },
-                            fontSize = 9.sp
-                        )
-                        Text(
-                            text = "CAPTURAR CLOCKS / TEMPERATURAS",
-                            modifier = Modifier.clickable { showPowerDiagnostics = true },
-                            color = Ps2Colors.Cyan,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
+            PerformanceHud(
+                modifier = Modifier.align(Alignment.TopEnd),
+                thermalStatus = thermalStatus,
+                onCapturePowerDiagnostics = { showPowerDiagnostics = true }
+            )
         }
 
         if (showPowerDiagnostics) {
@@ -338,6 +250,110 @@ fun GameScreen(
                 failed = status.startsWith("Falha", ignoreCase = true),
                 onBack = onExit
             )
+        }
+    }
+}
+
+
+/**
+ * Keeps one-second native telemetry updates local to the HUD. The game SurfaceView
+ * and the rest of GameScreen do not recompose for each performance sample.
+ */
+@Composable
+private fun PerformanceHud(
+    modifier: Modifier = Modifier,
+    thermalStatus: Int?,
+    onCapturePowerDiagnostics: () -> Unit
+) {
+    var performanceSnapshot by remember {
+        mutableStateOf<AndroidPerformanceSnapshot?>(null)
+    }
+    var expanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            performanceSnapshot = AndroidPerformanceSnapshot.read()
+            delay(1000)
+        }
+    }
+
+    val metrics = performanceSnapshot
+    val fpsLabel = metrics?.let {
+        "FPS: ${String.format(Locale.US, "%.1f", it.fps)}"
+    } ?: "FPS: --"
+
+    Column(
+        modifier = modifier
+            .padding(top = 12.dp, end = 14.dp)
+            .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 11.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(7.dp))
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 2.dp, vertical = 1.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = fpsLabel,
+                color = Color(0xFF55E36F),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = if (expanded) "MENOS  ▴" else "DETALHES  ▾",
+                color = Color.White.copy(alpha = 0.76f),
+                fontSize = 8.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
+        if (expanded) {
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = "EE ${metrics?.eePercent?.asPercent() ?: "--"}  ·  " +
+                        "IOP ${metrics?.iopPercent?.asPercent() ?: "--"}  ·  " +
+                        "VU ${metrics?.vuPercent?.asPercent() ?: "--"}",
+                    color = Color.White.copy(alpha = 0.90f),
+                    fontSize = 10.sp
+                )
+                Text(
+                    text = "GS ${metrics?.gsPercent?.asPercent() ?: "--"}  ·  " +
+                        "GS bk ${metrics?.gsBackPercent?.asPercent() ?: "--"}  ·  " +
+                        "GPU ${metrics?.gpuPercent?.asPercent() ?: "--"}",
+                    color = Color.White.copy(alpha = 0.84f),
+                    fontSize = 10.sp
+                )
+                Text(
+                    text = "${metrics?.averageFrameTimeMs?.asMilliseconds() ?: "--"} ms  ·  " +
+                        "${metrics?.speedPercent?.asPercent() ?: "--"} speed",
+                    color = Color.White.copy(alpha = 0.80f),
+                    fontSize = 10.sp
+                )
+                Text(
+                    text = "TÉRMICO: ${thermalStatus?.toThermalLabel() ?: "INDISPONÍVEL"}",
+                    color = if ((thermalStatus ?: 0) >= PowerManager.THERMAL_STATUS_SEVERE) {
+                        Color(0xFFFF8A65)
+                    } else {
+                        Color.White.copy(alpha = 0.72f)
+                    },
+                    fontSize = 9.sp
+                )
+                Text(
+                    text = "CAPTURAR CLOCKS / TEMPERATURAS",
+                    modifier = Modifier.clickable(onClick = onCapturePowerDiagnostics),
+                    color = Ps2Colors.Cyan,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
     }
 }
