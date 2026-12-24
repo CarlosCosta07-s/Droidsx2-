@@ -18,9 +18,10 @@ on:
 permissions:
   contents: read
 
+# Keep the newest Main revision verifiable; obsolete builds should not block the queue.
 concurrency:
   group: droidsx2-android-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   native-tests:
