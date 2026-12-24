@@ -171,3 +171,6 @@ Primeiro equivalência e estabilidade; depois otimização. Benchmarks devem usa
 
 
 - [x] Simplificar o resolvedor de regiões do EE para comparar intervalos e offsets unsigned de 32 bits, com validação única da largura contra o espaço restante. Os testes verificam RAM física e aliases KSEG0/KSEG1, scratchpad, BIOS físico/cached/uncached, cruzamento de fim de região e endereços próximos ao limite de 32 bits. A alteração permanece no caminho do núcleo Droidsx2 de diagnóstico e ainda não melhora o gameplay servido pelo backend upstream.
+
+
+- [x] Compartilhar os helpers assinados de mínimo MMI `PMINW` e `PMINH` com a ALU própria. O patch é idempotente e aplicado depois da etapa de saturação; preserva dispatch, layout dos registradores e execução por lanes do host. Os testes cobrem limites de sinal, igualdade e todos os valores de halfword contra probes de fronteira. Isso ainda é uma migração parcial de helpers, não a substituição do subsistema MMI nem uma mudança comprovada de FPS.

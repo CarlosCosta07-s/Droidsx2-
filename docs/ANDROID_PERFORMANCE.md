@@ -65,3 +65,8 @@ Quando o HUD está recolhido, a interface consulta somente o getter nativo de FP
 ## Resolvedor de memória do EE — 24/12/2026
 
 A resolução de regiões do núcleo próprio agora usa seleção direta por intervalo e offsets unsigned de 32 bits, seguida de uma única verificação da largura contra os bytes restantes. Foram removidos o cálculo genérico do endereço final em 64 bits e as verificações repetidas de início/fim por janela. Os aliases físicos, cached e uncached, scratchpad e BIOS continuam separados e preservam a mesma semântica. Testes cobrem o último byte e acessos que cruzariam os limites. Esta otimização afeta o interpretador Droidsx2 de diagnóstico; o gameplay Android ainda usa o backend ARMSX2/PCSX2, portanto não atribuir ganho de FPS ao emulador ativo sem integração e benchmark no aparelho.
+
+
+## Estado da migração MMI
+
+A etapa mais recente também redireciona os helpers `PMINW` e `PMINH` para a ALU própria, mantendo a camada de despacho e armazenamento de registradores do backend. A cobertura nativa verifica os limites signed e a seleção de mínimo em halfwords. Essa alteração reduz o conjunto de helpers MMI ainda mantidos diretamente no upstream, mas não deve ser interpretada como ganho medido no gameplay: a sessão Android continua executando o núcleo PCSX2/ARMSX2, e a comparação de desempenho precisa ocorrer em aparelho real.

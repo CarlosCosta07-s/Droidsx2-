@@ -48,6 +48,12 @@ void wordOperations() {
           "PMAXW selects the signed maximum");
     check(EeMmiAlu::maxSignedWord(7U, 7U) == 7U,
           "PMAXW preserves equal lane values");
+    check(EeMmiAlu::minSignedWord(0xFFFFFFFFU, 1U) == 0xFFFFFFFFU,
+          "PMINW selects negative one over positive one");
+    check(EeMmiAlu::minSignedWord(0x80000000U, 0x7FFFFFFFU) == 0x80000000U,
+          "PMINW selects signed minimum at the word boundary");
+    check(EeMmiAlu::minSignedWord(0x12345678U, 0x12345678U) == 0x12345678U,
+          "PMINW preserves equal lanes");
 
     check(EeMmiAlu::addSaturatingSignedWord(0x7FFFFFFFU, 1U) == 0x7FFFFFFFU,
           "PADDSW clamps positive overflow to signed maximum");
@@ -141,6 +147,7 @@ void halfwordOperations() {
     bool unsignedSubtractMatches = true;
     bool equalityMatches = true;
     bool absoluteMatches = true;
+    bool minMatches = true;
     constexpr std::uint16_t probes[] = {
         0x0000U, 0x0001U, 0x7FFFU, 0x8000U, 0xFFFFU
     };
@@ -173,7 +180,11 @@ void halfwordOperations() {
                 lhs + boundary > 0xFFFFU ? 0xFFFFU : lhs + boundary);
             const auto expectedUnsignedDifference = static_cast<std::uint16_t>(
                 lhs > boundary ? lhs - boundary : 0U);
+            const auto expectedMinimum = signedValue < signedBoundary
+                ? value : boundary;
 
+            minMatches &= EeMmiAlu::minSignedHalfword(value, boundary) ==
+                expectedMinimum;
             signedAddMatches &=
                 EeMmiAlu::addSaturatingSignedHalfword(value, boundary) ==
                     expectedSignedSum;
@@ -204,6 +215,7 @@ void halfwordOperations() {
     check(unsignedSubtractMatches, "PSUBUH saturates unsigned halfword boundary pairs");
     check(equalityMatches, "PCEQH returns the correct equality masks");
     check(absoluteMatches, "PABSH handles every value and clamps signed minimum");
+    check(minMatches, "PMINH selects the signed minimum across all halfword values and boundary probes");
 
     check(EeMmiAlu::addHalfword(0xFFFFU, 1U) == 0U,
           "PADDH wraps each 16-bit lane");
@@ -217,6 +229,10 @@ void halfwordOperations() {
           "PMAXH selects the signed maximum");
     check(EeMmiAlu::maxSignedHalfword(0x8000U, 0x8000U) == 0x8000U,
           "PMAXH preserves equal signed-minimum lanes");
+    check(EeMmiAlu::minSignedHalfword(0x8000U, 0x7FFFU) == 0x8000U,
+          "PMINH selects signed minimum across the halfword boundary");
+    check(EeMmiAlu::minSignedHalfword(0xFFFFU, 0xFFFFU) == 0xFFFFU,
+          "PMINH preserves equal negative lanes");
 }
 
 } // namespace

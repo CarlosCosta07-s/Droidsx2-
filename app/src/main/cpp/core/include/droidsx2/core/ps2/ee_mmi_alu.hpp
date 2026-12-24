@@ -30,6 +30,11 @@ public:
         return greaterThanSignedWord(lhs, rhs) ? lhs : rhs;
     }
 
+    static constexpr std::uint32_t minSignedWord(
+        std::uint32_t lhs, std::uint32_t rhs) noexcept {
+        return greaterThanSignedWord(lhs, rhs) ? rhs : lhs;
+    }
+
     static constexpr std::uint32_t addSaturatingSignedWord(
         std::uint32_t lhs, std::uint32_t rhs) noexcept {
         const std::uint32_t result = lhs + rhs;
@@ -76,6 +81,11 @@ public:
     static constexpr std::uint16_t maxSignedHalfword(
         std::uint16_t lhs, std::uint16_t rhs) noexcept {
         return greaterThanSignedHalfword(lhs, rhs) ? lhs : rhs;
+    }
+
+    static constexpr std::uint16_t minSignedHalfword(
+        std::uint16_t lhs, std::uint16_t rhs) noexcept {
+        return greaterThanSignedHalfword(lhs, rhs) ? rhs : lhs;
     }
 
     static constexpr std::uint16_t equalHalfwordMask(
