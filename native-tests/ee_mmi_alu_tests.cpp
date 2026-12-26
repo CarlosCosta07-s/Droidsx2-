@@ -570,9 +570,79 @@ void mmiShiftOperations() {
     check(wordMatches, "PSLLW/PSRLW/PSRAW cover edge patterns and 65,536 deterministic words");
 }
 
+std::uint32_t referenceArithmeticVariableWord(std::uint32_t value, unsigned int amount) {
+    const std::int64_t signedValue = (value & 0x80000000U) != 0U
+        ? static_cast<std::int64_t>(value) - 0x100000000LL
+        : static_cast<std::int64_t>(value);
+    const std::int64_t divisor = 1LL << amount;
+    const std::int64_t shifted = signedValue >= 0
+        ? signedValue / divisor
+        : -((-signedValue + divisor - 1LL) / divisor);
+    return static_cast<std::uint32_t>(shifted);
+}
+
+std::uint64_t referenceSignExtendWord(std::uint32_t value) {
+    return (value & 0x80000000U) != 0U
+        ? (0xFFFFFFFF00000000ULL | value)
+        : static_cast<std::uint64_t>(value);
+}
+
+void mmiVariableShiftOperations() {
+    using droidsx2::core::ps2::EeMmiAlu;
+    constexpr std::uint32_t probes[] = {
+        0x00000000U, 0x00000001U, 0x00000002U, 0x7FFFFFFFU,
+        0x80000000U, 0x80000001U, 0xFFFFFFFFU, 0xAAAAAAAAU,
+        0x55555555U, 0x01234567U, 0x89ABCDEFU
+    };
+
+    bool matches = true;
+    const auto verify = [&matches](std::uint32_t value, std::uint32_t countSource) {
+        const unsigned int amount = countSource & 0x1FU;
+        const std::uint32_t left = amount == 0U
+            ? value
+            : static_cast<std::uint32_t>(static_cast<std::uint64_t>(value) << amount);
+        const std::uint32_t logical = value >> amount;
+        const std::uint32_t arithmetic = referenceArithmeticVariableWord(value, amount);
+
+        matches &= EeMmiAlu::shiftLeftVariableWord(value, countSource) ==
+            referenceSignExtendWord(left);
+        matches &= EeMmiAlu::shiftRightLogicalVariableWord(value, countSource) ==
+            referenceSignExtendWord(logical);
+        matches &= EeMmiAlu::shiftRightArithmeticVariableWord(value, countSource) ==
+            referenceSignExtendWord(arithmetic);
+    };
+
+    for (const auto value : probes) {
+        for (std::uint32_t count = 0U; count < 256U; ++count)
+            verify(value, count);
+    }
+
+    // Vary all bits above the architectural five-bit shift count as well.
+    constexpr std::uint32_t countProbes[] = {
+        0x00000000U, 0x0000001FU, 0x00000020U, 0xFFFFFFE0U,
+        0xFFFFFFE1U, 0xFFFFFFFFU, 0x12345617U, 0x8765432AU
+    };
+    for (const auto value : probes) {
+        for (const auto count : countProbes)
+            verify(value, count);
+    }
+
+    std::uint32_t state = 0xC001D00DU;
+    for (unsigned int sample = 0U; sample < 65536U; ++sample) {
+        state = state * 1664525U + 1013904223U;
+        const std::uint32_t value = state;
+        state = state * 1664525U + 1013904223U;
+        const std::uint32_t count = state;
+        verify(value, count);
+    }
+
+    check(matches, "PSLLVW/PSRLVW/PSRAVW mask shift counts to five bits and sign-extend each word result");
+}
+
 } // namespace
 
 int main() {
+    mmiVariableShiftOperations();
     mmiShiftOperations();
     extendedPermutationOperations();
     halfwordShuffleOperations();

@@ -44,6 +44,29 @@ public:
         return result;
     }
 
+    static constexpr std::uint64_t signExtendShiftWord(std::uint32_t value) noexcept {
+        return (value & 0x80000000U) != 0U
+            ? (0xFFFFFFFF00000000ULL | value)
+            : static_cast<std::uint64_t>(value);
+    }
+
+    // Packed variable shifts use Rs lane bits [4:0], then sign-extend
+    // each 32-bit result into its 64-bit destination lane.
+    static constexpr std::uint64_t shiftLeftVariableWord(
+        std::uint32_t value, std::uint32_t amount) noexcept {
+        return signExtendShiftWord(shiftLeftWord(value, amount & 0x1FU));
+    }
+
+    static constexpr std::uint64_t shiftRightLogicalVariableWord(
+        std::uint32_t value, std::uint32_t amount) noexcept {
+        return signExtendShiftWord(shiftRightLogicalWord(value, amount & 0x1FU));
+    }
+
+    static constexpr std::uint64_t shiftRightArithmeticVariableWord(
+        std::uint32_t value, std::uint32_t amount) noexcept {
+        return signExtendShiftWord(shiftRightArithmeticWord(value, amount & 0x1FU));
+    }
+
     static constexpr bool greaterThanSignedWord(
         std::uint32_t lhs, std::uint32_t rhs) noexcept {
         const bool lhsNegative = (lhs & 0x80000000U) != 0U;
