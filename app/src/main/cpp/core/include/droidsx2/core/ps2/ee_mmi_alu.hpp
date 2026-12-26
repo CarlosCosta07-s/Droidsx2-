@@ -23,6 +23,27 @@ public:
         return lhs - rhs;
     }
 
+    static constexpr std::uint32_t shiftLeftWord(
+        std::uint32_t value, std::uint32_t amount) noexcept {
+        return amount < 32U ? static_cast<std::uint32_t>(value << amount) : 0U;
+    }
+
+    static constexpr std::uint32_t shiftRightLogicalWord(
+        std::uint32_t value, std::uint32_t amount) noexcept {
+        return amount < 32U ? value >> amount : 0U;
+    }
+
+    static constexpr std::uint32_t shiftRightArithmeticWord(
+        std::uint32_t value, std::uint32_t amount) noexcept {
+        const bool negative = (value & 0x80000000U) != 0U;
+        if (amount >= 32U) return negative ? 0xFFFFFFFFU : 0U;
+        if (amount == 0U) return value;
+
+        std::uint32_t result = value >> amount;
+        if (negative) result |= 0xFFFFFFFFU << (32U - amount);
+        return result;
+    }
+
     static constexpr bool greaterThanSignedWord(
         std::uint32_t lhs, std::uint32_t rhs) noexcept {
         const bool lhsNegative = (lhs & 0x80000000U) != 0U;
@@ -177,6 +198,32 @@ public:
         std::uint16_t lhs, std::uint16_t rhs) noexcept {
         return static_cast<std::uint16_t>(
             static_cast<std::uint32_t>(lhs) - rhs);
+    }
+
+    static constexpr std::uint16_t shiftLeftHalfword(
+        std::uint16_t value, std::uint32_t amount) noexcept {
+        return amount < 16U
+            ? static_cast<std::uint16_t>(static_cast<std::uint32_t>(value) << amount)
+            : 0U;
+    }
+
+    static constexpr std::uint16_t shiftRightLogicalHalfword(
+        std::uint16_t value, std::uint32_t amount) noexcept {
+        return amount < 16U ? static_cast<std::uint16_t>(value >> amount) : 0U;
+    }
+
+    static constexpr std::uint16_t shiftRightArithmeticHalfword(
+        std::uint16_t value, std::uint32_t amount) noexcept {
+        const bool negative = (value & 0x8000U) != 0U;
+        if (amount >= 16U) return negative ? 0xFFFFU : 0U;
+        if (amount == 0U) return value;
+
+        std::uint16_t result = static_cast<std::uint16_t>(value >> amount);
+        if (negative) {
+            const std::uint32_t fill = 0xFFFFU << (16U - amount);
+            result = static_cast<std::uint16_t>(result | fill);
+        }
+        return result;
     }
 
     static constexpr bool greaterThanSignedHalfword(

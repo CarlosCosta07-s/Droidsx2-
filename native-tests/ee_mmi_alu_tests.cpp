@@ -491,9 +491,89 @@ void halfwordOperations() {
           "PMINH preserves equal negative lanes");
 }
 
+std::uint16_t referenceArithmeticShiftHalfword(std::uint16_t value, unsigned int amount) {
+    const std::int32_t signedValue = (value & 0x8000U) != 0U
+        ? static_cast<std::int32_t>(value) - 0x10000
+        : static_cast<std::int32_t>(value);
+    if (amount >= 16U) return signedValue < 0 ? 0xFFFFU : 0U;
+    const std::int32_t divisor = static_cast<std::int32_t>(1U << amount);
+    const std::int32_t shifted = signedValue >= 0
+        ? signedValue / divisor
+        : -((-signedValue + divisor - 1) / divisor);
+    return static_cast<std::uint16_t>(shifted);
+}
+
+std::uint32_t referenceArithmeticShiftWord(std::uint32_t value, unsigned int amount) {
+    const std::int64_t signedValue = (value & 0x80000000U) != 0U
+        ? static_cast<std::int64_t>(value) - 0x100000000LL
+        : static_cast<std::int64_t>(value);
+    if (amount >= 32U) return signedValue < 0 ? 0xFFFFFFFFU : 0U;
+    const std::int64_t divisor = 1LL << amount;
+    const std::int64_t shifted = signedValue >= 0
+        ? signedValue / divisor
+        : -((-signedValue + divisor - 1LL) / divisor);
+    return static_cast<std::uint32_t>(shifted);
+}
+
+void mmiShiftOperations() {
+    using droidsx2::core::ps2::EeMmiAlu;
+
+    bool halfwordMatches = true;
+    for (unsigned int raw = 0U; raw <= 0xFFFFU; ++raw) {
+        const auto value = static_cast<std::uint16_t>(raw);
+        for (unsigned int amount = 0U; amount < 16U; ++amount) {
+            const auto expectedLeft = static_cast<std::uint16_t>(
+                (static_cast<std::uint64_t>(value) << amount) & 0xFFFFULL);
+            const auto expectedRight = static_cast<std::uint16_t>(value >> amount);
+            halfwordMatches &= EeMmiAlu::shiftLeftHalfword(value, amount) == expectedLeft;
+            halfwordMatches &= EeMmiAlu::shiftRightLogicalHalfword(value, amount) == expectedRight;
+            halfwordMatches &= EeMmiAlu::shiftRightArithmeticHalfword(value, amount) ==
+                referenceArithmeticShiftHalfword(value, amount);
+        }
+    }
+    halfwordMatches &= EeMmiAlu::shiftLeftHalfword(0xFFFFU, 16U) == 0U;
+    halfwordMatches &= EeMmiAlu::shiftRightLogicalHalfword(0xFFFFU, 16U) == 0U;
+    halfwordMatches &= EeMmiAlu::shiftRightArithmeticHalfword(0x8000U, 31U) == 0xFFFFU;
+    check(halfwordMatches, "PSLLH/PSRLH/PSRAH cover every halfword and shift count");
+
+    constexpr std::uint32_t probes[] = {
+        0x00000000U, 0x00000001U, 0x00000002U, 0x7FFFFFFFU,
+        0x80000000U, 0x80000001U, 0xFFFFFFFFU, 0xAAAAAAAAU,
+        0x55555555U, 0x01234567U, 0x89ABCDEFU
+    };
+    bool wordMatches = true;
+    const auto checkWord = [&wordMatches](std::uint32_t value, unsigned int amount) {
+        const auto expectedLeft = amount < 32U
+            ? static_cast<std::uint32_t>(static_cast<std::uint64_t>(value) << amount)
+            : 0U;
+        const auto expectedRight = amount < 32U ? value >> amount : 0U;
+        wordMatches &= EeMmiAlu::shiftLeftWord(value, amount) == expectedLeft;
+        wordMatches &= EeMmiAlu::shiftRightLogicalWord(value, amount) == expectedRight;
+        wordMatches &= EeMmiAlu::shiftRightArithmeticWord(value, amount) ==
+            referenceArithmeticShiftWord(value, amount);
+    };
+
+    for (const auto value : probes) {
+        for (unsigned int amount = 0U; amount < 32U; ++amount)
+            checkWord(value, amount);
+    }
+
+    std::uint32_t state = 0xA341316CU;
+    for (unsigned int sample = 0U; sample < 65536U; ++sample) {
+        state = state * 1664525U + 1013904223U;
+        for (unsigned int amount = 0U; amount < 32U; ++amount)
+            checkWord(state, amount);
+    }
+    wordMatches &= EeMmiAlu::shiftLeftWord(0xFFFFFFFFU, 32U) == 0U;
+    wordMatches &= EeMmiAlu::shiftRightLogicalWord(0xFFFFFFFFU, 32U) == 0U;
+    wordMatches &= EeMmiAlu::shiftRightArithmeticWord(0x80000000U, 32U) == 0xFFFFFFFFU;
+    check(wordMatches, "PSLLW/PSRLW/PSRAW cover edge patterns and 65,536 deterministic words");
+}
+
 } // namespace
 
 int main() {
+    mmiShiftOperations();
     extendedPermutationOperations();
     halfwordShuffleOperations();
     bitwiseOperations();
