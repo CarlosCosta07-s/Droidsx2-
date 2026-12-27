@@ -26,7 +26,7 @@ This matrix tracks whether instruction semantics are routed through Droidsx2-own
 
 | Group | Instructions/helpers | Main compatibility concerns |
 |---|---|---|
-| Packed halfword arithmetic | PMADDH, PMSUBH, PMULTH, PHMADH, PHMSBH, PDIVBW | eight lanes, accumulator word mapping, undocumented side effects and signed division |
+| Packed halfword arithmetic | PMSUBH, PMULTH, PHMADH, PHMSBH, PDIVBW | eight lanes, HI/LO lane mapping, undocumented complement lanes, signed division |
 | Runtime completion | MMI dispatch integration and differential execution | instruction dispatch, source/destination aliasing, cycle/timing behavior and exceptions |
 
 ## Completion criteria
@@ -38,4 +38,6 @@ An instruction is only marked complete after:
 4. Host tests and Android build pass.
 5. Runtime differential tests cover register state and gameplay before removing the remaining upstream dependency.
 
-The next migration unit after packed word arithmetic is packed halfword multiply/accumulate/divide. Full MMI replacement is not complete until every opcode in the pinned decoder table is accounted for and the active gameplay backend no longer depends on upstream MMI semantics.
+The pinned upstream `pcsx2/MMI.cpp` does not contain a `PMADDH` handler; it must not be tracked as a separate opcode without evidence from the decoder table. The actual packed-halfword handlers in this source revision are `PMSUBH`, `PMULTH`, `PHMADH`, `PHMSBH`, and `PDIVBW`. `PHMADH` and `PHMSBH` also have non-obvious paired-lane writes, and `PHMSBH` writes complemented adjacent product lanes. `PDIVBW` divides four signed 32-bit lanes by the signed low halfword of Rt, with explicit overflow and divide-by-zero behavior.
+
+The next migration unit after packed word arithmetic is the five packed-halfword handlers confirmed in the pinned source. Full MMI replacement is not complete until every opcode in the pinned decoder table is accounted for and the active gameplay backend no longer depends on upstream MMI semantics.
