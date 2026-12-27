@@ -1001,6 +1001,73 @@ droidsx2::core::ps2::EeMmiAlu::QwordPair referenceInterleaveHalfwords(
 }
 
 
+
+void mmiHiLoRegisterTransferOperations() {
+    using droidsx2::core::ps2::EeMmiAlu;
+    bool pmfhiMatches = true;
+    bool pmfloMatches = true;
+    bool pmthiMatches = true;
+    bool pmtloMatches = true;
+
+    const auto verify = [&](const EeMmiAlu::QwordPair& hi,
+                            const EeMmiAlu::QwordPair& lo,
+                            const EeMmiAlu::QwordPair& gpr) {
+        const auto fromHi = EeMmiAlu::transferHiToGpr128(hi.low, hi.high);
+        pmfhiMatches &= fromHi.low == hi.low && fromHi.high == hi.high;
+
+        const auto fromLo = EeMmiAlu::transferLoToGpr128(lo.low, lo.high);
+        pmfloMatches &= fromLo.low == lo.low && fromLo.high == lo.high;
+
+        const auto toHi = EeMmiAlu::transferGprToHi128(gpr.low, gpr.high);
+        pmthiMatches &= toHi.low == gpr.low && toHi.high == gpr.high;
+
+        const auto toLo = EeMmiAlu::transferGprToLo128(gpr.low, gpr.high);
+        pmtloMatches &= toLo.low == gpr.low && toLo.high == gpr.high;
+    };
+
+    constexpr EeMmiAlu::QwordPair probes[] = {
+        {0U, 0U},
+        {0xFFFFFFFFFFFFFFFFULL, 0xFFFFFFFFFFFFFFFFULL},
+        {0x0000000000000000ULL, 0xFFFFFFFFFFFFFFFFULL},
+        {0xFFFFFFFF00000000ULL, 0x00000000FFFFFFFFULL},
+        {0x0123456789ABCDEFULL, 0xFEDCBA9876543210ULL},
+        {0x8000000000000000ULL, 0x7FFFFFFFFFFFFFFFULL},
+        {0xAAAAAAAAAAAAAAAAULL, 0x5555555555555555ULL}
+    };
+    for (const auto& hi : probes) {
+        for (const auto& lo : probes) {
+            for (const auto& gpr : probes) verify(hi, lo, gpr);
+        }
+    }
+
+    std::uint64_t state = 0xDB4F0B9175AE2165ULL;
+    for (unsigned int sample = 0U; sample < 65536U; ++sample) {
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        const EeMmiAlu::QwordPair hi{
+            state, state ^ 0x9E3779B97F4A7C15ULL
+        };
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        const EeMmiAlu::QwordPair lo{
+            state, state ^ 0xD1B54A32D192ED03ULL
+        };
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        const EeMmiAlu::QwordPair gpr{
+            state, state ^ 0x94D049BB133111EBULL
+        };
+        verify(hi, lo, gpr);
+    }
+
+    check(pmfhiMatches,
+        "PMFHI transfers both HI qwords to the destination GPR");
+    check(pmfloMatches,
+        "PMFLO transfers both LO qwords to the destination GPR");
+    check(pmthiMatches,
+        "PMTHI transfers both source GPR qwords to HI");
+    check(pmtloMatches,
+        "PMTLO transfers both source GPR qwords to LO");
+}
+
+
 void mmiQwordCopyOperations() {
     using droidsx2::core::ps2::EeMmiAlu;
     bool lowMatches = true;
@@ -1143,6 +1210,7 @@ void mmiRgba5551ConversionOperations() {
 } // namespace
 
 int main() {
+    mmiHiLoRegisterTransferOperations();
     mmiQwordCopyOperations();
     mmiHalfwordInterleaveOperations();
     mmiRgba5551ConversionOperations();

@@ -562,6 +562,30 @@ public:
     }
 
 
+
+    // HI/LO transfer instructions move complete 128-bit banks without
+    // lane conversion. The caller retains ownership of the source/destination.
+    static constexpr QwordPair transferHiToGpr128(
+        std::uint64_t hiLow, std::uint64_t hiHigh) noexcept {
+        return {hiLow, hiHigh};
+    }
+
+    static constexpr QwordPair transferLoToGpr128(
+        std::uint64_t loLow, std::uint64_t loHigh) noexcept {
+        return {loLow, loHigh};
+    }
+
+    static constexpr QwordPair transferGprToHi128(
+        std::uint64_t gprLow, std::uint64_t gprHigh) noexcept {
+        return {gprLow, gprHigh};
+    }
+
+    static constexpr QwordPair transferGprToLo128(
+        std::uint64_t gprLow, std::uint64_t gprHigh) noexcept {
+        return {gprLow, gprHigh};
+    }
+
+
 private:
 
 

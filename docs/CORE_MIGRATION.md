@@ -205,3 +205,6 @@ Primeiro equivalência e estabilidade; depois otimização. Benchmarks devem usa
 
 
 - [x] Migrar `PCPYLD` e `PCPYUD` para a ALU MMI própria. `PCPYLD` monta o destino com `Rt.UD[0]` no qword baixo e `Rs.UD[0]` no alto; `PCPYUD` usa `Rs.UD[1]` no qword baixo e `Rt.UD[1]` no alto. Os handlers capturam os dois GPRs antes de gravar as duas metades, preservando aliases `Rd == Rs/Rt` e a regra `Rd = 0`. Os testes verificam os dois mapeamentos com valores extremos, padrões alternados e 65.536 pares determinísticos.
+
+
+- [x] Migrar `PMFHI`, `PMFLO`, `PMTHI` e `PMTLO` para a ALU MMI própria. As leituras HI/LO → GPR preservam a guarda de `Rd = 0`; as escritas GPR → HI/LO mantêm a leitura de `Rs` sem introduzir uma guarda inexistente no backend. Todas as transferências movem os dois qwords integralmente e o runtime continua dono dos bancos HI/LO e do GPR. Os testes cobrem padrões extremos e 65.536 conjuntos determinísticos de HI, LO e GPR; o teste CMake verifica os quatro handlers, a ordem de snapshot/escrita e a idempotência.
