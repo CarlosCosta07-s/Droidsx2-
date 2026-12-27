@@ -954,9 +954,71 @@ void mmiHiLoTransferOperations() {
 }
 
 
+std::uint32_t referenceExpandRgba5551(std::uint32_t value) {
+    const std::uint32_t red = value & 0x1FU;
+    const std::uint32_t green = (value >> 5U) & 0x1FU;
+    const std::uint32_t blue = (value >> 10U) & 0x1FU;
+    const std::uint32_t alpha = (value >> 15U) & 0x1U;
+    return (red << 3U) | (green << 11U) | (blue << 19U) | (alpha << 31U);
+}
+
+std::uint32_t referencePackRgba8888(std::uint32_t value) {
+    const std::uint32_t red = (value >> 3U) & 0x1FU;
+    const std::uint32_t green = (value >> 11U) & 0x1FU;
+    const std::uint32_t blue = (value >> 19U) & 0x1FU;
+    const std::uint32_t alpha = value >> 31U;
+    return red | (green << 5U) | (blue << 10U) | (alpha << 15U);
+}
+
+void mmiRgba5551ConversionOperations() {
+    using droidsx2::core::ps2::EeMmiAlu;
+    bool expandMatches = true;
+    bool roundTripMatches = true;
+
+    for (std::uint32_t packed = 0U; packed <= 0xFFFFU; ++packed) {
+        const std::uint32_t expected = referenceExpandRgba5551(packed);
+        const std::uint32_t expanded =
+            EeMmiAlu::expandRgba5551ToRgba8888(packed);
+        expandMatches &= expanded == expected;
+        roundTripMatches &=
+            EeMmiAlu::packRgba8888ToRgba5551(expanded) == packed;
+    }
+
+    bool packMatches = true;
+    std::uint32_t state = 0x51A7C0DEU;
+    constexpr std::uint32_t probes[] = {
+        0x00000000U, 0xFFFFFFFFU, 0x80000000U, 0x7FFFFFFFU,
+        0x00000007U, 0x000000F8U, 0x00000700U, 0x0000F800U,
+        0x00070000U, 0x00800000U, 0x80000000U, 0x55555555U,
+        0xAAAAAAAAU, 0x12345678U, 0x87654321U
+    };
+    for (const auto value : probes) {
+        packMatches &= EeMmiAlu::packRgba8888ToRgba5551(value) ==
+            referencePackRgba8888(value);
+    }
+    for (unsigned int sample = 0U; sample < 65536U; ++sample) {
+        state = state * 1664525U + 1013904223U;
+        packMatches &= EeMmiAlu::packRgba8888ToRgba5551(state) ==
+            referencePackRgba8888(state);
+        state = state * 1664525U + 1013904223U;
+        expandMatches &= EeMmiAlu::expandRgba5551ToRgba8888(state) ==
+            referenceExpandRgba5551(state & 0xFFFFU);
+    }
+
+    check(expandMatches,
+        "PEXT5 expands all RGBA5551 values and ignores source bits above bit 15");
+    check(roundTripMatches,
+        "PEXT5 followed by PPAC5 round-trips all 65,536 RGBA5551 values");
+    check(packMatches,
+        "PPAC5 packs RGBA8888 channel fields for edge values and 65,536 deterministic words");
+}
+
+
+
 } // namespace
 
 int main() {
+    mmiRgba5551ConversionOperations();
     mmiHiLoFormatOperations();
     mmiHiLoTransferOperations();
     mmiLaneExtractOperations();

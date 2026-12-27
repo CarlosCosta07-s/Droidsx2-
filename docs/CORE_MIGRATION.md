@@ -196,3 +196,6 @@ Primeiro equivalência e estabilidade; depois otimização. Benchmarks devem usa
 
 
 - [x] Migrar `PMFHL/PMTHL` para a ALU MMI própria. `PMFHL` implementa os modos LW/UW/SLW/LH/SH, incluindo saturação assinada de 64 para 32 bits e de 32 para 16 bits, mantendo os modos SA não suportados como no-op. `PMTHL` centraliza o mapeamento dos quatro words do GPR para as posições LO/HI selecionadas. Os handlers preservam o armazenamento autoritativo e os testes cobrem 32 encodings SA, limites assinados, 65.536 estados determinísticos e todos os 128 bits isolados.
+
+
+- [x] Migrar `PEXT5/PPAC5` para a ALU MMI própria: expansão RGBA5551 para os campos de 8 bits do formato de 32 bits e compactação inversa, preservando exatamente as máscaras e posições de bits da revisão fixada. Os testes verificam todos os 65.536 valores RGBA5551, ida-e-volta, bits de entrada ignorados e 65.536 words determinísticas para a compactação. O handler conserva o loop de lanes e a gravação no GPR de 128 bits.

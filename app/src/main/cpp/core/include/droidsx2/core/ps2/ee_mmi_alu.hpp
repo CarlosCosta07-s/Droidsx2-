@@ -503,6 +503,25 @@ public:
         return packEvenLanes128(rsLow, rsHigh, rtLow, rtHigh, 8U);
     }
 
+
+    // PS2 PEXT5/PPAC5 convert packed RGBA5551 colors and their
+    // 32-bit expanded representation. Unused source bits are ignored.
+    static constexpr std::uint32_t expandRgba5551ToRgba8888(
+        std::uint32_t value) noexcept {
+        return ((value & 0x0000001FU) << 3U) |
+               ((value & 0x000003E0U) << 6U) |
+               ((value & 0x00007C00U) << 9U) |
+               ((value & 0x00008000U) << 16U);
+    }
+
+    static constexpr std::uint32_t packRgba8888ToRgba5551(
+        std::uint32_t value) noexcept {
+        return ((value >> 3U) & 0x0000001FU) |
+               ((value >> 6U) & 0x000003E0U) |
+               ((value >> 9U) & 0x00007C00U) |
+               ((value >> 16U) & 0x00008000U);
+    }
+
 private:
 
 
