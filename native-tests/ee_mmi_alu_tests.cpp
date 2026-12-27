@@ -970,6 +970,84 @@ std::uint32_t referencePackRgba8888(std::uint32_t value) {
     return red | (green << 5U) | (blue << 10U) | (alpha << 15U);
 }
 
+
+std::uint16_t referenceHalfword(
+    const droidsx2::core::ps2::EeMmiAlu::QwordPair& source,
+    std::uint32_t lane) {
+    const std::uint64_t qword = lane < 4U ? source.low : source.high;
+    const std::uint32_t shift = (lane % 4U) * 16U;
+    return static_cast<std::uint16_t>(qword >> shift);
+}
+
+droidsx2::core::ps2::EeMmiAlu::QwordPair referenceInterleaveHalfwords(
+    const droidsx2::core::ps2::EeMmiAlu::QwordPair& rs,
+    const droidsx2::core::ps2::EeMmiAlu::QwordPair& rt,
+    std::uint32_t rsStart, std::uint32_t rtStart, std::uint32_t stride) {
+    std::array<std::uint16_t, 8> lanes{};
+    for (std::uint32_t index = 0U; index < 4U; ++index) {
+        lanes[index * 2U] = referenceHalfword(rt, rtStart + index * stride);
+        lanes[index * 2U + 1U] = referenceHalfword(rs, rsStart + index * stride);
+    }
+    return {
+        static_cast<std::uint64_t>(lanes[0]) |
+            (static_cast<std::uint64_t>(lanes[1]) << 16U) |
+            (static_cast<std::uint64_t>(lanes[2]) << 32U) |
+            (static_cast<std::uint64_t>(lanes[3]) << 48U),
+        static_cast<std::uint64_t>(lanes[4]) |
+            (static_cast<std::uint64_t>(lanes[5]) << 16U) |
+            (static_cast<std::uint64_t>(lanes[6]) << 32U) |
+            (static_cast<std::uint64_t>(lanes[7]) << 48U)
+    };
+}
+
+void mmiHalfwordInterleaveOperations() {
+    using droidsx2::core::ps2::EeMmiAlu;
+    bool pinthMatches = true;
+    bool pintehMatches = true;
+
+    const auto verify = [&](const EeMmiAlu::QwordPair& rs,
+                            const EeMmiAlu::QwordPair& rt) {
+        const auto expectedPinth =
+            referenceInterleaveHalfwords(rs, rt, 4U, 0U, 1U);
+        const auto actualPinth = EeMmiAlu::interleaveHalfwords128(
+            rs.low, rs.high, rt.low, rt.high, 4U, 0U, 1U);
+        pinthMatches &= actualPinth.low == expectedPinth.low &&
+            actualPinth.high == expectedPinth.high;
+
+        const auto expectedPinteh =
+            referenceInterleaveHalfwords(rs, rt, 0U, 0U, 2U);
+        const auto actualPinteh = EeMmiAlu::interleaveHalfwords128(
+            rs.low, rs.high, rt.low, rt.high, 0U, 0U, 2U);
+        pintehMatches &= actualPinteh.low == expectedPinteh.low &&
+            actualPinteh.high == expectedPinteh.high;
+    };
+
+    constexpr EeMmiAlu::QwordPair edgeCases[] = {
+        {0U, 0U},
+        {0xFFFFFFFFFFFFFFFFULL, 0xFFFFFFFFFFFFFFFFULL},
+        {0x0001000200030004ULL, 0x0005000600070008ULL},
+        {0xFEDCBA9876543210ULL, 0x0123456789ABCDEFULL},
+        {0x8000800080008000ULL, 0x7FFF7FFF7FFF7FFFULL}
+    };
+    for (const auto& rs : edgeCases) {
+        for (const auto& rt : edgeCases) verify(rs, rt);
+    }
+
+    std::uint64_t state = 0xA0761D6478BD642FULL;
+    for (unsigned int sample = 0U; sample < 65536U; ++sample) {
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        const EeMmiAlu::QwordPair rs{state, state ^ 0x9E3779B97F4A7C15ULL};
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        const EeMmiAlu::QwordPair rt{state, state ^ 0xD1B54A32D192ED03ULL};
+        verify(rs, rt);
+    }
+
+    check(pinthMatches,
+        "PINTH interleaves Rt halfwords 0-3 with Rs halfwords 4-7");
+    check(pintehMatches,
+        "PINTEH interleaves even halfwords from Rt and Rs");
+}
+
 void mmiRgba5551ConversionOperations() {
     using droidsx2::core::ps2::EeMmiAlu;
     bool expandMatches = true;
@@ -1018,6 +1096,7 @@ void mmiRgba5551ConversionOperations() {
 } // namespace
 
 int main() {
+    mmiHalfwordInterleaveOperations();
     mmiRgba5551ConversionOperations();
     mmiHiLoFormatOperations();
     mmiHiLoTransferOperations();

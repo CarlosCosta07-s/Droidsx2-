@@ -522,6 +522,32 @@ public:
                ((value >> 16U) & 0x00008000U);
     }
 
+
+    // PINTH/PINTEH interleave four selected halfwords from each source.
+    // The output order is Rt lane, Rs lane for each selected index.
+    static constexpr QwordPair interleaveHalfwords128(
+        std::uint64_t rsLow, std::uint64_t rsHigh,
+        std::uint64_t rtLow, std::uint64_t rtHigh,
+        std::uint32_t rsLaneStart, std::uint32_t rtLaneStart,
+        std::uint32_t laneStride) noexcept {
+        if (rsLaneStart > 7U || rtLaneStart > 7U || laneStride == 0U ||
+            laneStride > 7U || rsLaneStart + 3U * laneStride >= 8U ||
+            rtLaneStart + 3U * laneStride >= 8U) {
+            return {};
+        }
+
+        std::uint64_t output[2] = {0U, 0U};
+        for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+            const std::uint32_t selectedRtLane = rtLaneStart + lane * laneStride;
+            const std::uint32_t selectedRsLane = rsLaneStart + lane * laneStride;
+            writeLane128(output, 16U, lane * 2U,
+                readLane128(rtLow, rtHigh, 16U, selectedRtLane));
+            writeLane128(output, 16U, lane * 2U + 1U,
+                readLane128(rsLow, rsHigh, 16U, selectedRsLane));
+        }
+        return {output[0], output[1]};
+    }
+
 private:
 
 

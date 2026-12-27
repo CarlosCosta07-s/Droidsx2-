@@ -199,3 +199,6 @@ Primeiro equivalência e estabilidade; depois otimização. Benchmarks devem usa
 
 
 - [x] Migrar `PEXT5/PPAC5` para a ALU MMI própria: expansão RGBA5551 para os campos de 8 bits do formato de 32 bits e compactação inversa, preservando exatamente as máscaras e posições de bits da revisão fixada. Os testes verificam todos os 65.536 valores RGBA5551, ida-e-volta, bits de entrada ignorados e 65.536 words determinísticas para a compactação. O handler conserva o loop de lanes e a gravação no GPR de 128 bits.
+
+
+- [x] Migrar `PINTH` e `PINTEH` para a ALU MMI própria. O helper monta os oito halfwords de saída com seleção de origem e stride explícitos: `PINTH` intercala `Rt[0..3]` com `Rs[4..7]`, enquanto `PINTEH` intercala as lanes pares de `Rt` e `Rs`. Os handlers preservam a regra `Rd = 0`, capturam os dois registradores antes da gravação e escrevem as duas metades de 64 bits somente após calcular o resultado. Testes usam uma referência independente, padrões de borda e 65.536 pares determinísticos de entradas de 128 bits.
