@@ -190,3 +190,6 @@ Primeiro equivalência e estabilidade; depois otimização. Benchmarks devem usa
 
 
 - [x] Migrar `PREVH`, `PCPYH`, `PEXCW`, `PEXEW` e `PROT3W` para permutadores próprios de 128 bits. Os helpers implementam reversão/repetição de halfwords e as ordens de word `[0,2,1,3]`, `[2,1,0,3]` e `[1,2,0,3]`. Os handlers leem as duas metades antes de gravar o destino, preservando a operação com `Rd == Rt`. A cobertura usa modelo independente, bits isolados em todas as 128 posições e 65.536 pares determinísticos de qwords.
+
+
+- [x] Migrar as nove operações MMI de extração/compactação de lanes `PEXTLW/PEXTUW/PPACW`, `PEXTLH/PEXTUH/PPACH` e `PEXTLB/PEXTUB/PPACB` para helpers próprios da ALU. Os handlers calculam o par de qwords antes de gravar o destino, preservando aliases `Rd == Rs/Rt`; os testes usam uma referência independente por lane, vetores de borda e 65.536 amostras determinísticas para word, halfword e byte. O patch CMake possui teste de aplicação e idempotência. Esta é uma substituição dos helpers no runtime MMI, não a troca do dispatcher MMI ou do EE completo.

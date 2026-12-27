@@ -639,9 +639,137 @@ void mmiVariableShiftOperations() {
     check(matches, "PSLLVW/PSRLVW/PSRAVW mask shift counts to five bits and sign-extend each word result");
 }
 
+
+std::uint64_t referenceLane128(
+    std::uint64_t low, std::uint64_t high,
+    unsigned int laneBits, unsigned int laneIndex) {
+    const unsigned int lanesPerQword = 64U / laneBits;
+    const unsigned int shift = (laneIndex % lanesPerQword) * laneBits;
+    const std::uint64_t source = laneIndex < lanesPerQword ? low : high;
+    const std::uint64_t mask = (1ULL << laneBits) - 1ULL;
+    return (source >> shift) & mask;
+}
+
+droidsx2::core::ps2::EeMmiAlu::QwordPair referenceInterleave128(
+    std::uint64_t rsLow, std::uint64_t rsHigh,
+    std::uint64_t rtLow, std::uint64_t rtHigh,
+    unsigned int laneBits, unsigned int sourceLaneStart) {
+    std::array<std::uint64_t, 2> output{};
+    const unsigned int selectedLanes = 64U / laneBits;
+    const unsigned int lanesPerQword = 64U / laneBits;
+    const std::uint64_t mask = (1ULL << laneBits) - 1ULL;
+    for (unsigned int lane = 0U; lane < selectedLanes; ++lane) {
+        const unsigned int rtOutputLane = lane * 2U;
+        const unsigned int rsOutputLane = rtOutputLane + 1U;
+        const unsigned int rtQword = rtOutputLane / lanesPerQword;
+        const unsigned int rsQword = rsOutputLane / lanesPerQword;
+        const unsigned int rtShift = (rtOutputLane % lanesPerQword) * laneBits;
+        const unsigned int rsShift = (rsOutputLane % lanesPerQword) * laneBits;
+        output[rtQword] |=
+            (referenceLane128(rtLow, rtHigh, laneBits, sourceLaneStart + lane) & mask)
+            << rtShift;
+        output[rsQword] |=
+            (referenceLane128(rsLow, rsHigh, laneBits, sourceLaneStart + lane) & mask)
+            << rsShift;
+    }
+    return {output[0], output[1]};
+}
+
+droidsx2::core::ps2::EeMmiAlu::QwordPair referencePackEven128(
+    std::uint64_t rsLow, std::uint64_t rsHigh,
+    std::uint64_t rtLow, std::uint64_t rtHigh,
+    unsigned int laneBits) {
+    std::array<std::uint64_t, 2> output{};
+    const unsigned int selectedLanes = 64U / laneBits;
+    const unsigned int lanesPerQword = 64U / laneBits;
+    const std::uint64_t mask = (1ULL << laneBits) - 1ULL;
+    for (unsigned int lane = 0U; lane < selectedLanes; ++lane) {
+        const unsigned int rtOutputLane = lane;
+        const unsigned int rsOutputLane = selectedLanes + lane;
+        const unsigned int rtShift = (rtOutputLane % lanesPerQword) * laneBits;
+        const unsigned int rsShift = (rsOutputLane % lanesPerQword) * laneBits;
+        const unsigned int rtQword = rtOutputLane / lanesPerQword;
+        const unsigned int rsQword = rsOutputLane / lanesPerQword;
+        output[rtQword] |=
+            (referenceLane128(rtLow, rtHigh, laneBits, lane * 2U) & mask)
+            << rtShift;
+        output[rsQword] |=
+            (referenceLane128(rsLow, rsHigh, laneBits, lane * 2U) & mask)
+            << rsShift;
+    }
+    return {output[0], output[1]};
+}
+
+void mmiLaneExtractOperations() {
+    using droidsx2::core::ps2::EeMmiAlu;
+    bool matches = true;
+
+    const auto verify = [&matches](
+        std::uint64_t rsLow, std::uint64_t rsHigh,
+        std::uint64_t rtLow, std::uint64_t rtHigh) {
+        const auto compare = [&matches](
+            const EeMmiAlu::QwordPair& actual,
+            const EeMmiAlu::QwordPair& expected) {
+            matches &= actual.low == expected.low && actual.high == expected.high;
+        };
+
+        compare(EeMmiAlu::interleaveLowWords128(rsLow, rsHigh, rtLow, rtHigh),
+            referenceInterleave128(rsLow, rsHigh, rtLow, rtHigh, 32U, 0U));
+        compare(EeMmiAlu::interleaveHighWords128(rsLow, rsHigh, rtLow, rtHigh),
+            referenceInterleave128(rsLow, rsHigh, rtLow, rtHigh, 32U, 2U));
+        compare(EeMmiAlu::packEvenWords128(rsLow, rsHigh, rtLow, rtHigh),
+            referencePackEven128(rsLow, rsHigh, rtLow, rtHigh, 32U));
+
+        compare(EeMmiAlu::interleaveLowHalfwords128(rsLow, rsHigh, rtLow, rtHigh),
+            referenceInterleave128(rsLow, rsHigh, rtLow, rtHigh, 16U, 0U));
+        compare(EeMmiAlu::interleaveHighHalfwords128(rsLow, rsHigh, rtLow, rtHigh),
+            referenceInterleave128(rsLow, rsHigh, rtLow, rtHigh, 16U, 4U));
+        compare(EeMmiAlu::packEvenHalfwords128(rsLow, rsHigh, rtLow, rtHigh),
+            referencePackEven128(rsLow, rsHigh, rtLow, rtHigh, 16U));
+
+        compare(EeMmiAlu::interleaveLowBytes128(rsLow, rsHigh, rtLow, rtHigh),
+            referenceInterleave128(rsLow, rsHigh, rtLow, rtHigh, 8U, 0U));
+        compare(EeMmiAlu::interleaveHighBytes128(rsLow, rsHigh, rtLow, rtHigh),
+            referenceInterleave128(rsLow, rsHigh, rtLow, rtHigh, 8U, 8U));
+        compare(EeMmiAlu::packEvenBytes128(rsLow, rsHigh, rtLow, rtHigh),
+            referencePackEven128(rsLow, rsHigh, rtLow, rtHigh, 8U));
+    };
+
+    constexpr std::uint64_t probes[] = {
+        0x0000000000000000ULL, 0xFFFFFFFFFFFFFFFFULL,
+        0x0123456789ABCDEFULL, 0xFEDCBA9876543210ULL,
+        0xAAAAAAAA55555555ULL, 0x55555555AAAAAAAAULL
+    };
+    for (const auto rsLow : probes) {
+        for (const auto rsHigh : probes) {
+            for (const auto rtLow : probes) {
+                verify(rsLow, rsHigh, rtLow, probes[(rtLow >> 4U) % 6U]);
+            }
+        }
+    }
+
+    std::uint64_t state = 0xA0761D6478BD642FULL;
+    for (unsigned int sample = 0U; sample < 65536U; ++sample) {
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        const std::uint64_t rsLow = state;
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        const std::uint64_t rsHigh = state;
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        const std::uint64_t rtLow = state;
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        const std::uint64_t rtHigh = state;
+        verify(rsLow, rsHigh, rtLow, rtHigh);
+    }
+
+    check(matches,
+        "PEXT low/high word, halfword and byte interleaves plus PPAC even-lane packing match independent lane references");
+}
+
+
 } // namespace
 
 int main() {
+    mmiLaneExtractOperations();
     mmiVariableShiftOperations();
     mmiShiftOperations();
     extendedPermutationOperations();
