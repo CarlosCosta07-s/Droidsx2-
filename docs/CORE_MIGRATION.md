@@ -193,3 +193,6 @@ Primeiro equivalência e estabilidade; depois otimização. Benchmarks devem usa
 
 
 - [x] Migrar as nove operações MMI de extração/compactação de lanes `PEXTLW/PEXTUW/PPACW`, `PEXTLH/PEXTUH/PPACH` e `PEXTLB/PEXTUB/PPACB` para helpers próprios da ALU. Os handlers calculam o par de qwords antes de gravar o destino, preservando aliases `Rd == Rs/Rt`; os testes usam uma referência independente por lane, vetores de borda e 65.536 amostras determinísticas para word, halfword e byte. O patch CMake possui teste de aplicação e idempotência. Esta é uma substituição dos helpers no runtime MMI, não a troca do dispatcher MMI ou do EE completo.
+
+
+- [x] Migrar `PMFHL/PMTHL` para a ALU MMI própria. `PMFHL` implementa os modos LW/UW/SLW/LH/SH, incluindo saturação assinada de 64 para 32 bits e de 32 para 16 bits, mantendo os modos SA não suportados como no-op. `PMTHL` centraliza o mapeamento dos quatro words do GPR para as posições LO/HI selecionadas. Os handlers preservam o armazenamento autoritativo e os testes cobrem 32 encodings SA, limites assinados, 65.536 estados determinísticos e todos os 128 bits isolados.

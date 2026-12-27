@@ -376,6 +376,79 @@ public:
     }
 
     // PEXT* interleave source lanes into alternating Rt/Rs destination lanes.
+
+    struct HiLoWords final {
+        std::uint32_t lo[4]{};
+        std::uint32_t hi[4]{};
+    };
+
+    struct PmfhlResult final {
+        QwordPair value{};
+        bool writes = false;
+    };
+
+    struct PmthlWriteback final {
+        std::uint32_t lo0 = 0U;
+        std::uint32_t hi0 = 0U;
+        std::uint32_t lo2 = 0U;
+        std::uint32_t hi2 = 0U;
+    };
+
+    // PMFHL formats the shared HI/LO banks according to SA.
+    // Unsupported SA encodings leave the destination GPR untouched.
+    static constexpr PmfhlResult formatHiLo(
+        std::uint32_t mode, const HiLoWords& source) noexcept {
+        switch (mode & 0x1FU) {
+            case 0U: // LW: interleave low words from LO and HI.
+                return {packWords128(
+                    source.lo[0], source.hi[0],
+                    source.lo[2], source.hi[2]), true};
+            case 1U: // UW: interleave upper words from LO and HI.
+                return {packWords128(
+                    source.lo[1], source.hi[1],
+                    source.lo[3], source.hi[3]), true};
+            case 2U: // SLW: signed 64-bit HI:LO values, saturated to signed words.
+                return {{
+                    clampSignedHiLoToWord(source.hi[0], source.lo[0]),
+                    clampSignedHiLoToWord(source.hi[2], source.lo[2])
+                }, true};
+            case 3U: // LH: select the low halfword from alternating words.
+                return {packHalfwords128(
+                    static_cast<std::uint16_t>(source.lo[0]),
+                    static_cast<std::uint16_t>(source.lo[1] >> 16U),
+                    static_cast<std::uint16_t>(source.hi[0]),
+                    static_cast<std::uint16_t>(source.hi[1] >> 16U),
+                    static_cast<std::uint16_t>(source.lo[2]),
+                    static_cast<std::uint16_t>(source.lo[3] >> 16U),
+                    static_cast<std::uint16_t>(source.hi[2]),
+                    static_cast<std::uint16_t>(source.hi[3] >> 16U)), true};
+            case 4U: // SH: clamp signed words to signed halfwords.
+                return {packHalfwords128(
+                    clampSignedWordToHalfword(source.lo[0]),
+                    clampSignedWordToHalfword(source.lo[1]),
+                    clampSignedWordToHalfword(source.hi[0]),
+                    clampSignedWordToHalfword(source.hi[1]),
+                    clampSignedWordToHalfword(source.lo[2]),
+                    clampSignedWordToHalfword(source.lo[3]),
+                    clampSignedWordToHalfword(source.hi[2]),
+                    clampSignedWordToHalfword(source.hi[3])), true};
+            default:
+                return {};
+        }
+    }
+
+    // PMTHL copies the four GPR words into the architecturally selected
+    // low/high word positions of the shared HI and LO register banks.
+    static constexpr PmthlWriteback distributePmthlWords(
+        std::uint64_t sourceLow, std::uint64_t sourceHigh) noexcept {
+        return {
+            static_cast<std::uint32_t>(sourceLow),
+            static_cast<std::uint32_t>(sourceLow >> 32U),
+            static_cast<std::uint32_t>(sourceHigh),
+            static_cast<std::uint32_t>(sourceHigh >> 32U)
+        };
+    }
+
     static constexpr QwordPair interleaveLowWords128(
         std::uint64_t rsLow, std::uint64_t rsHigh,
         std::uint64_t rtLow, std::uint64_t rtHigh) noexcept {
@@ -431,6 +504,57 @@ public:
     }
 
 private:
+
+
+    static constexpr QwordPair packWords128(
+        std::uint32_t word0, std::uint32_t word1,
+        std::uint32_t word2, std::uint32_t word3) noexcept {
+        return {
+            static_cast<std::uint64_t>(word0) |
+                (static_cast<std::uint64_t>(word1) << 32U),
+            static_cast<std::uint64_t>(word2) |
+                (static_cast<std::uint64_t>(word3) << 32U)
+        };
+    }
+
+    static constexpr QwordPair packHalfwords128(
+        std::uint16_t lane0, std::uint16_t lane1,
+        std::uint16_t lane2, std::uint16_t lane3,
+        std::uint16_t lane4, std::uint16_t lane5,
+        std::uint16_t lane6, std::uint16_t lane7) noexcept {
+        return {
+            static_cast<std::uint64_t>(lane0) |
+                (static_cast<std::uint64_t>(lane1) << 16U) |
+                (static_cast<std::uint64_t>(lane2) << 32U) |
+                (static_cast<std::uint64_t>(lane3) << 48U),
+            static_cast<std::uint64_t>(lane4) |
+                (static_cast<std::uint64_t>(lane5) << 16U) |
+                (static_cast<std::uint64_t>(lane6) << 32U) |
+                (static_cast<std::uint64_t>(lane7) << 48U)
+        };
+    }
+
+    static constexpr std::uint64_t clampSignedHiLoToWord(
+        std::uint32_t high, std::uint32_t low) noexcept {
+        if (high == 0U && low <= 0x7FFFFFFFU)
+            return static_cast<std::uint64_t>(low);
+        if (high == 0xFFFFFFFFU && low >= 0x80000000U)
+            return 0xFFFFFFFF00000000ULL | low;
+
+        return (high & 0x80000000U) != 0U
+            ? 0xFFFFFFFF80000000ULL
+            : 0x000000007FFFFFFFULL;
+    }
+
+    static constexpr std::uint16_t clampSignedWordToHalfword(
+        std::uint32_t value) noexcept {
+        const std::int64_t signedValue = (value & 0x80000000U) != 0U
+            ? static_cast<std::int64_t>(value) - 0x100000000LL
+            : static_cast<std::int64_t>(value);
+        if (signedValue > 32767LL) return 0x7FFFU;
+        if (signedValue < -32768LL) return 0x8000U;
+        return static_cast<std::uint16_t>(signedValue);
+    }
 
     static constexpr std::uint64_t readLane128(
         std::uint64_t low, std::uint64_t high,

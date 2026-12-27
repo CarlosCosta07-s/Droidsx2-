@@ -766,9 +766,196 @@ void mmiLaneExtractOperations() {
 }
 
 
+
+std::int64_t referenceSignedWord(std::uint32_t value) {
+    return (value & 0x80000000U) != 0U
+        ? static_cast<std::int64_t>(value) - 0x100000000LL
+        : static_cast<std::int64_t>(value);
+}
+
+std::uint64_t referenceSignExtendWord64(std::uint32_t value) {
+    return (value & 0x80000000U) != 0U
+        ? 0xFFFFFFFF00000000ULL | value
+        : static_cast<std::uint64_t>(value);
+}
+
+droidsx2::core::ps2::EeMmiAlu::QwordPair referencePmfhl(
+    std::uint32_t mode,
+    const droidsx2::core::ps2::EeMmiAlu::HiLoWords& source,
+    bool& writes) {
+    using Pair = droidsx2::core::ps2::EeMmiAlu::QwordPair;
+    writes = true;
+    switch (mode & 0x1FU) {
+        case 0U:
+            return {
+                static_cast<std::uint64_t>(source.lo[0]) |
+                    (static_cast<std::uint64_t>(source.hi[0]) << 32U),
+                static_cast<std::uint64_t>(source.lo[2]) |
+                    (static_cast<std::uint64_t>(source.hi[2]) << 32U)
+            };
+        case 1U:
+            return {
+                static_cast<std::uint64_t>(source.lo[1]) |
+                    (static_cast<std::uint64_t>(source.hi[1]) << 32U),
+                static_cast<std::uint64_t>(source.lo[3]) |
+                    (static_cast<std::uint64_t>(source.hi[3]) << 32U)
+            };
+        case 2U: {
+            const std::int64_t first =
+                referenceSignedWord(source.hi[0]) * 0x100000000LL + source.lo[0];
+            const std::int64_t second =
+                referenceSignedWord(source.hi[2]) * 0x100000000LL + source.lo[2];
+            const auto clamp = [](std::int64_t value) {
+                if (value > 0x7FFFFFFFLL) value = 0x7FFFFFFFLL;
+                if (value < -0x80000000LL) value = -0x80000000LL;
+                return static_cast<std::uint64_t>(value);
+            };
+            return {clamp(first), clamp(second)};
+        }
+        case 3U: {
+            const std::uint16_t lanes[8] = {
+                static_cast<std::uint16_t>(source.lo[0]),
+                static_cast<std::uint16_t>(source.lo[1] >> 16U),
+                static_cast<std::uint16_t>(source.hi[0]),
+                static_cast<std::uint16_t>(source.hi[1] >> 16U),
+                static_cast<std::uint16_t>(source.lo[2]),
+                static_cast<std::uint16_t>(source.lo[3] >> 16U),
+                static_cast<std::uint16_t>(source.hi[2]),
+                static_cast<std::uint16_t>(source.hi[3] >> 16U)
+            };
+            return {
+                static_cast<std::uint64_t>(lanes[0]) |
+                    (static_cast<std::uint64_t>(lanes[1]) << 16U) |
+                    (static_cast<std::uint64_t>(lanes[2]) << 32U) |
+                    (static_cast<std::uint64_t>(lanes[3]) << 48U),
+                static_cast<std::uint64_t>(lanes[4]) |
+                    (static_cast<std::uint64_t>(lanes[5]) << 16U) |
+                    (static_cast<std::uint64_t>(lanes[6]) << 32U) |
+                    (static_cast<std::uint64_t>(lanes[7]) << 48U)
+            };
+        }
+        case 4U: {
+            const std::uint32_t words[8] = {
+                source.lo[0], source.lo[1], source.hi[0], source.hi[1],
+                source.lo[2], source.lo[3], source.hi[2], source.hi[3]
+            };
+            std::uint16_t lanes[8]{};
+            for (unsigned int i = 0U; i < 8U; ++i) {
+                const std::int64_t signedValue = referenceSignedWord(words[i]);
+                const std::int64_t clamped = signedValue < -32768LL
+                    ? -32768LL
+                    : (signedValue > 32767LL ? 32767LL : signedValue);
+                lanes[i] = static_cast<std::uint16_t>(clamped);
+            }
+            return {
+                static_cast<std::uint64_t>(lanes[0]) |
+                    (static_cast<std::uint64_t>(lanes[1]) << 16U) |
+                    (static_cast<std::uint64_t>(lanes[2]) << 32U) |
+                    (static_cast<std::uint64_t>(lanes[3]) << 48U),
+                static_cast<std::uint64_t>(lanes[4]) |
+                    (static_cast<std::uint64_t>(lanes[5]) << 16U) |
+                    (static_cast<std::uint64_t>(lanes[6]) << 32U) |
+                    (static_cast<std::uint64_t>(lanes[7]) << 48U)
+            };
+        }
+        default:
+            writes = false;
+            return Pair{};
+    }
+}
+
+void mmiHiLoFormatOperations() {
+    using droidsx2::core::ps2::EeMmiAlu;
+    bool matches = true;
+
+    const auto verify = [&matches](const EeMmiAlu::HiLoWords& source) {
+        for (std::uint32_t mode = 0U; mode < 32U; ++mode) {
+            bool expectedWrites = false;
+            const auto expected = referencePmfhl(mode, source, expectedWrites);
+            const auto actual = EeMmiAlu::formatHiLo(mode, source);
+            matches &= actual.writes == expectedWrites;
+            matches &= actual.value.low == expected.low &&
+                actual.value.high == expected.high;
+        }
+    };
+
+    constexpr std::uint32_t probes[] = {
+        0x00000000U, 0x00000001U, 0x00007FFFU, 0x00008000U,
+        0x0000FFFFU, 0x7FFFFFFFU, 0x80000000U, 0x80000001U,
+        0xFFFF7FFFU, 0xFFFF8000U, 0xFFFFFFFFU
+    };
+    for (const auto lo0 : probes) {
+        EeMmiAlu::HiLoWords source{};
+        source.lo[0] = lo0;
+        source.hi[0] = probes[(lo0 >> 3U) % 11U];
+        source.lo[1] = probes[(lo0 >> 5U) % 11U];
+        source.hi[1] = probes[(lo0 >> 7U) % 11U];
+        source.lo[2] = probes[(lo0 >> 9U) % 11U];
+        source.hi[2] = probes[(lo0 >> 11U) % 11U];
+        source.lo[3] = probes[(lo0 >> 13U) % 11U];
+        source.hi[3] = probes[(lo0 >> 15U) % 11U];
+        verify(source);
+    }
+
+    std::uint32_t state = 0x9E3779B9U;
+    for (unsigned int sample = 0U; sample < 65536U; ++sample) {
+        EeMmiAlu::HiLoWords source{};
+        for (unsigned int lane = 0U; lane < 4U; ++lane) {
+            state = state * 1664525U + 1013904223U;
+            source.lo[lane] = state;
+            state = state * 1664525U + 1013904223U;
+            source.hi[lane] = state;
+        }
+        verify(source);
+    }
+
+    check(matches,
+        "PMFHL modes LW/UW/SLW/LH/SH match independent HI/LO format and saturation references; unsupported SA values do not write");
+}
+
+void mmiHiLoTransferOperations() {
+    using droidsx2::core::ps2::EeMmiAlu;
+    bool matches = true;
+    const auto verify = [&matches](std::uint64_t low, std::uint64_t high) {
+        const auto result = EeMmiAlu::distributePmthlWords(low, high);
+        matches &= result.lo0 == static_cast<std::uint32_t>(low);
+        matches &= result.hi0 == static_cast<std::uint32_t>(low >> 32U);
+        matches &= result.lo2 == static_cast<std::uint32_t>(high);
+        matches &= result.hi2 == static_cast<std::uint32_t>(high >> 32U);
+        const std::uint64_t rebuiltLow =
+            static_cast<std::uint64_t>(result.lo0) |
+            (static_cast<std::uint64_t>(result.hi0) << 32U);
+        const std::uint64_t rebuiltHigh =
+            static_cast<std::uint64_t>(result.lo2) |
+            (static_cast<std::uint64_t>(result.hi2) << 32U);
+        matches &= rebuiltLow == low && rebuiltHigh == high;
+    };
+
+    verify(0U, 0U);
+    verify(0xFFFFFFFFFFFFFFFFULL, 0xFFFFFFFFFFFFFFFFULL);
+    for (unsigned int bit = 0U; bit < 128U; ++bit) {
+        const std::uint64_t low = bit < 64U ? (1ULL << bit) : 0U;
+        const std::uint64_t high = bit >= 64U ? (1ULL << (bit - 64U)) : 0U;
+        verify(low, high);
+    }
+
+    std::uint64_t state = 0xD1B54A32D192ED03ULL;
+    for (unsigned int sample = 0U; sample < 65536U; ++sample) {
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        const auto low = state;
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        verify(low, state);
+    }
+    check(matches,
+        "PMTHL maps all four GPR words to the intended HI/LO low-word positions without loss");
+}
+
+
 } // namespace
 
 int main() {
+    mmiHiLoFormatOperations();
+    mmiHiLoTransferOperations();
     mmiLaneExtractOperations();
     mmiVariableShiftOperations();
     mmiShiftOperations();
