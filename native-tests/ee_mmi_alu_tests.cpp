@@ -1000,6 +1000,53 @@ droidsx2::core::ps2::EeMmiAlu::QwordPair referenceInterleaveHalfwords(
     };
 }
 
+
+void mmiQwordCopyOperations() {
+    using droidsx2::core::ps2::EeMmiAlu;
+    bool lowMatches = true;
+    bool highMatches = true;
+
+    const auto verify = [&](const EeMmiAlu::QwordPair& rs,
+                            const EeMmiAlu::QwordPair& rt) {
+        const auto low = EeMmiAlu::copyLowQwords128(rs.low, rt.low);
+        lowMatches &= low.low == rt.low && low.high == rs.low;
+
+        const auto high = EeMmiAlu::copyHighQwords128(rs.high, rt.high);
+        highMatches &= high.low == rs.high && high.high == rt.high;
+    };
+
+    constexpr EeMmiAlu::QwordPair probes[] = {
+        {0U, 0U},
+        {0xFFFFFFFFFFFFFFFFULL, 0xFFFFFFFFFFFFFFFFULL},
+        {0x0000000000000000ULL, 0xFFFFFFFFFFFFFFFFULL},
+        {0x0123456789ABCDEFULL, 0xFEDCBA9876543210ULL},
+        {0x8000000000000000ULL, 0x7FFFFFFFFFFFFFFFULL},
+        {0xAAAAAAAAAAAAAAAAULL, 0x5555555555555555ULL}
+    };
+    for (const auto& rs : probes) {
+        for (const auto& rt : probes) verify(rs, rt);
+    }
+
+    std::uint64_t state = 0x8CB92BA72F3D8DD7ULL;
+    for (unsigned int sample = 0U; sample < 65536U; ++sample) {
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        const EeMmiAlu::QwordPair rs{
+            state, state ^ 0x9E3779B97F4A7C15ULL
+        };
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        const EeMmiAlu::QwordPair rt{
+            state, state ^ 0xD1B54A32D192ED03ULL
+        };
+        verify(rs, rt);
+    }
+
+    check(lowMatches,
+        "PCPYLD selects Rt.low for output low and Rs.low for output high");
+    check(highMatches,
+        "PCPYUD selects Rs.high for output low and Rt.high for output high");
+}
+
+
 void mmiHalfwordInterleaveOperations() {
     using droidsx2::core::ps2::EeMmiAlu;
     bool pinthMatches = true;
@@ -1096,6 +1143,7 @@ void mmiRgba5551ConversionOperations() {
 } // namespace
 
 int main() {
+    mmiQwordCopyOperations();
     mmiHalfwordInterleaveOperations();
     mmiRgba5551ConversionOperations();
     mmiHiLoFormatOperations();

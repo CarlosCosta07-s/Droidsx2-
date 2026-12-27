@@ -548,6 +548,20 @@ public:
         return {output[0], output[1]};
     }
 
+
+    // PCPYLD copies the low qword of each input: Rt -> output low, Rs -> high.
+    static constexpr QwordPair copyLowQwords128(
+        std::uint64_t rsLow, std::uint64_t rtLow) noexcept {
+        return {rtLow, rsLow};
+    }
+
+    // PCPYUD copies the upper qwords: Rs -> output low, Rt -> high.
+    static constexpr QwordPair copyHighQwords128(
+        std::uint64_t rsHigh, std::uint64_t rtHigh) noexcept {
+        return {rsHigh, rtHigh};
+    }
+
+
 private:
 
 

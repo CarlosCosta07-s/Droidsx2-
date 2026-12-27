@@ -202,3 +202,6 @@ Primeiro equivalência e estabilidade; depois otimização. Benchmarks devem usa
 
 
 - [x] Migrar `PINTH` e `PINTEH` para a ALU MMI própria. O helper monta os oito halfwords de saída com seleção de origem e stride explícitos: `PINTH` intercala `Rt[0..3]` com `Rs[4..7]`, enquanto `PINTEH` intercala as lanes pares de `Rt` e `Rs`. Os handlers preservam a regra `Rd = 0`, capturam os dois registradores antes da gravação e escrevem as duas metades de 64 bits somente após calcular o resultado. Testes usam uma referência independente, padrões de borda e 65.536 pares determinísticos de entradas de 128 bits.
+
+
+- [x] Migrar `PCPYLD` e `PCPYUD` para a ALU MMI própria. `PCPYLD` monta o destino com `Rt.UD[0]` no qword baixo e `Rs.UD[0]` no alto; `PCPYUD` usa `Rs.UD[1]` no qword baixo e `Rt.UD[1]` no alto. Os handlers capturam os dois GPRs antes de gravar as duas metades, preservando aliases `Rd == Rs/Rt` e a regra `Rd = 0`. Os testes verificam os dois mapeamentos com valores extremos, padrões alternados e 65.536 pares determinísticos.
