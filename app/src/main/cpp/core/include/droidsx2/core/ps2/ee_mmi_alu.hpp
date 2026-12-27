@@ -13,6 +13,140 @@ public:
         std::uint64_t high = 0U;
     };
 
+    // Result layout for one 32-bit packed lane's HI/LO side effects.
+    // The low/high qwords model LO.SD[dd] and HI.SD[dd]; gpr is the
+    // optional 64-bit value written to the corresponding destination lane.
+    struct HiLoWordResult final {
+        std::uint64_t lo = 0U;
+        std::uint64_t hi = 0U;
+        std::uint64_t gpr = 0U;
+    };
+
+    static constexpr std::uint64_t signExtendWordToQword(
+        std::uint32_t value) noexcept {
+        return (value & 0x80000000U) != 0U
+            ? (0xFFFFFFFF00000000ULL | static_cast<std::uint64_t>(value))
+            : static_cast<std::uint64_t>(value);
+    }
+
+    static constexpr std::int64_t signedWordValue(
+        std::uint32_t value) noexcept {
+        return (value & 0x80000000U) != 0U
+            ? static_cast<std::int64_t>(value) - 0x100000000LL
+            : static_cast<std::int64_t>(value);
+    }
+
+    static constexpr HiLoWordResult packWordResult(
+        std::uint64_t value) noexcept {
+        const std::uint32_t lowWord = static_cast<std::uint32_t>(value);
+        const std::uint32_t highWord = static_cast<std::uint32_t>(value >> 32U);
+        return {
+            signExtendWordToQword(lowWord),
+            signExtendWordToQword(highWord),
+            static_cast<std::uint64_t>(lowWord) |
+                (static_cast<std::uint64_t>(highWord) << 32U)
+        };
+    }
+
+    static constexpr HiLoWordResult multiplyAccumulateSignedWord(
+        std::uint32_t rs, std::uint32_t rt,
+        std::uint32_t accumulatorLow,
+        std::uint32_t accumulatorHigh) noexcept {
+        const std::int64_t product =
+            signedWordValue(rs) * signedWordValue(rt);
+        const std::uint64_t accumulator =
+            static_cast<std::uint64_t>(accumulatorLow) |
+            (static_cast<std::uint64_t>(accumulatorHigh) << 32U);
+        return packWordResult(
+            accumulator + static_cast<std::uint64_t>(product));
+    }
+
+    static constexpr HiLoWordResult multiplySubtractSignedWord(
+        std::uint32_t rs, std::uint32_t rt,
+        std::uint32_t accumulatorLow,
+        std::uint32_t accumulatorHigh) noexcept {
+        const std::int64_t product =
+            signedWordValue(rs) * signedWordValue(rt);
+        const std::uint64_t accumulator =
+            static_cast<std::uint64_t>(accumulatorLow) |
+            (static_cast<std::uint64_t>(accumulatorHigh) << 32U);
+        return packWordResult(
+            accumulator - static_cast<std::uint64_t>(product));
+    }
+
+    static constexpr HiLoWordResult multiplySignedWord(
+        std::uint32_t rs, std::uint32_t rt) noexcept {
+        const std::int64_t product =
+            signedWordValue(rs) * signedWordValue(rt);
+        return packWordResult(static_cast<std::uint64_t>(product));
+    }
+
+    static constexpr HiLoWordResult divideSignedWord(
+        std::uint32_t rs, std::uint32_t rt) noexcept {
+        const std::int64_t dividend = signedWordValue(rs);
+        const std::int64_t divisor = signedWordValue(rt);
+        std::int64_t quotient = 0;
+        std::int64_t remainder = 0;
+
+        if (divisor == 0) {
+            quotient = dividend < 0 ? 1 : -1;
+            remainder = dividend;
+        } else if (dividend == -0x80000000LL && divisor == -1) {
+            // R5900 behavior is the wrapped 32-bit quotient, not C++ overflow.
+            quotient = -0x80000000LL;
+        } else {
+            quotient = dividend / divisor;
+            remainder = dividend % divisor;
+        }
+
+        const auto quotientWord = static_cast<std::uint32_t>(quotient);
+        const auto remainderWord = static_cast<std::uint32_t>(remainder);
+        return {
+            signExtendWordToQword(quotientWord),
+            signExtendWordToQword(remainderWord),
+            0U
+        };
+    }
+
+    static constexpr HiLoWordResult multiplyAccumulateUnsignedWord(
+        std::uint32_t rs, std::uint32_t rt,
+        std::uint32_t accumulatorLow,
+        std::uint32_t accumulatorHigh) noexcept {
+        const std::uint64_t accumulator =
+            static_cast<std::uint64_t>(accumulatorLow) |
+            (static_cast<std::uint64_t>(accumulatorHigh) << 32U);
+        const std::uint64_t product =
+            static_cast<std::uint64_t>(rs) * static_cast<std::uint64_t>(rt);
+        return packWordResult(accumulator + product);
+    }
+
+    static constexpr HiLoWordResult multiplyUnsignedWord(
+        std::uint32_t rs, std::uint32_t rt) noexcept {
+        const std::uint64_t product =
+            static_cast<std::uint64_t>(rs) * static_cast<std::uint64_t>(rt);
+        return packWordResult(product);
+    }
+
+    static constexpr HiLoWordResult divideUnsignedWord(
+        std::uint32_t rs, std::uint32_t rt) noexcept {
+        if (rt == 0U) {
+            return {
+                0xFFFFFFFFFFFFFFFFULL,
+                signExtendWordToQword(rs),
+                0U
+            };
+        }
+
+        const std::uint32_t quotient = rs / rt;
+        const std::uint32_t remainder = rs % rt;
+        return {
+            signExtendWordToQword(quotient),
+            signExtendWordToQword(remainder),
+            0U
+        };
+    }
+
+
     static constexpr std::uint32_t addWord(
         std::uint32_t lhs, std::uint32_t rhs) noexcept {
         return lhs + rhs;

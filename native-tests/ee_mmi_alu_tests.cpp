@@ -1279,9 +1279,156 @@ void mmiRgba5551ConversionOperations() {
 
 
 
+
+struct ReferenceHiLoWordResult final {
+    std::uint64_t lo;
+    std::uint64_t hi;
+    std::uint64_t gpr;
+};
+
+std::int64_t referenceSignedWord(std::uint32_t value) {
+    return (value & 0x80000000U) != 0U
+        ? static_cast<std::int64_t>(value) - 0x100000000LL
+        : static_cast<std::int64_t>(value);
+}
+
+std::uint64_t referenceSignExtendWord(std::uint32_t value) {
+    return (value & 0x80000000U) != 0U
+        ? (0xFFFFFFFF00000000ULL | static_cast<std::uint64_t>(value))
+        : static_cast<std::uint64_t>(value);
+}
+
+ReferenceHiLoWordResult referencePackWordResult(std::uint64_t value) {
+    const std::uint32_t lowWord = static_cast<std::uint32_t>(value);
+    const std::uint32_t highWord = static_cast<std::uint32_t>(value >> 32U);
+    return {
+        referenceSignExtendWord(lowWord),
+        referenceSignExtendWord(highWord),
+        value
+    };
+}
+
+bool sameHiLoWordResult(
+    const droidsx2::core::ps2::EeMmiAlu::HiLoWordResult& actual,
+    const ReferenceHiLoWordResult& expected) {
+    return actual.lo == expected.lo && actual.hi == expected.hi &&
+        actual.gpr == expected.gpr;
+}
+
+ReferenceHiLoWordResult referenceDivideSignedWord(
+    std::uint32_t rs, std::uint32_t rt) {
+    const std::int64_t dividend = referenceSignedWord(rs);
+    const std::int64_t divisor = referenceSignedWord(rt);
+    std::int64_t quotient = 0;
+    std::int64_t remainder = 0;
+    if (divisor == 0) {
+        quotient = dividend < 0 ? 1 : -1;
+        remainder = dividend;
+    } else if (dividend == -0x80000000LL && divisor == -1) {
+        quotient = -0x80000000LL;
+    } else {
+        quotient = dividend / divisor;
+        remainder = dividend % divisor;
+    }
+    return {
+        referenceSignExtendWord(static_cast<std::uint32_t>(quotient)),
+        referenceSignExtendWord(static_cast<std::uint32_t>(remainder)),
+        0U
+    };
+}
+
+ReferenceHiLoWordResult referenceDivideUnsignedWord(
+    std::uint32_t rs, std::uint32_t rt) {
+    if (rt == 0U) {
+        return {0xFFFFFFFFFFFFFFFFULL, referenceSignExtendWord(rs), 0U};
+    }
+    return {
+        referenceSignExtendWord(rs / rt),
+        referenceSignExtendWord(rs % rt),
+        0U
+    };
+}
+
+void mmiPackedWordArithmeticOperations() {
+    using droidsx2::core::ps2::EeMmiAlu;
+    bool matches = true;
+
+    const auto verify = [&](std::uint32_t rs, std::uint32_t rt,
+                            std::uint32_t accumulatorLow,
+                            std::uint32_t accumulatorHigh) {
+        const std::uint64_t accumulator =
+            static_cast<std::uint64_t>(accumulatorLow) |
+            (static_cast<std::uint64_t>(accumulatorHigh) << 32U);
+        const std::int64_t signedProduct =
+            referenceSignedWord(rs) * referenceSignedWord(rt);
+        const std::uint64_t signedProductBits =
+            static_cast<std::uint64_t>(signedProduct);
+        const std::uint64_t unsignedProduct =
+            static_cast<std::uint64_t>(rs) * static_cast<std::uint64_t>(rt);
+
+        matches &= sameHiLoWordResult(
+            EeMmiAlu::multiplyAccumulateSignedWord(
+                rs, rt, accumulatorLow, accumulatorHigh),
+            referencePackWordResult(accumulator + signedProductBits));
+        matches &= sameHiLoWordResult(
+            EeMmiAlu::multiplySubtractSignedWord(
+                rs, rt, accumulatorLow, accumulatorHigh),
+            referencePackWordResult(accumulator - signedProductBits));
+        matches &= sameHiLoWordResult(
+            EeMmiAlu::multiplySignedWord(rs, rt),
+            referencePackWordResult(signedProductBits));
+        matches &= sameHiLoWordResult(
+            EeMmiAlu::divideSignedWord(rs, rt),
+            referenceDivideSignedWord(rs, rt));
+        matches &= sameHiLoWordResult(
+            EeMmiAlu::multiplyAccumulateUnsignedWord(
+                rs, rt, accumulatorLow, accumulatorHigh),
+            referencePackWordResult(accumulator + unsignedProduct));
+        matches &= sameHiLoWordResult(
+            EeMmiAlu::multiplyUnsignedWord(rs, rt),
+            referencePackWordResult(unsignedProduct));
+        matches &= sameHiLoWordResult(
+            EeMmiAlu::divideUnsignedWord(rs, rt),
+            referenceDivideUnsignedWord(rs, rt));
+    };
+
+    constexpr std::uint32_t probes[] = {
+        0x00000000U, 0x00000001U, 0x00000002U, 0x00000003U,
+        0x7FFFFFFFU, 0x80000000U, 0x80000001U, 0xFFFFFFFEU,
+        0xFFFFFFFFU, 0x55555555U, 0xAAAAAAAAU
+    };
+    for (const auto rs : probes) {
+        for (const auto rt : probes) {
+            verify(rs, rt, rs ^ 0xA5A5A5A5U, rt ^ 0x5A5A5A5AU);
+        }
+    }
+
+    verify(0x80000000U, 0xFFFFFFFFU, 0xFFFFFFFFU, 0x7FFFFFFFU);
+    verify(0x80000000U, 0U, 0x12345678U, 0x9ABCDEF0U);
+    verify(0x00000000U, 0U, 0U, 0U);
+    verify(0xFFFFFFFFU, 0U, 0xFFFFFFFFU, 0xFFFFFFFFU);
+
+    std::uint64_t state = 0x6D2B79F5A4C31E87ULL;
+    for (unsigned int sample = 0U; sample < 65536U; ++sample) {
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        const std::uint32_t rs = static_cast<std::uint32_t>(state >> 17U);
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        const std::uint32_t rt = static_cast<std::uint32_t>(state >> 23U);
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        const std::uint32_t accumulatorLow = static_cast<std::uint32_t>(state);
+        const std::uint32_t accumulatorHigh = static_cast<std::uint32_t>(state >> 32U);
+        verify(rs, rt, accumulatorLow, accumulatorHigh);
+    }
+
+    check(matches,
+        "PMADDW/PMSUBW/PMULTW/PDIVW and unsigned packed-word HI/LO operations match independent references over edge cases and 65,536 deterministic lanes");
+}
+
+
 } // namespace
 
 int main() {
+    mmiPackedWordArithmeticOperations();
     mmiQfsrvOperations();
     mmiHiLoRegisterTransferOperations();
     mmiQwordCopyOperations();

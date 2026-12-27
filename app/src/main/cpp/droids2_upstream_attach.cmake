@@ -43,6 +43,7 @@ if(NOT DROIDS2_ATTACH_SCHEDULED)
     include("${DROIDS2_CPP_SOURCE_DIR}/droids2_patch_upstream_mmi_qword_copy.cmake")
     include("${DROIDS2_CPP_SOURCE_DIR}/droids2_patch_upstream_mmi_hilo_transfer.cmake")
     include("${DROIDS2_CPP_SOURCE_DIR}/droids2_patch_upstream_mmi_qfsrv.cmake")
+    include("${DROIDS2_CPP_SOURCE_DIR}/droids2_patch_upstream_mmi_packed_word_arithmetic.cmake")
     include("${DROIDS2_CPP_SOURCE_DIR}/droids2_patch_upstream_game_ini_merge.cmake")
 
     # add_subdirectory() cannot run from CMake's deferred-call phase. Declare

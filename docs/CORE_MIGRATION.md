@@ -211,3 +211,6 @@ Primeiro equivalência e estabilidade; depois otimização. Benchmarks devem usa
 
 
 - [x] Migrar `QFSRV` para a ALU MMI própria. A rotina calcula a janela de 128 bits deslocada em unidades de byte e trata separadamente o caso SA zero e a fronteira de 64 bits, sem executar shifts de 64 bits em C++. O handler captura `Rs`, `Rt` e SA antes de gravar o destino. Testes comparam todos os 16 deslocamentos legais de 0 a 120 bits contra referência byte a byte, usando casos extremos e 65.536 entradas determinísticas.
+
+
+- [x] Migrar os sete handlers de aritmética packed word (`PMADDW`, `PMSUBW`, `PMULTW`, `PDIVW`, `PMADDUW`, `PMULTUW` e `PDIVUW`) para a ALU MMI própria. A implementação preserva a divisão signed com os casos `INT32_MIN / -1` e divisor zero, a divisão unsigned com divisor zero, a acumulação de 64 bits em lanes independentes e a extensão de sinal dos words gravados em HI/LO. Os handlers capturam `Rs/Rt` antes de qualquer gravação; `PMADDW/PMSUBW/PMADDUW` também capturam os dois acumuladores antes de escrever a primeira lane. Testes com referência independente cobrem limites e 65.536 conjuntos determinísticos, e o teste CMake verifica os sete handlers e a idempotência do patch. O dispatch MMI e o armazenamento arquitetural ainda pertencem ao runtime upstream.
