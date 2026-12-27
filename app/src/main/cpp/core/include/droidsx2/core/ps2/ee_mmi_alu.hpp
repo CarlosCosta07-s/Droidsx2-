@@ -586,6 +586,31 @@ public:
     }
 
 
+
+    // QFSRV funnels bits from Rt into Rs, shifting the 128-bit window
+    // right by SA bytes. MTSAB/MTSAH constrain SA to 0..15.
+    static constexpr QwordPair funnelShiftRight128(
+        std::uint64_t rsLow, std::uint64_t rsHigh,
+        std::uint64_t rtLow, std::uint64_t rtHigh,
+        std::uint32_t shiftBits) noexcept {
+        if (shiftBits == 0U) return {rtLow, rtHigh};
+        if (shiftBits >= 128U) return {};
+
+        if (shiftBits < 64U) {
+            return {
+                (rtLow >> shiftBits) | (rtHigh << (64U - shiftBits)),
+                (rtHigh >> shiftBits) | (rsLow << (64U - shiftBits))
+            };
+        }
+
+        const std::uint32_t upperShift = shiftBits - 64U;
+        if (upperShift == 0U) return {rtHigh, rsLow};
+        return {
+            (rtHigh >> upperShift) | (rsLow << (64U - upperShift)),
+            (rsLow >> upperShift) | (rsHigh << (64U - upperShift))
+        };
+    }
+
 private:
 
 

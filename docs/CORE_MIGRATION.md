@@ -208,3 +208,6 @@ Primeiro equivalência e estabilidade; depois otimização. Benchmarks devem usa
 
 
 - [x] Migrar `PMFHI`, `PMFLO`, `PMTHI` e `PMTLO` para a ALU MMI própria. As leituras HI/LO → GPR preservam a guarda de `Rd = 0`; as escritas GPR → HI/LO mantêm a leitura de `Rs` sem introduzir uma guarda inexistente no backend. Todas as transferências movem os dois qwords integralmente e o runtime continua dono dos bancos HI/LO e do GPR. Os testes cobrem padrões extremos e 65.536 conjuntos determinísticos de HI, LO e GPR; o teste CMake verifica os quatro handlers, a ordem de snapshot/escrita e a idempotência.
+
+
+- [x] Migrar `QFSRV` para a ALU MMI própria. A rotina calcula a janela de 128 bits deslocada em unidades de byte e trata separadamente o caso SA zero e a fronteira de 64 bits, sem executar shifts de 64 bits em C++. O handler captura `Rs`, `Rt` e SA antes de gravar o destino. Testes comparam todos os 16 deslocamentos legais de 0 a 120 bits contra referência byte a byte, usando casos extremos e 65.536 entradas determinísticas.

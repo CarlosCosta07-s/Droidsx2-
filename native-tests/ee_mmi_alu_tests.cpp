@@ -1002,6 +1002,78 @@ droidsx2::core::ps2::EeMmiAlu::QwordPair referenceInterleaveHalfwords(
 
 
 
+
+droidsx2::core::ps2::EeMmiAlu::QwordPair referenceQfsrv(
+    const droidsx2::core::ps2::EeMmiAlu::QwordPair& rs,
+    const droidsx2::core::ps2::EeMmiAlu::QwordPair& rt,
+    std::uint32_t shiftBits) {
+    std::array<std::uint8_t, 32> bytes{};
+    const std::uint64_t sourceQwords[4] = {
+        rt.low, rt.high, rs.low, rs.high
+    };
+    for (unsigned int qword = 0U; qword < 4U; ++qword) {
+        for (unsigned int byte = 0U; byte < 8U; ++byte) {
+            bytes[qword * 8U + byte] = static_cast<std::uint8_t>(
+                sourceQwords[qword] >> (byte * 8U));
+        }
+    }
+
+    const unsigned int byteShift = shiftBits / 8U;
+    std::uint64_t output[2] = {0U, 0U};
+    for (unsigned int byte = 0U; byte < 16U; ++byte) {
+        const std::uint64_t value = bytes[byte + byteShift];
+        output[byte / 8U] |= value << ((byte % 8U) * 8U);
+    }
+    return {output[0], output[1]};
+}
+
+void mmiQfsrvOperations() {
+    using droidsx2::core::ps2::EeMmiAlu;
+    bool matches = true;
+    constexpr EeMmiAlu::QwordPair probes[] = {
+        {0U, 0U},
+        {0xFFFFFFFFFFFFFFFFULL, 0xFFFFFFFFFFFFFFFFULL},
+        {0x0123456789ABCDEFULL, 0xFEDCBA9876543210ULL},
+        {0xAAAAAAAAAAAAAAAAULL, 0x5555555555555555ULL},
+        {0x0000000000000000ULL, 0xFFFFFFFFFFFFFFFFULL},
+        {0x8000000000000000ULL, 0x7FFFFFFFFFFFFFFFULL}
+    };
+
+    const auto verify = [&matches](
+        const EeMmiAlu::QwordPair& rs,
+        const EeMmiAlu::QwordPair& rt,
+        std::uint32_t shiftBits) {
+        const auto expected = referenceQfsrv(rs, rt, shiftBits);
+        const auto actual = EeMmiAlu::funnelShiftRight128(
+            rs.low, rs.high, rt.low, rt.high, shiftBits);
+        matches &= actual.low == expected.low &&
+            actual.high == expected.high;
+    };
+
+    for (std::uint32_t shift = 0U; shift <= 120U; shift += 8U) {
+        for (const auto& rs : probes) {
+            for (const auto& rt : probes) verify(rs, rt, shift);
+        }
+    }
+
+    std::uint64_t state = 0x243F6A8885A308D3ULL;
+    for (unsigned int sample = 0U; sample < 65536U; ++sample) {
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        const EeMmiAlu::QwordPair rs{state, state ^ 0x9E3779B97F4A7C15ULL};
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        const EeMmiAlu::QwordPair rt{state, state ^ 0xD1B54A32D192ED03ULL};
+        const std::uint32_t shift = (sample % 16U) * 8U;
+        verify(rs, rt, shift);
+    }
+
+    const auto invalid = EeMmiAlu::funnelShiftRight128(
+        1U, 2U, 3U, 4U, 128U);
+    matches &= invalid.low == 0U && invalid.high == 0U;
+    check(matches,
+        "QFSRV matches byte-window reference for every legal SA and deterministic qwords");
+}
+
+
 void mmiHiLoRegisterTransferOperations() {
     using droidsx2::core::ps2::EeMmiAlu;
     bool pmfhiMatches = true;
@@ -1210,6 +1282,7 @@ void mmiRgba5551ConversionOperations() {
 } // namespace
 
 int main() {
+    mmiQfsrvOperations();
     mmiHiLoRegisterTransferOperations();
     mmiQwordCopyOperations();
     mmiHalfwordInterleaveOperations();

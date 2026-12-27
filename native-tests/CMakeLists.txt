@@ -195,6 +195,13 @@ add_test(
 )
 
 add_test(
+    NAME droidsx2_mmi_qfsrv_patch_tests
+    COMMAND ${CMAKE_COMMAND}
+        "-DDROIDS2_MMI_QFSRV_PATCH=${CMAKE_CURRENT_LIST_DIR}/../app/src/main/cpp/droids2_patch_upstream_mmi_qfsrv.cmake"
+        -P "${CMAKE_CURRENT_LIST_DIR}/mmi_qfsrv_patch_test.cmake"
+)
+
+add_test(
     NAME droidsx2_game_ini_merge_patch_tests
     COMMAND ${CMAKE_COMMAND}
         "-DDROIDS2_GAME_INI_MERGE_PATCH=${CMAKE_CURRENT_LIST_DIR}/../app/src/main/cpp/droids2_patch_upstream_game_ini_merge.cmake"
