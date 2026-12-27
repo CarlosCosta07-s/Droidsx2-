@@ -785,7 +785,7 @@ droidsx2::core::ps2::EeMmiAlu::QwordPair referencePmfhl(
     bool& writes) {
     using Pair = droidsx2::core::ps2::EeMmiAlu::QwordPair;
     writes = true;
-    switch (mode & 0x1FU) {
+    switch (mode) {
         case 0U:
             return {
                 static_cast<std::uint64_t>(source.lo[0]) |
@@ -869,7 +869,7 @@ void mmiHiLoFormatOperations() {
     bool matches = true;
 
     const auto verify = [&matches](const EeMmiAlu::HiLoWords& source) {
-        for (std::uint32_t mode = 0U; mode < 32U; ++mode) {
+        for (std::uint32_t mode = 0U; mode < 64U; ++mode) {
             bool expectedWrites = false;
             const auto expected = referencePmfhl(mode, source, expectedWrites);
             const auto actual = EeMmiAlu::formatHiLo(mode, source);
@@ -909,8 +909,12 @@ void mmiHiLoFormatOperations() {
         verify(source);
     }
 
+    verify(EeMmiAlu::HiLoWords{});
+    verify(EeMmiAlu::HiLoWords{});
+    const auto invalidMax = EeMmiAlu::formatHiLo(0xFFFFFFFFU, EeMmiAlu::HiLoWords{});
+    matches &= !invalidMax.writes && invalidMax.value.low == 0U && invalidMax.value.high == 0U;
     check(matches,
-        "PMFHL modes LW/UW/SLW/LH/SH match independent HI/LO format and saturation references; unsupported SA values do not write");
+        "PMFHL valid SA modes match independent references and invalid encodings preserve the destination");
 }
 
 void mmiHiLoTransferOperations() {

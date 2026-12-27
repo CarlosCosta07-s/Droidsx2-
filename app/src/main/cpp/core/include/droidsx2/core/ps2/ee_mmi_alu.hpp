@@ -398,7 +398,7 @@ public:
     // Unsupported SA encodings leave the destination GPR untouched.
     static constexpr PmfhlResult formatHiLo(
         std::uint32_t mode, const HiLoWords& source) noexcept {
-        switch (mode & 0x1FU) {
+        switch (mode) {
             case 0U: // LW: interleave low words from LO and HI.
                 return {packWords128(
                     source.lo[0], source.hi[0],
