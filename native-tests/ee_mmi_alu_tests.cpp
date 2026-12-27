@@ -1286,13 +1286,13 @@ struct ReferenceHiLoWordResult final {
     std::uint64_t gpr;
 };
 
-std::int64_t referenceSignedWord(std::uint32_t value) {
+std::int64_t packedWordReferenceSignedWord(std::uint32_t value) {
     return (value & 0x80000000U) != 0U
         ? static_cast<std::int64_t>(value) - 0x100000000LL
         : static_cast<std::int64_t>(value);
 }
 
-std::uint64_t referenceSignExtendWord(std::uint32_t value) {
+std::uint64_t packedWordReferenceSignExtendWord(std::uint32_t value) {
     return (value & 0x80000000U) != 0U
         ? (0xFFFFFFFF00000000ULL | static_cast<std::uint64_t>(value))
         : static_cast<std::uint64_t>(value);
@@ -1302,8 +1302,8 @@ ReferenceHiLoWordResult referencePackWordResult(std::uint64_t value) {
     const std::uint32_t lowWord = static_cast<std::uint32_t>(value);
     const std::uint32_t highWord = static_cast<std::uint32_t>(value >> 32U);
     return {
-        referenceSignExtendWord(lowWord),
-        referenceSignExtendWord(highWord),
+        packedWordReferenceSignExtendWord(lowWord),
+        packedWordReferenceSignExtendWord(highWord),
         value
     };
 }
@@ -1317,8 +1317,8 @@ bool sameHiLoWordResult(
 
 ReferenceHiLoWordResult referenceDivideSignedWord(
     std::uint32_t rs, std::uint32_t rt) {
-    const std::int64_t dividend = referenceSignedWord(rs);
-    const std::int64_t divisor = referenceSignedWord(rt);
+    const std::int64_t dividend = packedWordReferenceSignedWord(rs);
+    const std::int64_t divisor = packedWordReferenceSignedWord(rt);
     std::int64_t quotient = 0;
     std::int64_t remainder = 0;
     if (divisor == 0) {
@@ -1331,8 +1331,8 @@ ReferenceHiLoWordResult referenceDivideSignedWord(
         remainder = dividend % divisor;
     }
     return {
-        referenceSignExtendWord(static_cast<std::uint32_t>(quotient)),
-        referenceSignExtendWord(static_cast<std::uint32_t>(remainder)),
+        packedWordReferenceSignExtendWord(static_cast<std::uint32_t>(quotient)),
+        packedWordReferenceSignExtendWord(static_cast<std::uint32_t>(remainder)),
         0U
     };
 }
@@ -1340,11 +1340,11 @@ ReferenceHiLoWordResult referenceDivideSignedWord(
 ReferenceHiLoWordResult referenceDivideUnsignedWord(
     std::uint32_t rs, std::uint32_t rt) {
     if (rt == 0U) {
-        return {0xFFFFFFFFFFFFFFFFULL, referenceSignExtendWord(rs), 0U};
+        return {0xFFFFFFFFFFFFFFFFULL, packedWordReferenceSignExtendWord(rs), 0U};
     }
     return {
-        referenceSignExtendWord(rs / rt),
-        referenceSignExtendWord(rs % rt),
+        packedWordReferenceSignExtendWord(rs / rt),
+        packedWordReferenceSignExtendWord(rs % rt),
         0U
     };
 }
@@ -1360,7 +1360,7 @@ void mmiPackedWordArithmeticOperations() {
             static_cast<std::uint64_t>(accumulatorLow) |
             (static_cast<std::uint64_t>(accumulatorHigh) << 32U);
         const std::int64_t signedProduct =
-            referenceSignedWord(rs) * referenceSignedWord(rt);
+            packedWordReferenceSignedWord(rs) * packedWordReferenceSignedWord(rt);
         const std::uint64_t signedProductBits =
             static_cast<std::uint64_t>(signedProduct);
         const std::uint64_t unsignedProduct =
