@@ -375,59 +375,6 @@ public:
         return lhs > rhs ? static_cast<std::uint8_t>(lhs - rhs) : 0U;
     }
 
-private:
-
-    static constexpr std::uint64_t readLane128(
-        std::uint64_t low, std::uint64_t high,
-        std::uint32_t laneBits, std::uint32_t laneIndex) noexcept {
-        const std::uint32_t lanesPerQword = 64U / laneBits;
-        const std::uint32_t shift = (laneIndex % lanesPerQword) * laneBits;
-        const std::uint64_t source = laneIndex < lanesPerQword ? low : high;
-        const std::uint64_t mask = (1ULL << laneBits) - 1ULL;
-        return (source >> shift) & mask;
-    }
-
-    static constexpr void writeLane128(
-        std::uint64_t output[2], std::uint32_t laneBits,
-        std::uint32_t laneIndex, std::uint64_t value) noexcept {
-        const std::uint32_t lanesPerQword = 64U / laneBits;
-        const std::uint32_t qwordIndex = laneIndex / lanesPerQword;
-        const std::uint32_t shift = (laneIndex % lanesPerQword) * laneBits;
-        const std::uint64_t mask = (1ULL << laneBits) - 1ULL;
-        output[qwordIndex] |= (value & mask) << shift;
-    }
-
-    static constexpr QwordPair interleaveLanes128(
-        std::uint64_t rsLow, std::uint64_t rsHigh,
-        std::uint64_t rtLow, std::uint64_t rtHigh,
-        std::uint32_t laneBits, std::uint32_t sourceLaneStart) noexcept {
-        std::uint64_t output[2] = {0U, 0U};
-        const std::uint32_t selectedLanes = 64U / laneBits;
-        for (std::uint32_t lane = 0U; lane < selectedLanes; ++lane) {
-            writeLane128(output, laneBits, lane * 2U,
-                readLane128(rtLow, rtHigh, laneBits, sourceLaneStart + lane));
-            writeLane128(output, laneBits, lane * 2U + 1U,
-                readLane128(rsLow, rsHigh, laneBits, sourceLaneStart + lane));
-        }
-        return {output[0], output[1]};
-    }
-
-    static constexpr QwordPair packEvenLanes128(
-        std::uint64_t rsLow, std::uint64_t rsHigh,
-        std::uint64_t rtLow, std::uint64_t rtHigh,
-        std::uint32_t laneBits) noexcept {
-        std::uint64_t output[2] = {0U, 0U};
-        const std::uint32_t selectedLanes = 64U / laneBits;
-        for (std::uint32_t lane = 0U; lane < selectedLanes; ++lane) {
-            writeLane128(output, laneBits, lane,
-                readLane128(rtLow, rtHigh, laneBits, lane * 2U));
-            writeLane128(output, laneBits, selectedLanes + lane,
-                readLane128(rsLow, rsHigh, laneBits, lane * 2U));
-        }
-        return {output[0], output[1]};
-    }
-
-
     // PEXT* interleave source lanes into alternating Rt/Rs destination lanes.
     static constexpr QwordPair interleaveLowWords128(
         std::uint64_t rsLow, std::uint64_t rsHigh,
@@ -482,6 +429,59 @@ private:
         std::uint64_t rtLow, std::uint64_t rtHigh) noexcept {
         return packEvenLanes128(rsLow, rsHigh, rtLow, rtHigh, 8U);
     }
+
+private:
+
+    static constexpr std::uint64_t readLane128(
+        std::uint64_t low, std::uint64_t high,
+        std::uint32_t laneBits, std::uint32_t laneIndex) noexcept {
+        const std::uint32_t lanesPerQword = 64U / laneBits;
+        const std::uint32_t shift = (laneIndex % lanesPerQword) * laneBits;
+        const std::uint64_t source = laneIndex < lanesPerQword ? low : high;
+        const std::uint64_t mask = (1ULL << laneBits) - 1ULL;
+        return (source >> shift) & mask;
+    }
+
+    static constexpr void writeLane128(
+        std::uint64_t output[2], std::uint32_t laneBits,
+        std::uint32_t laneIndex, std::uint64_t value) noexcept {
+        const std::uint32_t lanesPerQword = 64U / laneBits;
+        const std::uint32_t qwordIndex = laneIndex / lanesPerQword;
+        const std::uint32_t shift = (laneIndex % lanesPerQword) * laneBits;
+        const std::uint64_t mask = (1ULL << laneBits) - 1ULL;
+        output[qwordIndex] |= (value & mask) << shift;
+    }
+
+    static constexpr QwordPair interleaveLanes128(
+        std::uint64_t rsLow, std::uint64_t rsHigh,
+        std::uint64_t rtLow, std::uint64_t rtHigh,
+        std::uint32_t laneBits, std::uint32_t sourceLaneStart) noexcept {
+        std::uint64_t output[2] = {0U, 0U};
+        const std::uint32_t selectedLanes = 64U / laneBits;
+        for (std::uint32_t lane = 0U; lane < selectedLanes; ++lane) {
+            writeLane128(output, laneBits, lane * 2U,
+                readLane128(rtLow, rtHigh, laneBits, sourceLaneStart + lane));
+            writeLane128(output, laneBits, lane * 2U + 1U,
+                readLane128(rsLow, rsHigh, laneBits, sourceLaneStart + lane));
+        }
+        return {output[0], output[1]};
+    }
+
+    static constexpr QwordPair packEvenLanes128(
+        std::uint64_t rsLow, std::uint64_t rsHigh,
+        std::uint64_t rtLow, std::uint64_t rtHigh,
+        std::uint32_t laneBits) noexcept {
+        std::uint64_t output[2] = {0U, 0U};
+        const std::uint32_t selectedLanes = 64U / laneBits;
+        for (std::uint32_t lane = 0U; lane < selectedLanes; ++lane) {
+            writeLane128(output, laneBits, lane,
+                readLane128(rtLow, rtHigh, laneBits, lane * 2U));
+            writeLane128(output, laneBits, selectedLanes + lane,
+                readLane128(rsLow, rsHigh, laneBits, lane * 2U));
+        }
+        return {output[0], output[1]};
+    }
+
 
     static constexpr int signedHalfwordValue(std::uint16_t value) noexcept {
         return (value & 0x8000U) != 0U
