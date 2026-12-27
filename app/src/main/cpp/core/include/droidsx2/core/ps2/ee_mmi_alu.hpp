@@ -415,13 +415,13 @@ public:
             case 3U: // LH: select the low halfword from alternating words.
                 return {packHalfwords128(
                     static_cast<std::uint16_t>(source.lo[0]),
-                    static_cast<std::uint16_t>(source.lo[1] >> 16U),
+                    static_cast<std::uint16_t>(source.lo[1]),
                     static_cast<std::uint16_t>(source.hi[0]),
-                    static_cast<std::uint16_t>(source.hi[1] >> 16U),
+                    static_cast<std::uint16_t>(source.hi[1]),
                     static_cast<std::uint16_t>(source.lo[2]),
-                    static_cast<std::uint16_t>(source.lo[3] >> 16U),
+                    static_cast<std::uint16_t>(source.lo[3]),
                     static_cast<std::uint16_t>(source.hi[2]),
-                    static_cast<std::uint16_t>(source.hi[3] >> 16U)), true};
+                    static_cast<std::uint16_t>(source.hi[3])), true};
             case 4U: // SH: clamp signed words to signed halfwords.
                 return {packHalfwords128(
                     clampSignedWordToHalfword(source.lo[0]),

@@ -815,13 +815,13 @@ droidsx2::core::ps2::EeMmiAlu::QwordPair referencePmfhl(
         case 3U: {
             const std::uint16_t lanes[8] = {
                 static_cast<std::uint16_t>(source.lo[0]),
-                static_cast<std::uint16_t>(source.lo[1] >> 16U),
+                static_cast<std::uint16_t>(source.lo[1]),
                 static_cast<std::uint16_t>(source.hi[0]),
-                static_cast<std::uint16_t>(source.hi[1] >> 16U),
+                static_cast<std::uint16_t>(source.hi[1]),
                 static_cast<std::uint16_t>(source.lo[2]),
-                static_cast<std::uint16_t>(source.lo[3] >> 16U),
+                static_cast<std::uint16_t>(source.lo[3]),
                 static_cast<std::uint16_t>(source.hi[2]),
-                static_cast<std::uint16_t>(source.hi[3] >> 16U)
+                static_cast<std::uint16_t>(source.hi[3])
             };
             return {
                 static_cast<std::uint64_t>(lanes[0]) |
@@ -909,7 +909,6 @@ void mmiHiLoFormatOperations() {
         verify(source);
     }
 
-    verify(EeMmiAlu::HiLoWords{});
     verify(EeMmiAlu::HiLoWords{});
     const auto invalidMax = EeMmiAlu::formatHiLo(0xFFFFFFFFU, EeMmiAlu::HiLoWords{});
     matches &= !invalidMax.writes && invalidMax.value.low == 0U && invalidMax.value.high == 0U;
