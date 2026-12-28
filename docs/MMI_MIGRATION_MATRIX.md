@@ -61,3 +61,10 @@ The portable EE interpreter path now routes the MMI0 word/halfword/byte arithmet
 ## PMADDW/PMSUBW consistency correction
 
 The standalone EE interpreter previously contained a non-reference PMADDW adjustment (division by 4,294,967,295 and a special first-lane offset), and the corresponding regression asserted that behavior. The pinned reference helper instead computes a signed 32×32 product, adds or subtracts it from the unsigned 64-bit accumulator formed from LO and HI, then sign-extends the resulting low and high 32-bit words into the architectural HI/LO slots. The interpreter now delegates both PMADDW and PMSUBW to the same Droidsx2 ALU helpers already used by the upstream CMake patch. The regression now checks the signed −2³² product case, including the expected high word and Rd result. This removes a known discrepancy between the standalone interpreter and the pinned handler; host and Android CI must pass before considering it validated.
+
+
+## ARM64 active-runtime vector dispatch
+
+The ARM64 Android build now routes the upstream MMI0 arithmetic handlers, MMI1 packed arithmetic handlers, and 128-bit logical handlers through the Droidsx2-owned `EeMmiAluArm64` module in one call per 128-bit GPR. This replaces the old per-lane dispatch loops for the covered operations on `__aarch64__`; the original per-lane handlers remain as the fallback for other architectures. Rs and Rt are copied before any Rd write so source/destination aliasing remains safe. The PCSX2 target links the Droidsx2-owned core to resolve the ARM64 kernels.
+
+This is a semantic-path integration, not a measured FPS claim. Device-level benchmarks are still required to quantify the improvement, and the remaining MMI shuffle, multiply/divide, and timing/dispatch behavior still need to be migrated or verified before the active EE backend can be called independent of the upstream runtime.

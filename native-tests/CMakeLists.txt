@@ -216,6 +216,13 @@ add_test(
 )
 
 add_test(
+    NAME droidsx2_mmi_arm64_vector_dispatch_patch_tests
+    COMMAND ${CMAKE_COMMAND}
+        "-DDROIDS2_MMI_ARM64_VECTOR_PATCH=${CMAKE_CURRENT_LIST_DIR}/../app/src/main/cpp/droids2_patch_upstream_mmi_arm64_vector_dispatch.cmake"
+        -P "${CMAKE_CURRENT_LIST_DIR}/mmi_arm64_vector_dispatch_patch_test.cmake"
+)
+
+add_test(
     NAME droidsx2_mmi_patch_script_arguments_tests
     COMMAND ${CMAKE_COMMAND}
         -P "${CMAKE_CURRENT_LIST_DIR}/mmi_patch_script_arguments_test.cmake"
