@@ -1073,6 +1073,36 @@ void executeMmiHalfwordPairMultiply(const EeGpr128& lhs,
 }
 // PMSUBH subtracts all eight signed halfword products from their assigned
 // HI/LO word lanes. PMADDH is not present in the pinned decoder and is rejected.
+void executeMmiHalfwordAddAccumulate(const EeGpr128& lhs,
+                                       const EeGpr128& rhs,
+                                       EeGpr128& hi,
+                                       EeGpr128& lo,
+                                       EeGpr128& result) noexcept {
+    std::uint16_t lhsLanes[8];
+    std::uint16_t rhsLanes[8];
+    std::uint32_t accumulatorLo[4];
+    std::uint32_t accumulatorHi[4];
+    for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
+        lhsLanes[lane] = halfLane(lhs, lane);
+        rhsLanes[lane] = halfLane(rhs, lane);
+    }
+    for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+        accumulatorLo[lane] = wordLane(lo, lane);
+        accumulatorHi[lane] = wordLane(hi, lane);
+    }
+
+    const auto packed = EeMmiAlu::addPackedHalfwordProducts(
+        accumulatorLo, accumulatorHi, lhsLanes, rhsLanes);
+    for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+        setWordLane(lo, lane, packed.lo[lane]);
+        setWordLane(hi, lane, packed.hi[lane]);
+    }
+    setWordLane(result, 0U, packed.gpr[0]);
+    setWordLane(result, 1U, packed.gpr[1]);
+    setWordLane(result, 2U, packed.gpr[2]);
+    setWordLane(result, 3U, packed.gpr[3]);
+}
+
 void executeMmiHalfwordSubtractAccumulate(const EeGpr128& lhs,
                                           const EeGpr128& rhs,
                                           EeGpr128& hi,
@@ -2620,6 +2650,9 @@ EeStepResult EeInterpreter::step() noexcept {
                 } else if (shift == 21U) { // PHMSBH
                     executeMmiHalfwordPairMultiply(
                         lhs, rhs, true, state_.hi, state_.lo, result);
+                } else if (shift == 16U) { // PMADDH
+                    executeMmiHalfwordAddAccumulate(
+                        lhs, rhs, state_.hi, state_.lo, result);
                 } else if (shift == 20U) { // PMSUBH
                     executeMmiHalfwordSubtractAccumulate(
                         lhs, rhs, state_.hi, state_.lo, result);
