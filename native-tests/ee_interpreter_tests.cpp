@@ -1824,7 +1824,8 @@ void testMmiHalfwordMultiplyAccumulate() {
                (rd << 11U) | (sa << 6U) | function;
     };
     const std::uint32_t program[] = {
-        encodeMmi(1U, 2U, 4U, 20U, 0x09U) // PMSUBH
+        encodeMmi(1U, 2U, 3U, 16U, 0x09U), // PMADDH
+        encodeMmi(1U, 2U, 4U, 20U, 0x09U)  // PMSUBH
     };
     writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
     interpreter.stateForTesting().pc = 0x80000000U;
@@ -1835,13 +1836,24 @@ void testMmiHalfwordMultiplyAccumulate() {
         0xFFFBFFFC00030002ULL, 0xFFF7FFF800070006ULL
     };
 
-    interpreter.stateForTesting().lo = {
-        0x000000C800000064ULL, 0x000001900000012CULL
-    };
-    interpreter.stateForTesting().hi = {
-        0x00000258000001F4ULL, 0x00000320000002BCULL
-    };
+    const EeGpr128 initialLo{0x000000C800000064ULL, 0x000001900000012CULL};
+    const EeGpr128 initialHi{0x00000258000001F4ULL, 0x00000320000002BCULL};
+    interpreter.stateForTesting().lo = initialLo;
+    interpreter.stateForTesting().hi = initialHi;
 
+    check(interpreter.step().status == EeStepStatus::Executed,
+          "PMADDH executes through the shared Droidsx2 MMI ALU");
+    check(interpreter.state().lo.low == 0x000000C200000066ULL &&
+              interpreter.state().lo.high == 0x000001660000014AULL &&
+              interpreter.state().hi.low == 0x0000026C000001E8ULL &&
+              interpreter.state().hi.high == 0x0000036800000284ULL,
+          "PMADDH accumulates all eight signed halfword products in HI/LO");
+    check(interpreter.state().gpr[3].low == 0x000001E800000066ULL &&
+              interpreter.state().gpr[3].high == 0x000002840000014AULL,
+          "PMADDH interleaves selected LO and HI accumulator words in Rd");
+
+    interpreter.stateForTesting().lo = initialLo;
+    interpreter.stateForTesting().hi = initialHi;
     check(interpreter.step().status == EeStepStatus::Executed,
           "PMSUBH executes through the shared Droidsx2 MMI ALU");
     check(interpreter.state().lo.low == 0x000000CE00000062ULL &&
@@ -1863,9 +1875,9 @@ void testUnassignedPackedHalfwordOpcodeRaisesReservedInstruction() {
 
     const std::uint32_t unknownMmi2 =
         (0x1CU << 26U) | (1U << 21U) | (2U << 16U) |
-        (3U << 11U) | (16U << 6U) | 0x09U;
+        (3U << 11U) | (15U << 6U) | 0x09U;
     check(memory.write32(0U, unknownMmi2),
-          "write unassigned MMI2 halfword opcode");
+          "write an unassigned MMI2 sub-opcode");
     interpreter.stateForTesting().pc = 0x80000000U;
     cop0.writeRegister(EeCop0::Status,
         cop0.readRegister(EeCop0::Status) & ~EeCop0::kStatusErl);
@@ -1874,7 +1886,7 @@ void testUnassignedPackedHalfwordOpcodeRaisesReservedInstruction() {
     check(result.status == EeStepStatus::Exception &&
               ((cop0.readRegister(EeCop0::Cause) >> 2U) & 0x1FU) ==
                   static_cast<std::uint32_t>(EeExceptionCode::ReservedInstruction),
-          "unassigned PMADDH encoding is rejected as Reserved Instruction");
+          "unassigned MMI2 sub-opcode still raises Reserved Instruction");
 }
 
 void testMmiSignedWordMultiplyAccumulate() {
