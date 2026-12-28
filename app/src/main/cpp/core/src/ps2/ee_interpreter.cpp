@@ -863,27 +863,10 @@ void executeMmi1Qfsrv(const EeGpr128& lhs,
                       const EeGpr128& rhs,
                       std::uint32_t sa,
                       EeGpr128& result) noexcept {
-    const std::uint32_t shiftBits = (sa & 0x0FU) << 3U;
-    if (shiftBits == 0U) {
-        result = rhs;
-    } else if (shiftBits < 64U) {
-        result.low = (rhs.low >> shiftBits) |
-                     (rhs.high << (64U - shiftBits));
-        result.high = (rhs.high >> shiftBits) |
-                      (lhs.low << (64U - shiftBits));
-    } else if (shiftBits == 64U) {
-        result.low = rhs.high;
-        result.high = lhs.low;
-    } else {
-        const std::uint32_t laneShift = shiftBits - 64U;
-        const std::uint32_t carryShift = 64U - laneShift;
-        result.low = (rhs.high >> laneShift) |
-                     (lhs.low << carryShift);
-        result.high = (lhs.low >> laneShift) |
-                      (lhs.high << carryShift);
-    }
+    const auto shifted = EeMmiAlu::funnelShiftRight128(
+        lhs.low, lhs.high, rhs.low, rhs.high, (sa & 0x0FU) << 3U);
+    result = {shifted.low, shifted.high};
 }
-
 // MMI1 extraction instructions interleave the upper lanes of Rt and Rs.
 // Inputs are captured before Rd is written, so Rd may alias either source.
 bool executeMmi1Extraction(const EeGpr128& lhs,
@@ -1230,93 +1213,67 @@ bool executeMmi2ShuffleOperation(const EeGpr128& lhs,
                                  const EeGpr128& rhs,
                                  std::uint32_t subOpcode,
                                  EeGpr128& result) noexcept {
+    EeMmiAlu::QwordPair transformed{};
     switch (subOpcode) {
-    case 10U: // PINTH: interleave Rt lower halfwords with Rs upper halfwords.
-        for (std::uint32_t lane=0U; lane<8U; ++lane) {
-            const std::uint16_t value = (lane & 1U) == 0U
-                ? halfLane(rhs, lane / 2U)
-                : halfLane(lhs, 4U + lane / 2U);
-            setHalfLane(result, lane, value);
-        }
-        return true;
+    case 10U: // PINTH: interleave Rt low halfwords with Rs high halfwords.
+        transformed = EeMmiAlu::interleaveHalfwords128(
+            lhs.low, lhs.high, rhs.low, rhs.high, 4U, 0U, 1U);
+        break;
     case 14U: // PCPYLD: {Rs.low, Rt.low}.
-        result.low=rhs.low;
-        result.high=lhs.low;
-        return true;
-    case 26U: { // PEXEH: reverse the first three halfwords in each 64-bit half.
-        constexpr std::uint32_t indices[8]={2U,1U,0U,3U,6U,5U,4U,7U};
-        for(std::uint32_t lane=0U;lane<8U;++lane) {
-            setHalfLane(result,lane,halfLane(rhs,indices[lane]));
-        }
-        return true;
-    }
-    case 27U: { // PREVH: reverse halfwords independently in each 64-bit half.
-        constexpr std::uint32_t indices[8]={3U,2U,1U,0U,7U,6U,5U,4U};
-        for(std::uint32_t lane=0U;lane<8U;++lane) {
-            setHalfLane(result,lane,halfLane(rhs,indices[lane]));
-        }
-        return true;
-    }
-    case 30U: { // PEXEW: [w2,w1,w0,w3].
-        constexpr std::uint32_t indices[4]={2U,1U,0U,3U};
-        for(std::uint32_t lane=0U;lane<4U;++lane) {
-            setWordLane(result,lane,wordLane(rhs,indices[lane]));
-        }
-        return true;
-    }
-    case 31U: { // PROT3W: [w1,w2,w0,w3].
-        constexpr std::uint32_t indices[4]={1U,2U,0U,3U};
-        for(std::uint32_t lane=0U;lane<4U;++lane) {
-            setWordLane(result,lane,wordLane(rhs,indices[lane]));
-        }
-        return true;
-    }
+        transformed = EeMmiAlu::copyLowQwords128(lhs.low, rhs.low);
+        break;
+    case 26U: // PEXEH: [h2,h1,h0,h3] in each 64-bit half.
+        transformed = {
+            EeMmiAlu::exchangeOuterHalfwords64(rhs.low),
+            EeMmiAlu::exchangeOuterHalfwords64(rhs.high)
+        };
+        break;
+    case 27U: // PREVH: reverse halfwords in each 64-bit half.
+        transformed = EeMmiAlu::reverseHalfwords128(rhs.low, rhs.high);
+        break;
+    case 30U: // PEXEW: [w2,w1,w0,w3].
+        transformed = EeMmiAlu::exchangeOuterWords128(rhs.low, rhs.high);
+        break;
+    case 31U: // PROT3W: [w1,w2,w0,w3].
+        transformed = EeMmiAlu::rotateThreeWords128(rhs.low, rhs.high);
+        break;
     default:
         return false;
     }
+    result = {transformed.low, transformed.high};
+    return true;
 }
-
 bool executeMmi3ShuffleOperation(const EeGpr128& lhs,
                                  const EeGpr128& rhs,
                                  std::uint32_t subOpcode,
                                  EeGpr128& result) noexcept {
+    EeMmiAlu::QwordPair transformed{};
     switch (subOpcode) {
-    case 10U: // PINTEH: interleave even halfwords from Rt and Rs.
-        for(std::uint32_t lane=0U;lane<8U;++lane) {
-            const std::uint16_t value = (lane & 1U) == 0U
-                ? halfLane(rhs,lane)
-                : halfLane(lhs,lane-1U);
-            setHalfLane(result,lane,value);
-        }
-        return true;
+    case 10U: // PINTEH: interleave the even halfwords from Rt and Rs.
+        transformed = EeMmiAlu::interleaveHalfwords128(
+            lhs.low, lhs.high, rhs.low, rhs.high, 0U, 0U, 2U);
+        break;
     case 14U: // PCPYUD: {Rt.high, Rs.high}.
-        result.low=lhs.high;
-        result.high=rhs.high;
-        return true;
-    case 26U: { // PEXCH: swap halfwords 1 and 2 in each 64-bit half.
-        constexpr std::uint32_t indices[8]={0U,2U,1U,3U,4U,6U,5U,7U};
-        for(std::uint32_t lane=0U;lane<8U;++lane) {
-            setHalfLane(result,lane,halfLane(rhs,indices[lane]));
-        }
-        return true;
-    }
-    case 27U: // PCPYH: replicate the first halfword of each 64-bit half.
-        for(std::uint32_t lane=0U;lane<8U;++lane) {
-            setHalfLane(result,lane,halfLane(rhs,(lane/4U)*4U));
-        }
-        return true;
-    case 28U: { // PEXCW: [w0,w2,w1,w3].
-        constexpr std::uint32_t indices[4]={0U,2U,1U,3U};
-        for(std::uint32_t lane=0U;lane<4U;++lane) {
-            setWordLane(result,lane,wordLane(rhs,indices[lane]));
-        }
-        return true;
-    }
+        transformed = EeMmiAlu::copyHighQwords128(lhs.high, rhs.high);
+        break;
+    case 26U: // PEXCH: swap middle halfwords in each 64-bit half.
+        transformed = {
+            EeMmiAlu::exchangeMiddleHalfwords64(rhs.low),
+            EeMmiAlu::exchangeMiddleHalfwords64(rhs.high)
+        };
+        break;
+    case 27U: // PCPYH: replicate the first halfword in each 64-bit half.
+        transformed = EeMmiAlu::repeatFirstHalfword128(rhs.low, rhs.high);
+        break;
+    case 28U: // PEXCW: [w0,w2,w1,w3].
+        transformed = EeMmiAlu::exchangeMiddleWords128(rhs.low, rhs.high);
+        break;
     default:
         return false;
     }
+    result = {transformed.low, transformed.high};
+    return true;
 }
-
 // MMI1 PADDUW is four independent unsigned 32-bit saturating additions.
 // AArch64 NEON performs all four lanes in one instruction; the scalar path
 // remains the executable reference for host tests and non-ARM builds.
