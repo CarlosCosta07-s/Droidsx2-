@@ -53,3 +53,6 @@ This work is **implemented but not yet certified complete**: the new host tests,
 ## Correction — PMADDH support
 
 The earlier note claiming that PMADDH was absent from the pinned MMI source was incorrect. The pinned MMI.cpp contains the handler, and the active Droidsx2 EE interpreter must implement it. PMADDH was restored as an ALU-backed operation; the reserved-instruction regression now uses an actually unassigned MMI2 sub-opcode instead. The CMake migration also handles both clean builds and build trees that were previously patched with the first halfword migration marker.
+
+
+The portable EE interpreter path now routes the MMI0 word/halfword/byte arithmetic group and the MMI1 absolute-value, equality, minimum, and unsigned-saturation group through the corresponding `EeMmiAlu` helpers. The ARM64-specific NEON implementations remain in place as optimized paths; these are not removed or replaced by the scalar routines. This establishes the Droidsx2 ALU as the portable semantic implementation without regressing the existing ARM64 vectorized route. Host and Android CI for the two latest commits is still required before marking this update validated.
