@@ -26,7 +26,7 @@ This matrix tracks whether instruction semantics are routed through Droidsx2-own
 
 | Group | Instructions/helpers | Main compatibility concerns |
 |---|---|---|
-| Packed halfword arithmetic | PMSUBH, PMULTH, PHMADH, PHMSBH, PDIVBW | Droidsx2 helpers and runtime patch added; CI/device differential validation pending |
+| Packed halfword arithmetic | PMADDH, PMSUBH, PMULTH, PHMADH, PHMSBH, PDIVBW | Droidsx2 helpers and runtime patch added; CI/device differential validation pending |
 | Runtime completion | MMI dispatch integration and differential execution | instruction dispatch, source/destination aliasing, cycle/timing behavior and exceptions |
 
 ## Completion criteria
@@ -38,13 +38,18 @@ An instruction is only marked complete after:
 4. Host tests and Android build pass.
 5. Runtime differential tests cover register state and gameplay before removing the remaining upstream dependency.
 
-The pinned upstream `pcsx2/MMI.cpp` does not contain a `PMADDH` handler; it must not be tracked as a separate opcode without evidence from the decoder table. The actual packed-halfword handlers in this source revision are `PMSUBH`, `PMULTH`, `PHMADH`, `PHMSBH`, and `PDIVBW`. `PHMADH` and `PHMSBH` also have non-obvious paired-lane writes, and `PHMSBH` writes complemented adjacent product lanes. `PDIVBW` divides four signed 32-bit lanes by the signed low halfword of Rt, with explicit overflow and divide-by-zero behavior.
+The pinned upstream `pcsx2/MMI.cpp` **does contain `PMADDH`**. Its handler accumulates eight signed halfword products into the assigned LO/HI word lanes, then copies the selected LO/HI words to Rd. The packed-halfword handlers in this source revision are `PMADDH`, `PMSUBH`, `PMULTH`, `PHMADH`, `PHMSBH`, and `PDIVBW`. `PMADDH` and `PMSUBH` are independent operations and both must remain supported. `PHMADH` and `PHMSBH` also have non-obvious paired-lane writes, and `PHMSBH` writes complemented adjacent product lanes. `PDIVBW` divides four signed 32-bit lanes by the signed low halfword of Rt, with explicit overflow and divide-by-zero behavior.
 
 The next migration unit after packed word arithmetic is the five packed-halfword handlers confirmed in the pinned source. Full MMI replacement is not complete until every opcode in the pinned decoder table is accounted for and the active gameplay backend no longer depends on upstream MMI semantics.
 
 
 ## Implementation update — 2026-12-28
 
-The Droidsx2 ALU now contains independent helpers for all five packed-halfword handlers. The Android CMake attach sequence also applies a patch that snapshots Rs/Rt before modifying HI/LO, routes each handler through the helpers, and preserves the existing HI/LO and destination-GPR lane mapping. Host tests cover signed products, wrapping subtraction, paired-product/complement behavior, and PDIVBW signed division edge cases. A dedicated CMake fixture checks handler replacement, snapshot ordering, and patch idempotence.
+The Droidsx2 ALU now contains independent helpers for all six packed-halfword handlers. The Android CMake attach sequence applies a patch that snapshots Rs/Rt before modifying HI/LO, routes each handler through the helpers, and preserves the existing HI/LO and destination-GPR lane mapping. The patch also upgrades build trees that already carry the earlier halfword migration marker so they do not silently skip PMADDH. Host tests cover packed products, wrapping accumulation and subtraction, paired-product/complement behavior, and PDIVBW signed division edge cases. A dedicated CMake fixture checks handler replacement, snapshot ordering, and patch idempotence.
 
 This work is **implemented but not yet certified complete**: the new host tests, CMake patch test, Android Debug/Release build, and device-level differential validation must pass before the matrix can mark the group fully migrated.
+
+
+## Correction — PMADDH support
+
+The earlier note claiming that PMADDH was absent from the pinned MMI source was incorrect. The pinned MMI.cpp contains the handler, and the active Droidsx2 EE interpreter must implement it. PMADDH was restored as an ALU-backed operation; the reserved-instruction regression now uses an actually unassigned MMI2 sub-opcode instead. The CMake migration also handles both clean builds and build trees that were previously patched with the first halfword migration marker.
