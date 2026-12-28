@@ -2478,92 +2478,32 @@ EeStepResult EeInterpreter::step() noexcept {
             }
             break;
         }
-        case 0x30U: { // PMFHL: move selected HI/LO lanes to the GPR file.
+        case 0x30U: { // PMFHL: format selected HI/LO lanes into the GPR file.
             if (rd == 0U) {
                 break;
             }
-            EeGpr128 result{};
-            switch (shift) {
-            case 0U: // PMFHL.LW
-                setWordLane(result, 0U, wordLane(state_.lo, 0U));
-                setWordLane(result, 1U, wordLane(state_.hi, 0U));
-                setWordLane(result, 2U, wordLane(state_.lo, 2U));
-                setWordLane(result, 3U, wordLane(state_.hi, 2U));
-                break;
-            case 1U: // PMFHL.UW
-                setWordLane(result, 0U, wordLane(state_.lo, 1U));
-                setWordLane(result, 1U, wordLane(state_.hi, 1U));
-                setWordLane(result, 2U, wordLane(state_.lo, 3U));
-                setWordLane(result, 3U, wordLane(state_.hi, 3U));
-                break;
-            case 2U: { // PMFHL.SLW: saturate two signed 64-bit HI:LO pairs to signed words.
-                const auto saturatePair = [](std::uint32_t low,
-                                             std::uint32_t high) noexcept {
-                    const std::uint64_t bits =
-                        (static_cast<std::uint64_t>(high) << 32U) | low;
-                    const std::int64_t value = signedValue64(bits);
-                    if (value > std::numeric_limits<std::int32_t>::max()) {
-                        return std::uint32_t{0x7FFFFFFFU};
-                    }
-                    if (value < std::numeric_limits<std::int32_t>::min()) {
-                        return std::uint32_t{0x80000000U};
-                    }
-                    return static_cast<std::uint32_t>(
-                        static_cast<std::int32_t>(value));
-                };
-                result.low = signExtend32(saturatePair(
-                    wordLane(state_.lo, 0U), wordLane(state_.hi, 0U)));
-                result.high = signExtend32(saturatePair(
-                    wordLane(state_.lo, 2U), wordLane(state_.hi, 2U)));
-                break;
+            EeMmiAlu::HiLoWords source{};
+            for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+                source.lo[lane] = wordLane(state_.lo, lane);
+                source.hi[lane] = wordLane(state_.hi, lane);
             }
-            case 3U: // PMFHL.LH
-                setHalfLane(result, 0U, halfLane(state_.lo, 0U));
-                setHalfLane(result, 1U, halfLane(state_.lo, 2U));
-                setHalfLane(result, 2U, halfLane(state_.hi, 0U));
-                setHalfLane(result, 3U, halfLane(state_.hi, 2U));
-                setHalfLane(result, 4U, halfLane(state_.lo, 4U));
-                setHalfLane(result, 5U, halfLane(state_.lo, 6U));
-                setHalfLane(result, 6U, halfLane(state_.hi, 4U));
-                setHalfLane(result, 7U, halfLane(state_.hi, 6U));
-                break;
-            case 4U: { // PMFHL.SH: clamp the eight signed word lanes to signed halfwords.
-                const auto clampSignedWord = [](std::uint32_t word) noexcept {
-                    const std::int64_t value = signedValue32(word);
-                    if (value > std::numeric_limits<std::int16_t>::max()) {
-                        return std::uint16_t{0x7FFFU};
-                    }
-                    if (value < std::numeric_limits<std::int16_t>::min()) {
-                        return std::uint16_t{0x8000U};
-                    }
-                    return static_cast<std::uint16_t>(
-                        static_cast<std::int16_t>(value));
-                };
-                const std::uint32_t sources[8] = {
-                    wordLane(state_.lo, 0U), wordLane(state_.lo, 1U),
-                    wordLane(state_.hi, 0U), wordLane(state_.hi, 1U),
-                    wordLane(state_.lo, 2U), wordLane(state_.lo, 3U),
-                    wordLane(state_.hi, 2U), wordLane(state_.hi, 3U)
-                };
-                for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
-                    setHalfLane(result, lane, clampSignedWord(sources[lane]));
-                }
-                break;
-            }
-            default:
+            const auto formatted = EeMmiAlu::formatHiLo(shift, source);
+            if (!formatted.writes) {
                 return raiseException(EeExceptionCode::ReservedInstruction,
                                       instructionPc, inDelaySlot, instruction);
             }
-            state_.gpr[rd] = result;
+            state_.gpr[rd] = {formatted.value.low, formatted.value.high};
             break;
         }
-        case 0x31U: { // PMTHL.LW: transfer four source words into HI/LO word lanes 0 and 2.
+        case 0x31U: { // PMTHL.LW: distribute four source words into HI/LO.
             if (shift == 0U) {
                 const EeGpr128 source = rs == 0U ? EeGpr128{} : state_.gpr[rs];
-                setWordLane(state_.lo, 0U, wordLane(source, 0U));
-                setWordLane(state_.hi, 0U, wordLane(source, 1U));
-                setWordLane(state_.lo, 2U, wordLane(source, 2U));
-                setWordLane(state_.hi, 2U, wordLane(source, 3U));
+                const auto writeback =
+                    EeMmiAlu::distributePmthlWords(source.low, source.high);
+                setWordLane(state_.lo, 0U, writeback.lo0);
+                setWordLane(state_.hi, 0U, writeback.hi0);
+                setWordLane(state_.lo, 2U, writeback.lo2);
+                setWordLane(state_.hi, 2U, writeback.hi2);
             }
             break;
         }
