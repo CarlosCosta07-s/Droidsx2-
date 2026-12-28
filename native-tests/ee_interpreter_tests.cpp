@@ -1949,14 +1949,14 @@ void testMmiSignedWordMultiplyAccumulate() {
     interpreter.stateForTesting().lo = {100U, 40U};
     check(interpreter.step().status == EeStepStatus::Executed,
           "PMSUBW executes");
-    check(interpreter.state().gpr[7].low == 0x000000000000005CULL &&
+    check(interpreter.state().gpr[7].low == 0x000000010000005CULL &&
               interpreter.state().gpr[7].high == 0x0000000200000037ULL,
-          "PMSUBW returns the interleaved subtraction results");
+          "PMSUBW returns the full 64-bit interleaved subtraction results");
     check(interpreter.state().lo.low == 92U &&
-              interpreter.state().hi.low == 0U &&
+              interpreter.state().hi.low == 1U &&
               interpreter.state().lo.high == 55U &&
               interpreter.state().hi.high == 2U,
-          "PMSUBW updates both HI/LO lanes after signed subtraction");
+          "PMSUBW preserves the accumulator high words across signed subtraction");
 }
 
 void testMmiUnsignedWordMultiplyAccumulate() {
