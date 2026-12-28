@@ -1939,7 +1939,7 @@ void testMmiSignedWordMultiplyAccumulate() {
     interpreter.stateForTesting().hi = {};
     interpreter.stateForTesting().lo = {};
     check(interpreter.step().status == EeStepStatus::Executed,
-          "PMADDW R5900 correction case executes");
+          "PMADDW signed-product edge case executes");
     check(interpreter.state().hi.low == 0xFFFFFFFFFFFFFFFFULL &&
               interpreter.state().lo.low == 0U &&
               interpreter.state().gpr[6].low == 0xFFFFFFFF00000000ULL,
