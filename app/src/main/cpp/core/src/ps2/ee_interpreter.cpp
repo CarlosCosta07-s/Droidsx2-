@@ -151,26 +151,6 @@ constexpr std::uint64_t signExtend8(std::uint8_t value) noexcept {
         (0xFFFFFFFFFFFFFF00ULL | value) : value;
 }
 
-constexpr std::uint32_t arithmeticShiftRight32(std::uint32_t value,
-                                                std::uint32_t amount) noexcept {
-    if (amount == 0U) return value;
-    std::uint32_t result = value >> amount;
-    if ((value & 0x80000000U) != 0U) {
-        result |= (0xFFFFFFFFU << (32U - amount));
-    }
-    return result;
-}
-
-constexpr std::uint64_t arithmeticShiftRight64(std::uint64_t value,
-                                                std::uint32_t amount) noexcept {
-    if (amount == 0U) return value;
-    std::uint64_t result = value >> amount;
-    if ((value & 0x8000000000000000ULL) != 0U) {
-        result |= (0xFFFFFFFFFFFFFFFFULL << (64U - amount));
-    }
-    return result;
-}
-
 constexpr std::int64_t signedValue64(std::uint64_t value) noexcept {
     if ((value & 0x8000000000000000ULL) == 0U) {
         return static_cast<std::int64_t>(value);
@@ -184,14 +164,6 @@ constexpr std::int16_t signedValue16(std::uint16_t value) noexcept {
     }
     return static_cast<std::int16_t>(
         -1 - static_cast<std::int16_t>(static_cast<std::uint16_t>(~value)));
-}
-
-constexpr std::int8_t signedValue8(std::uint8_t value) noexcept {
-    if ((value & 0x80U) == 0U) {
-        return static_cast<std::int8_t>(value);
-    }
-    return static_cast<std::int8_t>(
-        -1 - static_cast<std::int8_t>(static_cast<std::uint8_t>(~value)));
 }
 
 constexpr std::int32_t signedValue32(std::uint32_t value) noexcept {
@@ -241,19 +213,6 @@ constexpr std::uint64_t kSdrMask[8] = {
 };
 constexpr std::uint32_t kSdlShift[8] = {56U,48U,40U,32U,24U,16U,8U,0U};
 constexpr std::uint32_t kSdrShift[8] = {0U,8U,16U,24U,32U,40U,48U,56U};
-
-constexpr std::uint32_t countLeadingSignBits32(std::uint32_t value) noexcept {
-    const bool sign = (value & 0x80000000U) != 0U;
-    std::uint32_t count = 0U;
-    for (int bit = 30; bit >= 0; --bit) {
-        const bool current = ((value >> static_cast<std::uint32_t>(bit)) & 1U) != 0U;
-        if (current != sign) {
-            break;
-        }
-        ++count;
-    }
-    return count;
-}
 
 constexpr std::uint32_t wordLane(const EeGpr128& value,
                                          std::uint32_t lane) noexcept {
