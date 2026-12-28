@@ -56,3 +56,8 @@ The earlier note claiming that PMADDH was absent from the pinned MMI source was 
 
 
 The portable EE interpreter path now routes the MMI0 word/halfword/byte arithmetic group and the MMI1 absolute-value, equality, minimum, and unsigned-saturation group through the corresponding `EeMmiAlu` helpers. The ARM64-specific NEON implementations remain in place as optimized paths; these are not removed or replaced by the scalar routines. This establishes the Droidsx2 ALU as the portable semantic implementation without regressing the existing ARM64 vectorized route. Host and Android CI for the two latest commits is still required before marking this update validated.
+
+
+## PMADDW/PMSUBW consistency correction
+
+The standalone EE interpreter previously contained a non-reference PMADDW adjustment (division by 4,294,967,295 and a special first-lane offset), and the corresponding regression asserted that behavior. The pinned reference helper instead computes a signed 32×32 product, adds or subtracts it from the unsigned 64-bit accumulator formed from LO and HI, then sign-extends the resulting low and high 32-bit words into the architectural HI/LO slots. The interpreter now delegates both PMADDW and PMSUBW to the same Droidsx2 ALU helpers already used by the upstream CMake patch. The regression now checks the signed −2³² product case, including the expected high word and Rd result. This removes a known discrepancy between the standalone interpreter and the pinned handler; host and Android CI must pass before considering it validated.
