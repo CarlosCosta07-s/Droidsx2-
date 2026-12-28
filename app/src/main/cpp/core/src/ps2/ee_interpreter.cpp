@@ -1088,8 +1088,8 @@ void executeMmiHalfwordPairMultiply(const EeGpr128& lhs,
     setWordLane(result, 2U, packed.gpr[2]);
     setWordLane(result, 3U, packed.gpr[3]);
 }
-// PMADDH/PMSUBH multiply all eight signed halfword lanes and accumulate
-// each 32-bit product in its assigned HI or LO word lane.
+// PMSUBH subtracts all eight signed halfword products from their assigned
+// HI/LO word lanes. PMADDH is not present in the pinned decoder and is rejected.
 void executeMmiHalfwordSubtractAccumulate(const EeGpr128& lhs,
                                           const EeGpr128& rhs,
                                           EeGpr128& hi,
