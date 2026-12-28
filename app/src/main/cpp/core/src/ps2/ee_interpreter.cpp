@@ -695,6 +695,8 @@ bool executeMmi1PackedOperation(const EeGpr128& lhs,
         return false;
     }
 #else
+    // Portable semantics are owned by EeMmiAlu. ARM64 keeps the NEON fast
+    // path above; this path is the scalar behavior oracle used by host tests.
     if (subOpcode == 1U || subOpcode == 2U || subOpcode == 3U ||
         subOpcode == 17U) {
         for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
@@ -702,23 +704,19 @@ bool executeMmi1PackedOperation(const EeGpr128& lhs,
             const std::uint32_t rightWord = wordLane(rhs, lane);
             std::uint32_t output = 0U;
             switch (subOpcode) {
-            case 1U: {
-                const std::int32_t value = signedValue32(rightWord);
-                output = value == std::numeric_limits<std::int32_t>::min()
-                    ? 0x7FFFFFFFU
-                    : static_cast<std::uint32_t>(value < 0 ? -value : value);
-                break;
-            }
+            case 1U:
+                output = EeMmiAlu::absoluteSaturatingWord(rightWord);
+                break; // PABSW
             case 2U:
-                output = left == rightWord ? 0xFFFFFFFFU : 0U;
-                break;
+                output = EeMmiAlu::equalWordMask(left, rightWord);
+                break; // PCEQW
             case 3U:
-                output = signedValue32(left) < signedValue32(rightWord)
-                    ? left : rightWord;
-                break;
+                output = EeMmiAlu::minSignedWord(left, rightWord);
+                break; // PMINW
             case 17U:
-                output = left > rightWord ? left - rightWord : 0U;
-                break;
+                output = EeMmiAlu::subtractSaturatingUnsignedWord(
+                    left, rightWord);
+                break; // PSUBUW
             default:
                 return false;
             }
@@ -735,34 +733,26 @@ bool executeMmi1PackedOperation(const EeGpr128& lhs,
             switch (subOpcode) {
             case 4U:
                 output = lane < 4U
-                    ? static_cast<std::uint16_t>(left - rightHalf)
-                    : static_cast<std::uint16_t>(left + rightHalf);
-                break;
-            case 5U: {
-                const std::int16_t value = signedValue16(rightHalf);
-                output = value == std::numeric_limits<std::int16_t>::min()
-                    ? 0x7FFFU
-                    : static_cast<std::uint16_t>(value < 0 ? -value : value);
-                break;
-            }
+                    ? EeMmiAlu::subtractHalfword(left, rightHalf)
+                    : EeMmiAlu::addHalfword(left, rightHalf);
+                break; // PADSBH
+            case 5U:
+                output = EeMmiAlu::absoluteSaturatingHalfword(rightHalf);
+                break; // PABSH
             case 6U:
-                output = left == rightHalf ? 0xFFFFU : 0U;
-                break;
+                output = EeMmiAlu::equalHalfwordMask(left, rightHalf);
+                break; // PCEQH
             case 7U:
-                output = signedValue16(left) < signedValue16(rightHalf)
-                    ? left : rightHalf;
-                break;
-            case 20U: {
-                const std::uint32_t sum =
-                    static_cast<std::uint32_t>(left) + rightHalf;
-                output = static_cast<std::uint16_t>(
-                    sum > 0xFFFFU ? 0xFFFFU : sum);
-                break;
-            }
+                output = EeMmiAlu::minSignedHalfword(left, rightHalf);
+                break; // PMINH
+            case 20U:
+                output = EeMmiAlu::addSaturatingUnsignedHalfword(
+                    left, rightHalf);
+                break; // PADDUH
             case 21U:
-                output = left > rightHalf
-                    ? static_cast<std::uint16_t>(left - rightHalf) : 0U;
-                break;
+                output = EeMmiAlu::subtractSaturatingUnsignedHalfword(
+                    left, rightHalf);
+                break; // PSUBUH
             default:
                 return false;
             }
@@ -777,19 +767,16 @@ bool executeMmi1PackedOperation(const EeGpr128& lhs,
             std::uint8_t output = 0U;
             switch (subOpcode) {
             case 10U:
-                output = left == rightByte ? 0xFFU : 0U;
-                break;
-            case 24U: {
-                const std::uint16_t sum =
-                    static_cast<std::uint16_t>(left) + rightByte;
-                output = static_cast<std::uint8_t>(
-                    sum > 0xFFU ? 0xFFU : sum);
-                break;
-            }
+                output = EeMmiAlu::equalByteMask(left, rightByte);
+                break; // PCEQB
+            case 24U:
+                output = EeMmiAlu::addSaturatingUnsignedByte(
+                    left, rightByte);
+                break; // PADDUB
             case 25U:
-                output = left > rightByte
-                    ? static_cast<std::uint8_t>(left - rightByte) : 0U;
-                break;
+                output = EeMmiAlu::subtractSaturatingUnsignedByte(
+                    left, rightByte);
+                break; // PSUBUB
             default:
                 return false;
             }
