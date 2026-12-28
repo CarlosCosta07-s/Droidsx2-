@@ -848,50 +848,30 @@ void executeMmiSignedWordMultiplyAccumulate(const EeGpr128& lhs,
                                              EeGpr128& hi,
                                              EeGpr128& lo,
                                              EeGpr128& result) noexcept {
-    constexpr std::int64_t kR5900MultiplyCorrectionDivisor = 4294967295LL;
+    // Each operation accumulates one signed 32x32 product into the matching
+    // 64-bit HI:LO pair. The ALU returns sign-extended architectural words
+    // and the interleaved low/high result written to Rd.
     for (std::uint32_t outputLane = 0U; outputLane < 2U; ++outputLane) {
         const std::uint32_t sourceLane = outputLane * 2U;
         const std::uint32_t leftWord = wordLane(lhs, sourceLane);
         const std::uint32_t rightWord = wordLane(rhs, sourceLane);
-        const std::int64_t signedProduct =
-            signedValue32(leftWord) * signedValue32(rightWord);
-        const std::uint64_t productBits = static_cast<std::uint64_t>(signedProduct);
-        const std::uint64_t hiContribution =
-            static_cast<std::uint64_t>(
-                signedValue32(wordLane(hi, sourceLane)) * 4294967296LL);
-        std::uint64_t adjustedHigh = subtract
-            ? hiContribution - productBits
-            : hiContribution + productBits;
+        const std::uint32_t accumulatorLow = wordLane(lo, sourceLane);
+        const std::uint32_t accumulatorHigh = wordLane(hi, sourceLane);
+        const auto accumulated = subtract
+            ? EeMmiAlu::multiplySubtractSignedWord(
+                leftWord, rightWord, accumulatorLow, accumulatorHigh)
+            : EeMmiAlu::multiplyAccumulateSignedWord(
+                leftWord, rightWord, accumulatorLow, accumulatorHigh);
 
-        if (!subtract && outputLane == 0U &&
-            (((rightWord & 0x7FFFFFFFU) == 0U) ||
-             ((rightWord & 0x7FFFFFFFU) == 0x7FFFFFFFU)) &&
-            leftWord != rightWord) {
-            adjustedHigh += 0x70000000ULL;
-        }
-
-        const std::int64_t signedAdjustedHigh = signedValue64(adjustedHigh);
-        const std::int64_t dividedHigh =
-            signedAdjustedHigh / kR5900MultiplyCorrectionDivisor;
-        const std::uint32_t highWord =
-            static_cast<std::uint32_t>(dividedHigh);
-        const std::uint32_t lowProduct = static_cast<std::uint32_t>(productBits);
-        const std::uint32_t currentLow = wordLane(lo, sourceLane);
-        const std::uint32_t lowWord = subtract
-            ? currentLow - lowProduct
-            : currentLow + lowProduct;
-
-        const std::uint64_t lowSlot = signExtend32(lowWord);
-        const std::uint64_t highSlot = signExtend32(highWord);
         if (outputLane == 0U) {
-            lo.low = lowSlot;
-            hi.low = highSlot;
+            lo.low = accumulated.lo;
+            hi.low = accumulated.hi;
+            result.low = accumulated.gpr;
         } else {
-            lo.high = lowSlot;
-            hi.high = highSlot;
+            lo.high = accumulated.lo;
+            hi.high = accumulated.hi;
+            result.high = accumulated.gpr;
         }
-        setWordLane(result, sourceLane, lowWord);
-        setWordLane(result, sourceLane + 1U, highWord);
     }
 }
 
