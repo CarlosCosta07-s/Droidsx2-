@@ -2353,9 +2353,9 @@ EeStepResult EeInterpreter::step() noexcept {
                 // the destination's remaining 64 bits.
                 EeGpr128 result = state_.gpr[rd];
                 setWordLane(result, 0U,
-                            countLeadingSignBits32(wordLane(source, 0U)));
+                    EeMmiAlu::countLeadingSignBitsMinusOne(wordLane(source, 0U)));
                 setWordLane(result, 1U,
-                            countLeadingSignBits32(wordLane(source, 1U)));
+                    EeMmiAlu::countLeadingSignBitsMinusOne(wordLane(source, 1U)));
                 state_.gpr[rd] = result;
             }
             break;
@@ -2396,19 +2396,16 @@ EeStepResult EeInterpreter::step() noexcept {
             EeGpr128 result{};
             const std::uint32_t amount = shift & 0x0FU;
             for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
-                const std::uint32_t value = halfLane(source, lane);
-                std::uint32_t shifted = 0U;
+                const std::uint16_t value = halfLane(source, lane);
+                std::uint16_t shifted = 0U;
                 if (function == 0x34U) {
-                    shifted = (value << amount) & 0xFFFFU;
+                    shifted = EeMmiAlu::shiftLeftHalfword(value, amount);
                 } else if (function == 0x36U) {
-                    shifted = value >> amount;
+                    shifted = EeMmiAlu::shiftRightLogicalHalfword(value, amount);
                 } else {
-                    shifted = value >> amount;
-                    if (amount != 0U && (value & 0x8000U) != 0U) {
-                        shifted |= 0xFFFFU << (16U - amount);
-                    }
+                    shifted = EeMmiAlu::shiftRightArithmeticHalfword(value, amount);
                 }
-                setHalfLane(result, lane, static_cast<std::uint16_t>(shifted));
+                setHalfLane(result, lane, shifted);
             }
             if (rd != 0U) {
                 state_.gpr[rd] = result;
@@ -2424,14 +2421,11 @@ EeStepResult EeInterpreter::step() noexcept {
                 const std::uint32_t value = wordLane(source, lane);
                 std::uint32_t shifted = 0U;
                 if (function == 0x3CU) {
-                    shifted = value << shift;
+                    shifted = EeMmiAlu::shiftLeftWord(value, shift);
                 } else if (function == 0x3EU) {
-                    shifted = value >> shift;
+                    shifted = EeMmiAlu::shiftRightLogicalWord(value, shift);
                 } else {
-                    shifted = value >> shift;
-                    if (shift != 0U && (value & 0x80000000U) != 0U) {
-                        shifted |= 0xFFFFFFFFU << (32U - shift);
-                    }
+                    shifted = EeMmiAlu::shiftRightArithmeticWord(value, shift);
                 }
                 setWordLane(result, lane, shifted);
             }
