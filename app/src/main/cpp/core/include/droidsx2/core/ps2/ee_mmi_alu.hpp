@@ -745,6 +745,124 @@ public:
         };
     }
 
+
+    // Eight signed halfword operations used by the packed multiply family.
+    // The four-word LO/HI banks are kept explicit so the runtime can preserve
+    // its authoritative register storage and exact lane write ordering.
+    struct PackedHalfwordHiLoResult final {
+        std::uint32_t lo[4] = {0U, 0U, 0U, 0U};
+        std::uint32_t hi[4] = {0U, 0U, 0U, 0U};
+        std::uint32_t gpr[4] = {0U, 0U, 0U, 0U};
+    };
+
+    static constexpr PackedHalfwordHiLoResult multiplyPackedHalfwords(
+        const std::uint16_t rs[8], const std::uint16_t rt[8]) noexcept {
+        PackedHalfwordHiLoResult result{};
+        for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
+            const std::uint32_t product = static_cast<std::uint32_t>(
+                signedHalfwordValue(rs[lane]) * signedHalfwordValue(rt[lane]));
+            if (lane < 2U) result.lo[lane] = product;
+            else if (lane < 4U) result.hi[lane - 2U] = product;
+            else if (lane < 6U) result.lo[lane - 4U] = product;
+            else result.hi[lane - 6U] = product;
+        }
+        result.gpr[0] = result.lo[0];
+        result.gpr[1] = result.hi[0];
+        result.gpr[2] = result.lo[2];
+        result.gpr[3] = result.hi[2];
+        return result;
+    }
+
+    static constexpr PackedHalfwordHiLoResult subtractPackedHalfwordProducts(
+        const std::uint32_t accumulatorLo[4],
+        const std::uint32_t accumulatorHi[4],
+        const std::uint16_t rs[8], const std::uint16_t rt[8]) noexcept {
+        PackedHalfwordHiLoResult result{};
+        for (std::uint32_t i = 0U; i < 4U; ++i) {
+            result.lo[i] = accumulatorLo[i];
+            result.hi[i] = accumulatorHi[i];
+        }
+        for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
+            const std::uint32_t product = static_cast<std::uint32_t>(
+                signedHalfwordValue(rs[lane]) * signedHalfwordValue(rt[lane]));
+            if (lane < 2U) result.lo[lane] -= product;
+            else if (lane < 4U) result.hi[lane - 2U] -= product;
+            else if (lane < 6U) result.lo[lane - 4U] -= product;
+            else result.hi[lane - 6U] -= product;
+        }
+        result.gpr[0] = result.lo[0];
+        result.gpr[1] = result.hi[0];
+        result.gpr[2] = result.lo[2];
+        result.gpr[3] = result.hi[2];
+        return result;
+    }
+
+    // PHMADH adds adjacent signed products; PHMSBH subtracts the even
+    // product from the odd product and preserves the observed complemented
+    // odd-product word in the adjacent HI/LO slot.
+    static constexpr PackedHalfwordHiLoResult pairedHalfwordMultiply(
+        const std::uint16_t rs[8], const std::uint16_t rt[8],
+        bool subtractAndComplement) noexcept {
+        PackedHalfwordHiLoResult result{};
+        for (std::uint32_t pair = 0U; pair < 4U; ++pair) {
+            const std::uint32_t evenProduct = static_cast<std::uint32_t>(
+                signedHalfwordValue(rs[pair * 2U]) *
+                signedHalfwordValue(rt[pair * 2U]));
+            const std::uint32_t oddProduct = static_cast<std::uint32_t>(
+                signedHalfwordValue(rs[pair * 2U + 1U]) *
+                signedHalfwordValue(rt[pair * 2U + 1U]));
+            const std::uint32_t combined = subtractAndComplement
+                ? oddProduct - evenProduct
+                : oddProduct + evenProduct;
+            const std::uint32_t adjacent = subtractAndComplement
+                ? ~oddProduct : oddProduct;
+            if (pair == 0U) {
+                result.lo[0] = combined; result.lo[1] = adjacent;
+            } else if (pair == 1U) {
+                result.hi[0] = combined; result.hi[1] = adjacent;
+            } else if (pair == 2U) {
+                result.lo[2] = combined; result.lo[3] = adjacent;
+            } else {
+                result.hi[2] = combined; result.hi[3] = adjacent;
+            }
+        }
+        result.gpr[0] = result.lo[0];
+        result.gpr[1] = result.hi[0];
+        result.gpr[2] = result.lo[2];
+        result.gpr[3] = result.hi[2];
+        return result;
+    }
+
+    struct PackedWordDivisionResult final {
+        std::uint32_t quotient[4] = {0U, 0U, 0U, 0U};
+        std::uint32_t remainder[4] = {0U, 0U, 0U, 0U};
+    };
+
+    static constexpr PackedWordDivisionResult dividePackedWordsByHalfword(
+        const std::uint32_t dividends[4], std::uint16_t divisorBits) noexcept {
+        PackedWordDivisionResult result{};
+        const std::int64_t divisor = signedHalfwordValue(divisorBits);
+        for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+            const std::int64_t dividend = (dividends[lane] & 0x80000000U) != 0U
+                ? static_cast<std::int64_t>(dividends[lane]) - 0x100000000LL
+                : static_cast<std::int64_t>(dividends[lane]);
+            std::int64_t quotient = 0;
+            std::int64_t remainder = 0;
+            if (divisor == 0) {
+                quotient = dividend < 0 ? 1 : -1;
+                remainder = dividend;
+            } else if (dividend == -0x80000000LL && divisor == -1) {
+                quotient = -0x80000000LL;
+            } else {
+                quotient = dividend / divisor;
+                remainder = dividend % divisor;
+            }
+            result.quotient[lane] = static_cast<std::uint32_t>(quotient);
+            result.remainder[lane] = static_cast<std::uint32_t>(remainder);
+        }
+        return result;
+    }
+
 private:
 
 
