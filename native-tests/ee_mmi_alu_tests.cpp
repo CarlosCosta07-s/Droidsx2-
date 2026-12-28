@@ -1441,6 +1441,7 @@ std::int64_t referenceSignedWord64(std::uint32_t value) {
 void mmiPackedHalfwordArithmeticOperations() {
     using droidsx2::core::ps2::EeMmiAlu;
     bool multiplyMatches = true;
+    bool addMatches = true;
     bool subtractMatches = true;
     bool pairedAddMatches = true;
     bool pairedSubMatches = true;
@@ -1453,6 +1454,8 @@ void mmiPackedHalfwordArithmeticOperations() {
                             const std::uint32_t dividends[4],
                             std::uint16_t divisor) {
         const auto mul = EeMmiAlu::multiplyPackedHalfwords(rs, rt);
+        const auto add = EeMmiAlu::addPackedHalfwordProducts(
+            accLo, accHi, rs, rt);
         const auto sub = EeMmiAlu::subtractPackedHalfwordProducts(
             accLo, accHi, rs, rt);
         const auto hadd = EeMmiAlu::pairedHalfwordMultiply(rs, rt, false);
@@ -1475,12 +1478,17 @@ void mmiPackedHalfwordArithmeticOperations() {
         for (unsigned int lane = 0U; lane < 4U; ++lane) {
             multiplyMatches &= mul.lo[lane] == expectedLo[lane] &&
                 mul.hi[lane] == expectedHi[lane];
+            addMatches &= add.lo[lane] == accLo[lane] + expectedLo[lane] &&
+                add.hi[lane] == accHi[lane] + expectedHi[lane];
             subtractMatches &= sub.lo[lane] == accLo[lane] - expectedLo[lane] &&
                 sub.hi[lane] == accHi[lane] - expectedHi[lane];
         }
         multiplyMatches &= mul.gpr[0] == mul.lo[0] &&
             mul.gpr[1] == mul.hi[0] && mul.gpr[2] == mul.lo[2] &&
             mul.gpr[3] == mul.hi[2];
+        addMatches &= add.gpr[0] == add.lo[0] &&
+            add.gpr[1] == add.hi[0] && add.gpr[2] == add.lo[2] &&
+            add.gpr[3] == add.hi[2];
         subtractMatches &= sub.gpr[0] == sub.lo[0] &&
             sub.gpr[1] == sub.hi[0] && sub.gpr[2] == sub.lo[2] &&
             sub.gpr[3] == sub.hi[2];
@@ -1567,6 +1575,8 @@ void mmiPackedHalfwordArithmeticOperations() {
 
     check(multiplyMatches,
         "PMULTH matches eight signed halfword products and HI/LO/GPR lane mapping");
+    check(addMatches,
+        "PMADDH matches wrapping accumulation into the eight HI/LO words");
     check(subtractMatches,
         "PMSUBH matches wrapping subtraction into the eight HI/LO words");
     check(pairedAddMatches,
