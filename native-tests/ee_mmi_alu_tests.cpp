@@ -1465,10 +1465,12 @@ void mmiPackedHalfwordArithmeticOperations() {
             const std::uint32_t product = static_cast<std::uint32_t>(
                 referenceSignedHalfword(rs[lane]) *
                 referenceSignedHalfword(rt[lane]));
-            if (lane < 2U) expectedLo[lane] = product;
-            else if (lane < 4U) expectedHi[lane - 2U] = product;
-            else if (lane < 6U) expectedLo[lane - 4U] = product;
-            else expectedHi[lane - 6U] = product;
+            const std::uint32_t destinationWord =
+                (lane / 4U) * 2U + (lane & 1U);
+            const bool writesHi =
+                (lane >= 2U && lane < 4U) || lane >= 6U;
+            if (writesHi) expectedHi[destinationWord] = product;
+            else expectedLo[destinationWord] = product;
         }
         for (unsigned int lane = 0U; lane < 4U; ++lane) {
             multiplyMatches &= mul.lo[lane] == expectedLo[lane] &&
