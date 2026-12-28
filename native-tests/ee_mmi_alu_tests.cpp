@@ -1425,9 +1425,160 @@ void mmiPackedWordArithmeticOperations() {
 }
 
 
+
+std::int32_t referenceSignedHalfword(std::uint16_t value) {
+    return (value & 0x8000U) != 0U
+        ? static_cast<std::int32_t>(value) - 0x10000
+        : static_cast<std::int32_t>(value);
+}
+
+std::int64_t referenceSignedWord64(std::uint32_t value) {
+    return (value & 0x80000000U) != 0U
+        ? static_cast<std::int64_t>(value) - 0x100000000LL
+        : static_cast<std::int64_t>(value);
+}
+
+void mmiPackedHalfwordArithmeticOperations() {
+    using droidsx2::core::ps2::EeMmiAlu;
+    bool multiplyMatches = true;
+    bool subtractMatches = true;
+    bool pairedAddMatches = true;
+    bool pairedSubMatches = true;
+    bool divideMatches = true;
+
+    const auto verify = [&](const std::uint16_t rs[8],
+                            const std::uint16_t rt[8],
+                            const std::uint32_t accLo[4],
+                            const std::uint32_t accHi[4],
+                            const std::uint32_t dividends[4],
+                            std::uint16_t divisor) {
+        const auto mul = EeMmiAlu::multiplyPackedHalfwords(rs, rt);
+        const auto sub = EeMmiAlu::subtractPackedHalfwordProducts(
+            accLo, accHi, rs, rt);
+        const auto hadd = EeMmiAlu::pairedHalfwordMultiply(rs, rt, false);
+        const auto hsub = EeMmiAlu::pairedHalfwordMultiply(rs, rt, true);
+        const auto div = EeMmiAlu::dividePackedWordsByHalfword(dividends, divisor);
+
+        std::uint32_t expectedLo[4] = {};
+        std::uint32_t expectedHi[4] = {};
+        for (unsigned int lane = 0U; lane < 8U; ++lane) {
+            const std::uint32_t product = static_cast<std::uint32_t>(
+                referenceSignedHalfword(rs[lane]) *
+                referenceSignedHalfword(rt[lane]));
+            if (lane < 2U) expectedLo[lane] = product;
+            else if (lane < 4U) expectedHi[lane - 2U] = product;
+            else if (lane < 6U) expectedLo[lane - 4U] = product;
+            else expectedHi[lane - 6U] = product;
+        }
+        for (unsigned int lane = 0U; lane < 4U; ++lane) {
+            multiplyMatches &= mul.lo[lane] == expectedLo[lane] &&
+                mul.hi[lane] == expectedHi[lane];
+            subtractMatches &= sub.lo[lane] == accLo[lane] - expectedLo[lane] &&
+                sub.hi[lane] == accHi[lane] - expectedHi[lane];
+        }
+        multiplyMatches &= mul.gpr[0] == mul.lo[0] &&
+            mul.gpr[1] == mul.hi[0] && mul.gpr[2] == mul.lo[2] &&
+            mul.gpr[3] == mul.hi[2];
+        subtractMatches &= sub.gpr[0] == sub.lo[0] &&
+            sub.gpr[1] == sub.hi[0] && sub.gpr[2] == sub.lo[2] &&
+            sub.gpr[3] == sub.hi[2];
+
+        for (unsigned int pair = 0U; pair < 4U; ++pair) {
+            const std::uint32_t evenProduct = static_cast<std::uint32_t>(
+                referenceSignedHalfword(rs[pair * 2U]) *
+                referenceSignedHalfword(rt[pair * 2U]));
+            const std::uint32_t oddProduct = static_cast<std::uint32_t>(
+                referenceSignedHalfword(rs[pair * 2U + 1U]) *
+                referenceSignedHalfword(rt[pair * 2U + 1U]));
+            const std::uint32_t expectedAdd = oddProduct + evenProduct;
+            const std::uint32_t expectedSub = oddProduct - evenProduct;
+            const std::uint32_t expectedComplement = ~oddProduct;
+            const std::uint32_t actualAdd = pair == 0U ? hadd.lo[0] :
+                (pair == 1U ? hadd.hi[0] : (pair == 2U ? hadd.lo[2] : hadd.hi[2]));
+            const std::uint32_t actualAddAdjacent = pair == 0U ? hadd.lo[1] :
+                (pair == 1U ? hadd.hi[1] : (pair == 2U ? hadd.lo[3] : hadd.hi[3]));
+            const std::uint32_t actualSub = pair == 0U ? hsub.lo[0] :
+                (pair == 1U ? hsub.hi[0] : (pair == 2U ? hsub.lo[2] : hsub.hi[2]));
+            const std::uint32_t actualSubAdjacent = pair == 0U ? hsub.lo[1] :
+                (pair == 1U ? hsub.hi[1] : (pair == 2U ? hsub.lo[3] : hsub.hi[3]));
+            pairedAddMatches &= actualAdd == expectedAdd &&
+                actualAddAdjacent == oddProduct;
+            pairedSubMatches &= actualSub == expectedSub &&
+                actualSubAdjacent == expectedComplement;
+        }
+
+        const std::int64_t signedDivisor = referenceSignedHalfword(divisor);
+        for (unsigned int lane = 0U; lane < 4U; ++lane) {
+            const std::int64_t dividend = referenceSignedWord64(dividends[lane]);
+            std::int64_t quotient = 0;
+            std::int64_t remainder = 0;
+            if (signedDivisor == 0) {
+                quotient = dividend < 0 ? 1 : -1;
+                remainder = dividend;
+            } else if (dividend == -0x80000000LL && signedDivisor == -1) {
+                quotient = -0x80000000LL;
+            } else {
+                quotient = dividend / signedDivisor;
+                remainder = dividend % signedDivisor;
+            }
+            divideMatches &= div.quotient[lane] == static_cast<std::uint32_t>(quotient) &&
+                div.remainder[lane] == static_cast<std::uint32_t>(remainder);
+        }
+    };
+
+    constexpr std::uint16_t halfwordProbes[] = {
+        0x0000U, 0x0001U, 0x0002U, 0x7FFFU, 0x8000U, 0x8001U,
+        0xFFFEU, 0xFFFFU, 0x5555U, 0xAAAAU
+    };
+    constexpr std::uint32_t wordProbes[] = {
+        0x00000000U, 0x00000001U, 0x7FFFFFFFU, 0x80000000U,
+        0x80000001U, 0xFFFFFFFFU, 0x55555555U, 0xAAAAAAAAU
+    };
+    for (unsigned int sample = 0U; sample < 4096U; ++sample) {
+        std::uint16_t rs[8] = {};
+        std::uint16_t rt[8] = {};
+        std::uint32_t accLo[4] = {};
+        std::uint32_t accHi[4] = {};
+        std::uint32_t dividends[4] = {};
+        for (unsigned int lane = 0U; lane < 8U; ++lane) {
+            rs[lane] = halfwordProbes[(sample + lane * 3U) % 10U];
+            rt[lane] = halfwordProbes[(sample * 7U + lane * 5U) % 10U];
+        }
+        for (unsigned int lane = 0U; lane < 4U; ++lane) {
+            accLo[lane] = wordProbes[(sample + lane) % 8U] ^ (sample * 0x9E3779B9U);
+            accHi[lane] = wordProbes[(sample * 3U + lane) % 8U] ^ (sample * 0x85EBCA6BU);
+            dividends[lane] = wordProbes[(sample * 5U + lane) % 8U] ^ (sample * 0xC2B2AE35U);
+        }
+        const std::uint16_t divisor = halfwordProbes[(sample * 9U) % 10U];
+        verify(rs, rt, accLo, accHi, dividends, divisor);
+    }
+
+    // Explicit divide-by-zero and signed overflow probes.
+    std::uint16_t zeroRs[8] = {};
+    std::uint16_t zeroRt[8] = {};
+    std::uint32_t zeroAcc[4] = {};
+    const std::uint32_t divisionEdges[4] = {
+        0x80000000U, 0xFFFFFFFFU, 0x7FFFFFFFU, 0x00000000U
+    };
+    verify(zeroRs, zeroRt, zeroAcc, zeroAcc, divisionEdges, 0xFFFFU);
+    verify(zeroRs, zeroRt, zeroAcc, zeroAcc, divisionEdges, 0U);
+
+    check(multiplyMatches,
+        "PMULTH matches eight signed halfword products and HI/LO/GPR lane mapping");
+    check(subtractMatches,
+        "PMSUBH matches wrapping subtraction into the eight HI/LO words");
+    check(pairedAddMatches,
+        "PHMADH matches adjacent signed products and paired HI/LO writes");
+    check(pairedSubMatches,
+        "PHMSBH matches odd-minus-even products and complemented adjacent words");
+    check(divideMatches,
+        "PDIVBW matches signed word division by the signed low halfword, including zero and overflow");
+}
+
 } // namespace
 
 int main() {
+    mmiPackedHalfwordArithmeticOperations();
     mmiPackedWordArithmeticOperations();
     mmiQfsrvOperations();
     mmiHiLoRegisterTransferOperations();
