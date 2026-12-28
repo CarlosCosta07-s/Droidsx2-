@@ -13,11 +13,14 @@ if(_droids2_word_marker EQUAL -1)
 endif()
 
 string(FIND "${_droids2_mmi_source}"
-    "DROIDSX2_MMI_PACKED_HALFWORD_ARITHMETIC_MIGRATION_V1" _droids2_halfword_marker)
-if(NOT _droids2_halfword_marker EQUAL -1)
-    message(STATUS "Droidsx2 packed-halfword MMI migration V1 already applied.")
+    "DROIDSX2_MMI_PMADDH_MIGRATION_V1" _droids2_pmaddh_marker)
+if(NOT _droids2_pmaddh_marker EQUAL -1)
+    message(STATUS "Droidsx2 PMADDH MMI migration V1 already applied.")
     return()
 endif()
+
+string(FIND "${_droids2_mmi_source}"
+    "DROIDSX2_MMI_PACKED_HALFWORD_ARITHMETIC_MIGRATION_V1" _droids2_halfword_marker)
 
 function(_droids2_replace_mmi_halfword SOURCE_VARIABLE START_ANCHOR NEW_FUNCTION LABEL)
     set(_source "${${SOURCE_VARIABLE}}")
@@ -36,6 +39,58 @@ function(_droids2_replace_mmi_halfword SOURCE_VARIABLE START_ANCHOR NEW_FUNCTION
     set(_updated "${_before}${NEW_FUNCTION}${_after}")
     set(${SOURCE_VARIABLE} "${_updated}" PARENT_SCOPE)
 endfunction()
+
+function(_droids2_patch_pmaddh)
+    _droids2_replace_mmi_halfword(
+        _droids2_mmi_source
+        [=[void PMADDH()]=]
+        [=[void PMADDH() {
+    GPR_reg Rs, Rt;
+    Rs = cpuRegs.GPR.r[_Rs_];
+    Rt = cpuRegs.GPR.r[_Rt_];
+    std::uint16_t rsLanes[8], rtLanes[8];
+    std::uint32_t accumulatorLo[4], accumulatorHi[4];
+    for (unsigned int lane = 0; lane < 8; ++lane) {
+        rsLanes[lane] = Rs.US[lane];
+        rtLanes[lane] = Rt.US[lane];
+    }
+    for (unsigned int lane = 0; lane < 4; ++lane) {
+        accumulatorLo[lane] = cpuRegs.LO.UL[lane];
+        accumulatorHi[lane] = cpuRegs.HI.UL[lane];
+    }
+    const auto result =
+        droidsx2::core::ps2::EeMmiAlu::addPackedHalfwordProducts(
+            accumulatorLo, accumulatorHi, rsLanes, rtLanes);
+    for (unsigned int lane = 0; lane < 4; ++lane) {
+        cpuRegs.LO.UL[lane] = result.lo[lane];
+        cpuRegs.HI.UL[lane] = result.hi[lane];
+    }
+    if (_Rd_) {
+        cpuRegs.GPR.r[_Rd_].UL[0] = result.gpr[0];
+        cpuRegs.GPR.r[_Rd_].UL[1] = result.gpr[1];
+        cpuRegs.GPR.r[_Rd_].UL[2] = result.gpr[2];
+        cpuRegs.GPR.r[_Rd_].UL[3] = result.gpr[3];
+    }
+}]=]
+        "PMADDH")
+endfunction()
+
+if(NOT _droids2_halfword_marker EQUAL -1)
+    # Upgrade build trees already patched by V1 without re-running the
+    # five existing handler replacements whose old bodies are no longer present.
+    _droids2_patch_pmaddh()
+    string(REPLACE
+        [=[DROIDSX2_MMI_PACKED_HALFWORD_ARITHMETIC_MIGRATION_V1]=]
+        [=[DROIDSX2_MMI_PACKED_HALFWORD_ARITHMETIC_MIGRATION_V1
+// DROIDSX2_MMI_PMADDH_MIGRATION_V1]=]
+        _droids2_mmi_source "${_droids2_mmi_source}")
+    file(WRITE "${_droids2_upstream_mmi}" "${_droids2_mmi_source}")
+    message(STATUS "Droidsx2 PMADDH MMI migration V1 applied to an existing V1 build tree.")
+    return()
+endif()
+
+
+_droids2_patch_pmaddh()
 
 _droids2_replace_mmi_halfword(
     _droids2_mmi_source
@@ -176,8 +231,9 @@ _droids2_replace_mmi_halfword(
 string(REPLACE
     [=[DROIDSX2_MMI_PACKED_WORD_ARITHMETIC_MIGRATION_V1]=]
     [=[DROIDSX2_MMI_PACKED_WORD_ARITHMETIC_MIGRATION_V1
-// DROIDSX2_MMI_PACKED_HALFWORD_ARITHMETIC_MIGRATION_V1]=]
+// DROIDSX2_MMI_PACKED_HALFWORD_ARITHMETIC_MIGRATION_V1
+// DROIDSX2_MMI_PMADDH_MIGRATION_V1]=]
     _droids2_mmi_source "${_droids2_mmi_source}")
 
 file(WRITE "${_droids2_upstream_mmi}" "${_droids2_mmi_source}")
-message(STATUS "Droidsx2 packed-halfword MMI migration V1 applied.")
+message(STATUS "Droidsx2 packed-halfword MMI migration V1 and PMADDH V1 applied.")
