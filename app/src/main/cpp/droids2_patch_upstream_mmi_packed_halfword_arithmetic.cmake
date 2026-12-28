@@ -40,7 +40,8 @@ function(_droids2_replace_mmi_halfword SOURCE_VARIABLE START_ANCHOR NEW_FUNCTION
     set(${SOURCE_VARIABLE} "${_updated}" PARENT_SCOPE)
 endfunction()
 
-function(_droids2_patch_pmaddh)
+function(_droids2_patch_pmaddh SOURCE_VARIABLE)
+    set(_droids2_mmi_source "${${SOURCE_VARIABLE}}")
     _droids2_replace_mmi_halfword(
         _droids2_mmi_source
         [=[void PMADDH()]=]
@@ -73,12 +74,13 @@ function(_droids2_patch_pmaddh)
     }
 }]=]
         "PMADDH")
+    set(${SOURCE_VARIABLE} "${_droids2_mmi_source}" PARENT_SCOPE)
 endfunction()
 
 if(NOT _droids2_halfword_marker EQUAL -1)
     # Upgrade build trees already patched by V1 without re-running the
     # five existing handler replacements whose old bodies are no longer present.
-    _droids2_patch_pmaddh()
+    _droids2_patch_pmaddh(_droids2_mmi_source)
     string(REPLACE
         [=[DROIDSX2_MMI_PACKED_HALFWORD_ARITHMETIC_MIGRATION_V1]=]
         [=[DROIDSX2_MMI_PACKED_HALFWORD_ARITHMETIC_MIGRATION_V1
