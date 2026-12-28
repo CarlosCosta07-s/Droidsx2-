@@ -1904,7 +1904,7 @@ void testMmiSignedWordMultiplyAccumulate() {
     };
     const std::uint32_t program[] = {
         encodeMmi(1U, 2U, 3U, 0U, 0x09U), // PMADDW
-        encodeMmi(4U, 5U, 6U, 0U, 0x09U), // PMADDW correction case
+        encodeMmi(4U, 5U, 6U, 0U, 0x09U), // PMADDW signed-product low/high edge case
         encodeMmi(1U, 2U, 7U, 4U, 0x09U)  // PMSUBW
     };
     writeProgram(memory, 0U, program, sizeof(program) / sizeof(program[0]));
@@ -1940,9 +1940,10 @@ void testMmiSignedWordMultiplyAccumulate() {
     interpreter.stateForTesting().lo = {};
     check(interpreter.step().status == EeStepStatus::Executed,
           "PMADDW R5900 correction case executes");
-    check(interpreter.state().hi.low == 0U &&
-              interpreter.state().lo.low == 0U,
-          "PMADDW applies the R5900 first-lane multiply correction");
+    check(interpreter.state().hi.low == 0xFFFFFFFFFFFFFFFFULL &&
+              interpreter.state().lo.low == 0U &&
+              interpreter.state().gpr[6].low == 0xFFFFFFFF00000000ULL,
+          "PMADDW preserves the full signed 64-bit product across HI/LO and Rd");
 
     interpreter.stateForTesting().hi = {1U, 2U};
     interpreter.stateForTesting().lo = {100U, 40U};
