@@ -10,11 +10,21 @@ set(_native_file "${_native_dir}/MMI.cpp")
 file(MAKE_DIRECTORY "${_native_dir}")
 
 file(WRITE "${_native_file}" [=[// DROIDSX2_MMI_PACKED_WORD_ARITHMETIC_MIGRATION_V1
-void PMSUBH() { old_pmsubh(); }
-void PMULTH() { old_pmulth(); }
-void PHMADH() { old_phmadh(); }
-void PHMSBH() { old_phmsbh(); }
-void PDIVBW() { old_pdivbw(); }
+void PMSUBH() {
+    old_pmsubh();
+}
+void PMULTH() {
+    old_pmulth();
+}
+void PHMADH() {
+    old_phmadh();
+}
+void PHMSBH() {
+    old_phmsbh();
+}
+void PDIVBW() {
+    old_pdivbw();
+}
 ]=])
 
 include("${DROIDS2_MMI_PACKED_HALFWORD_PATCH}")
