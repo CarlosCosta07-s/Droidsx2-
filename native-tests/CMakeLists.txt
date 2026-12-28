@@ -216,6 +216,12 @@ add_test(
 )
 
 add_test(
+    NAME droidsx2_mmi_patch_script_arguments_tests
+    COMMAND ${CMAKE_COMMAND}
+        -P "${CMAKE_CURRENT_LIST_DIR}/mmi_patch_script_arguments_test.cmake"
+)
+
+add_test(
     NAME droidsx2_game_ini_merge_patch_tests
     COMMAND ${CMAKE_COMMAND}
         "-DDROIDS2_GAME_INI_MERGE_PATCH=${CMAKE_CURRENT_LIST_DIR}/../app/src/main/cpp/droids2_patch_upstream_game_ini_merge.cmake"
