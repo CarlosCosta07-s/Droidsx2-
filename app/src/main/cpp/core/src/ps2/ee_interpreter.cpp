@@ -512,6 +512,8 @@ bool executeMmi0WordOperation(const EeGpr128& lhs,
         return true;
     }
 #endif
+    // The portable path delegates lane arithmetic to the Droidsx2 ALU.
+    // ARM64 retains the NEON implementation above for throughput.
     if ((subOpcode >= 4U && subOpcode <= 7U) ||
         subOpcode == 20U || subOpcode == 21U) {
         for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
@@ -519,29 +521,19 @@ bool executeMmi0WordOperation(const EeGpr128& lhs,
             const std::uint16_t right = halfLane(rhs, lane);
             std::uint16_t output = 0U;
             switch (subOpcode) {
-            case 4U: output = static_cast<std::uint16_t>(left + right); break; // PADDH
-            case 5U: output = static_cast<std::uint16_t>(left - right); break; // PSUBH
-            case 6U: output = signedValue16(left) > signedValue16(right)
-                ? 0xFFFFU : 0U; break; // PCGTH
-            case 7U: output = signedValue16(left) > signedValue16(right)
-                ? left : right; break; // PMAXH
-            case 20U: { // PADDSH
-                const std::int32_t sum =
-                    static_cast<std::int32_t>(signedValue16(left)) +
-                    static_cast<std::int32_t>(signedValue16(right));
-                output = static_cast<std::uint16_t>(
-                    sum > 32767 ? 32767 : (sum < -32768 ? -32768 : sum));
+            case 4U: output = EeMmiAlu::addHalfword(left, right); break;
+            case 5U: output = EeMmiAlu::subtractHalfword(left, right); break;
+            case 6U:
+                output = EeMmiAlu::greaterThanSignedHalfword(left, right)
+                    ? 0xFFFFU : 0U;
                 break;
-            }
-            case 21U: { // PSUBSH
-                const std::int32_t difference =
-                    static_cast<std::int32_t>(signedValue16(left)) -
-                    static_cast<std::int32_t>(signedValue16(right));
-                output = static_cast<std::uint16_t>(
-                    difference > 32767 ? 32767 :
-                    (difference < -32768 ? -32768 : difference));
+            case 7U: output = EeMmiAlu::maxSignedHalfword(left, right); break;
+            case 20U:
+                output = EeMmiAlu::addSaturatingSignedHalfword(left, right);
                 break;
-            }
+            case 21U:
+                output = EeMmiAlu::subtractSaturatingSignedHalfword(left, right);
+                break;
             default: return false;
             }
             setHalfLane(result, lane, output);
@@ -555,27 +547,18 @@ bool executeMmi0WordOperation(const EeGpr128& lhs,
             const std::uint8_t right = byteLane(rhs, lane);
             std::uint8_t output = 0U;
             switch (subOpcode) {
-            case 8U: output = static_cast<std::uint8_t>(left + right); break; // PADDB
-            case 9U: output = static_cast<std::uint8_t>(left - right); break; // PSUBB
-            case 10U: output = signedValue8(left) > signedValue8(right)
-                ? 0xFFU : 0U; break; // PCGTB
-            case 24U: { // PADDSB
-                const std::int32_t sum =
-                    static_cast<std::int32_t>(signedValue8(left)) +
-                    static_cast<std::int32_t>(signedValue8(right));
-                output = static_cast<std::uint8_t>(
-                    sum > 127 ? 127 : (sum < -128 ? -128 : sum));
+            case 8U: output = EeMmiAlu::addByte(left, right); break;
+            case 9U: output = EeMmiAlu::subtractByte(left, right); break;
+            case 10U:
+                output = EeMmiAlu::greaterThanSignedByte(left, right)
+                    ? 0xFFU : 0U;
                 break;
-            }
-            case 25U: { // PSUBSB
-                const std::int32_t difference =
-                    static_cast<std::int32_t>(signedValue8(left)) -
-                    static_cast<std::int32_t>(signedValue8(right));
-                output = static_cast<std::uint8_t>(
-                    difference > 127 ? 127 :
-                    (difference < -128 ? -128 : difference));
+            case 24U:
+                output = EeMmiAlu::addSaturatingSignedByte(left, right);
                 break;
-            }
+            case 25U:
+                output = EeMmiAlu::subtractSaturatingSignedByte(left, right);
+                break;
             default: return false;
             }
             setByteLane(result, lane, output);
@@ -587,42 +570,20 @@ bool executeMmi0WordOperation(const EeGpr128& lhs,
         const std::uint32_t right = wordLane(rhs, lane);
         std::uint32_t output = 0U;
         switch (subOpcode) {
-        case 0U: // PADDW: independent wrapping 32-bit additions.
-            output = left + right;
-            break;
-        case 1U: // PSUBW: independent wrapping 32-bit subtractions.
-            output = left - right;
-            break;
-        case 2U: // PCGTW: signed greater-than, producing all-one masks.
-            output = signedValue32(left) > signedValue32(right)
+        case 0U: output = EeMmiAlu::addWord(left, right); break;
+        case 1U: output = EeMmiAlu::subtractWord(left, right); break;
+        case 2U:
+            output = EeMmiAlu::greaterThanSignedWord(left, right)
                 ? 0xFFFFFFFFU : 0U;
             break;
-        case 3U: // PMAXW: signed maximum.
-            output = signedValue32(left) > signedValue32(right)
-                ? left : right;
+        case 3U: output = EeMmiAlu::maxSignedWord(left, right); break;
+        case 16U:
+            output = EeMmiAlu::addSaturatingSignedWord(left, right);
             break;
-        case 16U: { // PADDSW: signed saturating addition.
-            const std::int64_t sum =
-                static_cast<std::int64_t>(signedValue32(left)) +
-                static_cast<std::int64_t>(signedValue32(right));
-            const std::int64_t clamped =
-                sum > 0x7FFFFFFFLL ? 0x7FFFFFFFLL :
-                (sum < -0x80000000LL ? -0x80000000LL : sum);
-            output = static_cast<std::uint32_t>(clamped);
+        case 17U:
+            output = EeMmiAlu::subtractSaturatingSignedWord(left, right);
             break;
-        }
-        case 17U: { // PSUBSW: signed saturating subtraction.
-            const std::int64_t difference =
-                static_cast<std::int64_t>(signedValue32(left)) -
-                static_cast<std::int64_t>(signedValue32(right));
-            const std::int64_t clamped =
-                difference > 0x7FFFFFFFLL ? 0x7FFFFFFFLL :
-                (difference < -0x80000000LL ? -0x80000000LL : difference);
-            output = static_cast<std::uint32_t>(clamped);
-            break;
-        }
-        default:
-            return false;
+        default: return false;
         }
         setWordLane(result, lane, output);
     }
