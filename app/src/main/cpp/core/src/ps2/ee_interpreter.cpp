@@ -2574,11 +2574,15 @@ EeStepResult EeInterpreter::step() noexcept {
         case 0x09U: { // MMI2 subtable
             if (shift == 8U) { // PMFHI: copy the complete 128-bit HI register.
                 if (rd != 0U) {
-                    state_.gpr[rd] = state_.hi;
+                    const auto copied = EeMmiAlu::transferHiToGpr128(
+                        state_.hi.low, state_.hi.high);
+                    state_.gpr[rd] = {copied.low, copied.high};
                 }
             } else if (shift == 9U) { // PMFLO: copy the complete 128-bit LO register.
                 if (rd != 0U) {
-                    state_.gpr[rd] = state_.lo;
+                    const auto copied = EeMmiAlu::transferLoToGpr128(
+                        state_.lo.low, state_.lo.high);
+                    state_.gpr[rd] = {copied.low, copied.high};
                 }
             } else {
                 const EeGpr128 lhs = rs == 0U ? EeGpr128{} : state_.gpr[rs];
@@ -2686,9 +2690,15 @@ EeStepResult EeInterpreter::step() noexcept {
         }
         case 0x29U: { // MMI3 subtable
             if (shift == 8U) { // PMTHI: transfer the complete source GPR to HI.
-                state_.hi = rs == 0U ? EeGpr128{} : state_.gpr[rs];
+                const EeGpr128 source = rs == 0U ? EeGpr128{} : state_.gpr[rs];
+                const auto transferred =
+                    EeMmiAlu::transferGprToHi128(source.low, source.high);
+                state_.hi = {transferred.low, transferred.high};
             } else if (shift == 9U) { // PMTLO: transfer the complete source GPR to LO.
-                state_.lo = rs == 0U ? EeGpr128{} : state_.gpr[rs];
+                const EeGpr128 source = rs == 0U ? EeGpr128{} : state_.gpr[rs];
+                const auto transferred =
+                    EeMmiAlu::transferGprToLo128(source.low, source.high);
+                state_.lo = {transferred.low, transferred.high};
             } else {
                 const EeGpr128 lhs = rs == 0U ? EeGpr128{} : state_.gpr[rs];
                 const EeGpr128 rhs = rt == 0U ? EeGpr128{} : state_.gpr[rt];
