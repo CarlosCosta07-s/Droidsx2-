@@ -1,5 +1,6 @@
 #include "droidsx2/core/ps2/ee_interpreter.hpp"
 #include "droidsx2/core/ps2/ee_integer_alu.hpp"
+#include "droidsx2/core/ps2/ee_mmi_alu.hpp"
 
 #include <cstdint>
 #include <cstddef>
@@ -1065,67 +1066,59 @@ void executeMmiSignedWordMultiplyAccumulate(const EeGpr128& lhs,
 // second word is an observed R5900 behavior, not a generic arithmetic rule.
 void executeMmiHalfwordPairMultiply(const EeGpr128& lhs,
                                     const EeGpr128& rhs,
-                                    bool subtractFirst,
-                                    bool invertSecond,
+                                    bool subtractAndComplement,
                                     EeGpr128& hi,
                                     EeGpr128& lo,
                                     EeGpr128& result) noexcept {
-    for (std::uint32_t group = 0U; group < 4U; ++group) {
-        const std::uint32_t firstLane = group * 2U;
-        const std::int32_t firstProduct =
-            signedValue16(halfLane(lhs, firstLane)) *
-            signedValue16(halfLane(rhs, firstLane));
-        const std::int32_t secondProduct =
-            signedValue16(halfLane(lhs, firstLane + 1U)) *
-            signedValue16(halfLane(rhs, firstLane + 1U));
-        const std::uint32_t combined = static_cast<std::uint32_t>(
-            subtractFirst ? secondProduct - firstProduct
-                          : secondProduct + firstProduct);
-        const std::uint32_t second = invertSecond
-            ? ~static_cast<std::uint32_t>(secondProduct)
-            : static_cast<std::uint32_t>(secondProduct);
-        const bool writesHi = (group & 1U) != 0U;
-        const std::uint32_t destinationWord = (group / 2U) * 2U;
-        EeGpr128& destination = writesHi ? hi : lo;
-        setWordLane(destination, destinationWord, combined);
-        setWordLane(destination, destinationWord + 1U, second);
+    std::uint16_t lhsLanes[8];
+    std::uint16_t rhsLanes[8];
+    for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
+        lhsLanes[lane] = halfLane(lhs, lane);
+        rhsLanes[lane] = halfLane(rhs, lane);
     }
 
-    setWordLane(result, 0U, wordLane(lo, 0U));
-    setWordLane(result, 1U, wordLane(hi, 0U));
-    setWordLane(result, 2U, wordLane(lo, 2U));
-    setWordLane(result, 3U, wordLane(hi, 2U));
+    const auto packed = EeMmiAlu::pairedHalfwordMultiply(
+        lhsLanes, rhsLanes, subtractAndComplement);
+    for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+        setWordLane(lo, lane, packed.lo[lane]);
+        setWordLane(hi, lane, packed.hi[lane]);
+    }
+    setWordLane(result, 0U, packed.gpr[0]);
+    setWordLane(result, 1U, packed.gpr[1]);
+    setWordLane(result, 2U, packed.gpr[2]);
+    setWordLane(result, 3U, packed.gpr[3]);
 }
-
 // PMADDH/PMSUBH multiply all eight signed halfword lanes and accumulate
 // each 32-bit product in its assigned HI or LO word lane.
-void executeMmiHalfwordMultiplyAccumulate(const EeGpr128& lhs,
+void executeMmiHalfwordSubtractAccumulate(const EeGpr128& lhs,
                                           const EeGpr128& rhs,
-                                          bool subtract,
                                           EeGpr128& hi,
                                           EeGpr128& lo,
                                           EeGpr128& result) noexcept {
+    std::uint16_t lhsLanes[8];
+    std::uint16_t rhsLanes[8];
+    std::uint32_t accumulatorLo[4];
+    std::uint32_t accumulatorHi[4];
     for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
-        const std::int32_t left = signedValue16(halfLane(lhs, lane));
-        const std::int32_t right = signedValue16(halfLane(rhs, lane));
-        const std::uint32_t product = static_cast<std::uint32_t>(left * right);
-        const bool writesHi = (lane >= 2U && lane < 4U) || lane >= 6U;
-        const std::uint32_t destinationWord =
-            (lane / 4U) * 2U + (lane & 1U);
-        EeGpr128& destination = writesHi ? hi : lo;
-        const std::uint32_t accumulator = wordLane(destination, destinationWord);
-        const std::uint32_t accumulated = subtract
-            ? accumulator - product
-            : accumulator + product;
-        setWordLane(destination, destinationWord, accumulated);
+        lhsLanes[lane] = halfLane(lhs, lane);
+        rhsLanes[lane] = halfLane(rhs, lane);
+    }
+    for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+        accumulatorLo[lane] = wordLane(lo, lane);
+        accumulatorHi[lane] = wordLane(hi, lane);
     }
 
-    setWordLane(result, 0U, wordLane(lo, 0U));
-    setWordLane(result, 1U, wordLane(hi, 0U));
-    setWordLane(result, 2U, wordLane(lo, 2U));
-    setWordLane(result, 3U, wordLane(hi, 2U));
+    const auto packed = EeMmiAlu::subtractPackedHalfwordProducts(
+        accumulatorLo, accumulatorHi, lhsLanes, rhsLanes);
+    for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+        setWordLane(lo, lane, packed.lo[lane]);
+        setWordLane(hi, lane, packed.hi[lane]);
+    }
+    setWordLane(result, 0U, packed.gpr[0]);
+    setWordLane(result, 1U, packed.gpr[1]);
+    setWordLane(result, 2U, packed.gpr[2]);
+    setWordLane(result, 3U, packed.gpr[3]);
 }
-
 // PMADDUW accumulates two unsigned 32x32 products in the paired
 // 64-bit HI/LO lanes. The architectural 32-bit HI/LO halves are sign-extended
 // into their 64-bit slots, while Rd receives the complete 64-bit sums.
@@ -1165,47 +1158,40 @@ void executeMmiHalfwordMultiply(const EeGpr128& lhs,
                                 EeGpr128& hi,
                                 EeGpr128& lo,
                                 EeGpr128& result) noexcept {
+    std::uint16_t lhsLanes[8];
+    std::uint16_t rhsLanes[8];
     for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
-        const std::int32_t left = signedValue16(halfLane(lhs, lane));
-        const std::int32_t right = signedValue16(halfLane(rhs, lane));
-        const std::uint32_t product = static_cast<std::uint32_t>(left * right);
-        const bool writesHi = (lane >= 2U && lane < 4U) || lane >= 6U;
-        const std::uint32_t destinationWord = (lane / 4U) * 2U + (lane & 1U);
-        setWordLane(writesHi ? hi : lo, destinationWord, product);
+        lhsLanes[lane] = halfLane(lhs, lane);
+        rhsLanes[lane] = halfLane(rhs, lane);
     }
 
-    setWordLane(result, 0U, wordLane(lo, 0U));
-    setWordLane(result, 1U, wordLane(hi, 0U));
-    setWordLane(result, 2U, wordLane(lo, 2U));
-    setWordLane(result, 3U, wordLane(hi, 2U));
+    const auto packed = EeMmiAlu::multiplyPackedHalfwords(lhsLanes, rhsLanes);
+    for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+        setWordLane(lo, lane, packed.lo[lane]);
+        setWordLane(hi, lane, packed.hi[lane]);
+    }
+    setWordLane(result, 0U, packed.gpr[0]);
+    setWordLane(result, 1U, packed.gpr[1]);
+    setWordLane(result, 2U, packed.gpr[2]);
+    setWordLane(result, 3U, packed.gpr[3]);
 }
-
 // PDIVBW divides each of four signed words by Rt.halfword[0].
 void executeMmiWordByHalfwordDivide(const EeGpr128& lhs,
                                     const EeGpr128& rhs,
                                     EeGpr128& hi,
                                     EeGpr128& lo) noexcept {
-    const std::int32_t divisor = signedValue16(halfLane(rhs, 0U));
+    std::uint32_t dividends[4];
     for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
-        const std::uint32_t dividendBits = wordLane(lhs, lane);
-        const std::int32_t dividend = signedValue32(dividendBits);
-        std::uint32_t quotient = 0U;
-        std::uint32_t remainder = 0U;
+        dividends[lane] = wordLane(lhs, lane);
+    }
 
-        if (dividendBits == 0x80000000U && divisor == -1) {
-            quotient = 0x80000000U;
-        } else if (divisor != 0) {
-            quotient = static_cast<std::uint32_t>(dividend / divisor);
-            remainder = static_cast<std::uint32_t>(dividend % divisor);
-        } else {
-            quotient = dividend < 0 ? 1U : 0xFFFFFFFFU;
-            remainder = dividendBits;
-        }
-        setWordLane(lo, lane, quotient);
-        setWordLane(hi, lane, remainder);
+    const auto divided = EeMmiAlu::dividePackedWordsByHalfword(
+        dividends, halfLane(rhs, 0U));
+    for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
+        setWordLane(lo, lane, divided.quotient[lane]);
+        setWordLane(hi, lane, divided.remainder[lane]);
     }
 }
-
 // PSLLVW/PSRLVW/PSRAVW act on the even 32-bit lanes and sign-extend
 // each result into one 64-bit half of the EE's 128-bit destination.
 bool executeMmiVariableWordShift(const EeGpr128& shiftCounts,
@@ -2673,16 +2659,13 @@ EeStepResult EeInterpreter::step() noexcept {
                 EeGpr128 result{};
                 if (shift == 17U) { // PHMADH
                     executeMmiHalfwordPairMultiply(
-                        lhs, rhs, false, false, state_.hi, state_.lo, result);
+                        lhs, rhs, false, state_.hi, state_.lo, result);
                 } else if (shift == 21U) { // PHMSBH
                     executeMmiHalfwordPairMultiply(
-                        lhs, rhs, true, true, state_.hi, state_.lo, result);
-                } else if (shift == 16U) { // PMADDH
-                    executeMmiHalfwordMultiplyAccumulate(
-                        lhs, rhs, false, state_.hi, state_.lo, result);
-                } else if (shift == 20U) { // PMSUBH
-                    executeMmiHalfwordMultiplyAccumulate(
                         lhs, rhs, true, state_.hi, state_.lo, result);
+                } else if (shift == 20U) { // PMSUBH
+                    executeMmiHalfwordSubtractAccumulate(
+                        lhs, rhs, state_.hi, state_.lo, result);
                 } else if (shift == 0U) { // PMADDW
                     executeMmiSignedWordMultiplyAccumulate(
                         lhs, rhs, false, state_.hi, state_.lo, result);
