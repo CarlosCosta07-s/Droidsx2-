@@ -92,7 +92,7 @@ if(NOT _droids2_halfword_marker EQUAL -1)
 endif()
 
 
-_droids2_patch_pmaddh()
+_droids2_patch_pmaddh(_droids2_mmi_source)
 
 _droids2_replace_mmi_halfword(
     _droids2_mmi_source
