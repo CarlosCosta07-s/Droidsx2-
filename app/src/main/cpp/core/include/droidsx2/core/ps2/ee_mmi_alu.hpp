@@ -775,6 +775,32 @@ public:
         return result;
     }
 
+    static constexpr PackedHalfwordHiLoResult addPackedHalfwordProducts(
+        const std::uint32_t accumulatorLo[4],
+        const std::uint32_t accumulatorHi[4],
+        const std::uint16_t rs[8], const std::uint16_t rt[8]) noexcept {
+        PackedHalfwordHiLoResult result{};
+        for (std::uint32_t i = 0U; i < 4U; ++i) {
+            result.lo[i] = accumulatorLo[i];
+            result.hi[i] = accumulatorHi[i];
+        }
+        for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
+            const std::uint32_t product = static_cast<std::uint32_t>(
+                signedHalfwordValue(rs[lane]) * signedHalfwordValue(rt[lane]));
+            const std::uint32_t destinationWord =
+                (lane / 4U) * 2U + (lane & 1U);
+            const bool writesHi =
+                (lane >= 2U && lane < 4U) || lane >= 6U;
+            if (writesHi) result.hi[destinationWord] += product;
+            else result.lo[destinationWord] += product;
+        }
+        result.gpr[0] = result.lo[0];
+        result.gpr[1] = result.hi[0];
+        result.gpr[2] = result.lo[2];
+        result.gpr[3] = result.hi[2];
+        return result;
+    }
+
     static constexpr PackedHalfwordHiLoResult subtractPackedHalfwordProducts(
         const std::uint32_t accumulatorLo[4],
         const std::uint32_t accumulatorHi[4],
