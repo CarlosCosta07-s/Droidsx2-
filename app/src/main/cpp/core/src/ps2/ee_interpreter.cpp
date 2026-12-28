@@ -842,28 +842,17 @@ void executeMmiWordMultiply(const EeGpr128& lhs,
         const std::uint32_t sourceLane = outputLane * 2U;
         const std::uint32_t leftWord = wordLane(lhs, sourceLane);
         const std::uint32_t rightWord = wordLane(rhs, sourceLane);
-        std::uint64_t product = 0U;
-        if (signedOperands) {
-            const std::int64_t left = signedValue32(leftWord);
-            const std::int64_t right = signedValue32(rightWord);
-            product = static_cast<std::uint64_t>(left * right);
-        } else {
-            product = static_cast<std::uint64_t>(leftWord) *
-                      static_cast<std::uint64_t>(rightWord);
-        }
-
-        const std::uint32_t lowWord = static_cast<std::uint32_t>(product);
-        const std::uint32_t highWord = static_cast<std::uint32_t>(product >> 32U);
-        const std::uint64_t lowResult = signExtend32(lowWord);
-        const std::uint64_t highResult = signExtend32(highWord);
+        const auto product = signedOperands
+            ? EeMmiAlu::multiplySignedWord(leftWord, rightWord)
+            : EeMmiAlu::multiplyUnsignedWord(leftWord, rightWord);
         if (outputLane == 0U) {
-            result.low = product;
-            lo.low = lowResult;
-            hi.low = highResult;
+            result.low = product.gpr;
+            lo.low = product.lo;
+            hi.low = product.hi;
         } else {
-            result.high = product;
-            lo.high = lowResult;
-            hi.high = highResult;
+            result.high = product.gpr;
+            lo.high = product.lo;
+            hi.high = product.hi;
         }
     }
 }
@@ -877,43 +866,15 @@ void executeMmiWordDivide(const EeGpr128& lhs,
         const std::uint32_t sourceLane = outputLane * 2U;
         const std::uint32_t dividend = wordLane(lhs, sourceLane);
         const std::uint32_t divisor = wordLane(rhs, sourceLane);
-        std::uint32_t quotient = 0U;
-        std::uint32_t remainder = 0U;
-
-        if (signedOperands) {
-            if (dividend == 0x80000000U && divisor == 0xFFFFFFFFU) {
-                quotient = 0x80000000U;
-                remainder = 0U;
-            } else {
-                const std::int32_t signedDividend = signedValue32(dividend);
-                const std::int32_t signedDivisor = signedValue32(divisor);
-                if (signedDivisor != 0) {
-                    quotient = static_cast<std::uint32_t>(
-                        signedDividend / signedDivisor);
-                    remainder = static_cast<std::uint32_t>(
-                        signedDividend % signedDivisor);
-                } else {
-                    quotient = signedDividend < 0 ? 1U : 0xFFFFFFFFU;
-                    remainder = dividend;
-                }
-            }
-        } else if (divisor != 0U) {
-            quotient = dividend / divisor;
-            remainder = dividend % divisor;
-        } else {
-            quotient = 0xFFFFFFFFU;
-            // The EE exposes the signed interpretation of Rs in HI on /0.
-            remainder = dividend;
-        }
-
-        const std::uint64_t quotientResult = signExtend32(quotient);
-        const std::uint64_t remainderResult = signExtend32(remainder);
+        const auto divided = signedOperands
+            ? EeMmiAlu::divideSignedWord(dividend, divisor)
+            : EeMmiAlu::divideUnsignedWord(dividend, divisor);
         if (outputLane == 0U) {
-            lo.low = quotientResult;
-            hi.low = remainderResult;
+            lo.low = divided.lo;
+            hi.low = divided.hi;
         } else {
-            lo.high = quotientResult;
-            hi.high = remainderResult;
+            lo.high = divided.lo;
+            hi.high = divided.hi;
         }
     }
 }
@@ -1002,8 +963,7 @@ void executeMmiHalfwordPairMultiply(const EeGpr128& lhs,
     setWordLane(result, 2U, packed.gpr[2]);
     setWordLane(result, 3U, packed.gpr[3]);
 }
-// PMSUBH subtracts all eight signed halfword products from their assigned
-// HI/LO word lanes. PMADDH is not present in the pinned decoder and is rejected.
+// PMADDH adds all eight signed halfword products to their assigned HI/LO lanes.
 void executeMmiHalfwordAddAccumulate(const EeGpr128& lhs,
                                        const EeGpr128& rhs,
                                        EeGpr128& hi,
@@ -1073,23 +1033,17 @@ void executeMmiUnsignedWordMultiplyAccumulate(const EeGpr128& lhs,
                                               EeGpr128& result) noexcept {
     for (std::uint32_t outputLane = 0U; outputLane < 2U; ++outputLane) {
         const std::uint32_t sourceLane = outputLane * 2U;
-        const std::uint64_t accumulator =
-            static_cast<std::uint64_t>(wordLane(lo, sourceLane)) |
-            (static_cast<std::uint64_t>(wordLane(hi, sourceLane)) << 32U);
-        const std::uint64_t product =
-            static_cast<std::uint64_t>(wordLane(lhs, sourceLane)) *
-            static_cast<std::uint64_t>(wordLane(rhs, sourceLane));
-        const std::uint64_t sum = accumulator + product;
-        const std::uint32_t lowWord = static_cast<std::uint32_t>(sum);
-        const std::uint32_t highWord = static_cast<std::uint32_t>(sum >> 32U);
+        const auto accumulated = EeMmiAlu::multiplyAccumulateUnsignedWord(
+            wordLane(lhs, sourceLane), wordLane(rhs, sourceLane),
+            wordLane(lo, sourceLane), wordLane(hi, sourceLane));
         if (outputLane == 0U) {
-            result.low = sum;
-            lo.low = signExtend32(lowWord);
-            hi.low = signExtend32(highWord);
+            result.low = accumulated.gpr;
+            lo.low = accumulated.lo;
+            hi.low = accumulated.hi;
         } else {
-            result.high = sum;
-            lo.high = signExtend32(lowWord);
-            hi.high = signExtend32(highWord);
+            result.high = accumulated.gpr;
+            lo.high = accumulated.lo;
+            hi.high = accumulated.hi;
         }
     }
 }
@@ -1144,27 +1098,27 @@ bool executeMmiVariableWordShift(const EeGpr128& shiftCounts,
                                  EeGpr128& result) noexcept {
     for (std::uint32_t outputLane = 0U; outputLane < 2U; ++outputLane) {
         const std::uint32_t sourceLane = outputLane * 2U;
-        const std::uint32_t amount = wordLane(shiftCounts, sourceLane) & 0x1FU;
+        const std::uint32_t amount =
+            wordLane(shiftCounts, sourceLane) & 0x1FU;
         const std::uint32_t value = wordLane(values, sourceLane);
-        std::uint32_t shifted = 0U;
+        std::uint64_t shifted = 0U;
         switch (operation) {
         case 2U: // PSLLVW
-            shifted = value << amount;
+            shifted = EeMmiAlu::shiftLeftVariableWord(value, amount);
             break;
         case 3U: // PSRLVW
-            shifted = value >> amount;
+            shifted = EeMmiAlu::shiftRightLogicalVariableWord(value, amount);
             break;
         case 4U: // PSRAVW
-            shifted = arithmeticShiftRight32(value, amount);
+            shifted = EeMmiAlu::shiftRightArithmeticVariableWord(value, amount);
             break;
         default:
             return false;
         }
-        const std::uint64_t extended = signExtend32(shifted);
         if (outputLane == 0U) {
-            result.low = extended;
+            result.low = shifted;
         } else {
-            result.high = extended;
+            result.high = shifted;
         }
     }
     return true;
@@ -1270,9 +1224,8 @@ EeGpr128 addUnsignedSaturatingWords(const EeGpr128& lhs,
     for (std::size_t lane = 0U; lane < 4U; ++lane) {
         const std::uint64_t sum =
             static_cast<std::uint64_t>(lhsLanes[lane]) + rhsLanes[lane];
-        resultLanes[lane] = sum > 0xFFFFFFFFULL
-            ? 0xFFFFFFFFU
-            : static_cast<std::uint32_t>(sum);
+        resultLanes[lane] = EeMmiAlu::addSaturatingUnsignedWord(
+            lhsLanes[lane], rhsLanes[lane]);
     }
     return {
         static_cast<std::uint64_t>(resultLanes[0]) |
