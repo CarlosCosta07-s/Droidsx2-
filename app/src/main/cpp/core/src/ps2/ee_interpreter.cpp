@@ -304,66 +304,51 @@ bool executeMmi0ShuffleOperation(const EeGpr128& lhs,
                                  const EeGpr128& rhs,
                                  std::uint32_t subOpcode,
                                  EeGpr128& result) noexcept {
+    EeMmiAlu::QwordPair transformed{};
     switch (subOpcode) {
     case 18U: // PEXTLW: interleave the low two words from Rt and Rs.
-        for (std::uint32_t lane = 0U; lane < 2U; ++lane) {
-            setWordLane(result, lane * 2U, wordLane(rhs, lane));
-            setWordLane(result, lane * 2U + 1U, wordLane(lhs, lane));
-        }
-        return true;
+        transformed = EeMmiAlu::interleaveLowWords128(
+            lhs.low, lhs.high, rhs.low, rhs.high);
+        break;
     case 19U: // PPACW: retain even words from Rt followed by even words from Rs.
-        setWordLane(result, 0U, wordLane(rhs, 0U));
-        setWordLane(result, 1U, wordLane(rhs, 2U));
-        setWordLane(result, 2U, wordLane(lhs, 0U));
-        setWordLane(result, 3U, wordLane(lhs, 2U));
-        return true;
+        transformed = EeMmiAlu::packEvenWords128(
+            lhs.low, lhs.high, rhs.low, rhs.high);
+        break;
     case 22U: // PEXTLH: interleave the low four halfwords from Rt and Rs.
-        for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
-            setHalfLane(result, lane * 2U, halfLane(rhs, lane));
-            setHalfLane(result, lane * 2U + 1U, halfLane(lhs, lane));
-        }
-        return true;
+        transformed = EeMmiAlu::interleaveLowHalfwords128(
+            lhs.low, lhs.high, rhs.low, rhs.high);
+        break;
     case 23U: // PPACH: retain even halfwords from Rt, then even halfwords from Rs.
-        for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
-            setHalfLane(result, lane, halfLane(rhs, lane * 2U));
-            setHalfLane(result, lane + 4U, halfLane(lhs, lane * 2U));
-        }
-        return true;
+        transformed = EeMmiAlu::packEvenHalfwords128(
+            lhs.low, lhs.high, rhs.low, rhs.high);
+        break;
     case 26U: // PEXTLB: interleave the low eight bytes from Rt and Rs.
-        for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
-            setByteLane(result, lane * 2U, byteLane(rhs, lane));
-            setByteLane(result, lane * 2U + 1U, byteLane(lhs, lane));
-        }
-        return true;
+        transformed = EeMmiAlu::interleaveLowBytes128(
+            lhs.low, lhs.high, rhs.low, rhs.high);
+        break;
     case 27U: // PPACB: retain even bytes from Rt followed by even bytes from Rs.
-        for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
-            setByteLane(result, lane, byteLane(rhs, lane * 2U));
-            setByteLane(result, lane + 8U, byteLane(lhs, lane * 2U));
-        }
-        return true;
-    case 30U: // PEXT5: expand packed 5:5:5:1 color components.
+        transformed = EeMmiAlu::packEvenBytes128(
+            lhs.low, lhs.high, rhs.low, rhs.high);
+        break;
+    case 30U: // PEXT5: expand packed 5:5:5:1 color components from Rt.
         for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
             const std::uint32_t value = wordLane(rhs, lane);
             setWordLane(result, lane,
-                ((value & 0x0000001FU) << 3U) |
-                ((value & 0x000003E0U) << 6U) |
-                ((value & 0x00007C00U) << 9U) |
-                ((value & 0x00008000U) << 16U));
+                EeMmiAlu::expandRgba5551ToRgba8888(value));
         }
         return true;
-    case 31U: // PPAC5: pack expanded 5:5:5:1 components.
+    case 31U: // PPAC5: pack expanded 5:5:5:1 components from Rt.
         for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
             const std::uint32_t value = wordLane(rhs, lane);
             setWordLane(result, lane,
-                ((value >> 3U) & 0x0000001FU) |
-                ((value >> 6U) & 0x000003E0U) |
-                ((value >> 9U) & 0x00007C00U) |
-                ((value >> 16U) & 0x00008000U));
+                EeMmiAlu::packRgba8888ToRgba5551(value));
         }
         return true;
     default:
         return false;
     }
+    result = {transformed.low, transformed.high};
+    return true;
 }
 
 #if defined(__aarch64__)
@@ -821,29 +806,27 @@ bool executeMmi1Extraction(const EeGpr128& lhs,
                            const EeGpr128& rhs,
                            std::uint32_t subOpcode,
                            EeGpr128& result) noexcept {
+    EeMmiAlu::QwordPair transformed{};
     switch (subOpcode) {
     case 18U: // PEXTUW: interleave words 2 and 3.
-        setWordLane(result, 0U, wordLane(rhs, 2U));
-        setWordLane(result, 1U, wordLane(lhs, 2U));
-        setWordLane(result, 2U, wordLane(rhs, 3U));
-        setWordLane(result, 3U, wordLane(lhs, 3U));
-        return true;
+        transformed = EeMmiAlu::interleaveHighWords128(
+            lhs.low, lhs.high, rhs.low, rhs.high);
+        break;
     case 22U: // PEXTUH: interleave halfwords 4 through 7.
-        for (std::uint32_t lane = 0U; lane < 4U; ++lane) {
-            setHalfLane(result, lane * 2U, halfLane(rhs, lane + 4U));
-            setHalfLane(result, lane * 2U + 1U, halfLane(lhs, lane + 4U));
-        }
-        return true;
+        transformed = EeMmiAlu::interleaveHighHalfwords128(
+            lhs.low, lhs.high, rhs.low, rhs.high);
+        break;
     case 26U: // PEXTUB: interleave bytes 8 through 15.
-        for (std::uint32_t lane = 0U; lane < 8U; ++lane) {
-            setByteLane(result, lane * 2U, byteLane(rhs, lane + 8U));
-            setByteLane(result, lane * 2U + 1U, byteLane(lhs, lane + 8U));
-        }
-        return true;
+        transformed = EeMmiAlu::interleaveHighBytes128(
+            lhs.low, lhs.high, rhs.low, rhs.high);
+        break;
     default:
         return false;
     }
+    result = {transformed.low, transformed.high};
+    return true;
 }
+
 
 // MMI2/MMI3 packed data rearrangement. Inputs are snapshotted by the caller,
 // so these lane selections are safe when Rd aliases Rs or Rt.
