@@ -1,15 +1,13 @@
 #include "droidsx2/core/ps2/ee_interpreter.hpp"
 #include "droidsx2/core/ps2/ee_integer_alu.hpp"
 #include "droidsx2/core/ps2/ee_mmi_alu.hpp"
+#include "droidsx2/core/ps2/ee_mmi_alu_arm64.hpp"
 
 #include <cstdint>
 #include <cstddef>
 #include <cmath>
 #include <limits>
 
-#if defined(__aarch64__)
-#include <arm_neon.h>
-#endif
 
 namespace droidsx2::core::ps2 {
 
@@ -310,138 +308,6 @@ bool executeMmi0ShuffleOperation(const EeGpr128& lhs,
     return true;
 }
 
-#if defined(__aarch64__)
-// ARMSX2's ARM64 MMI backend is the performance reference for processing
-// R5900 packed lanes as native NEON vectors. This adapter uses the Droidsx2
-// EeGpr128 state; the scalar implementation below remains the behavior oracle.
-uint32x4_t packWordLanes(const EeGpr128& value) noexcept {
-    const uint64x2_t packed = vcombine_u64(
-        vcreate_u64(value.low), vcreate_u64(value.high));
-    return vreinterpretq_u32_u64(packed);
-}
-
-EeGpr128 unpackWordLanes(uint32x4_t lanes) noexcept {
-    const uint64x2_t packed = vreinterpretq_u64_u32(lanes);
-    return {
-        vgetq_lane_u64(packed, 0),
-        vgetq_lane_u64(packed, 1)
-    };
-}
-
-uint16x8_t packHalfLanes(const EeGpr128& value) noexcept {
-    const uint64x2_t packed = vcombine_u64(
-        vcreate_u64(value.low), vcreate_u64(value.high));
-    return vreinterpretq_u16_u64(packed);
-}
-
-EeGpr128 unpackHalfLanes(uint16x8_t lanes) noexcept {
-    const uint64x2_t packed = vreinterpretq_u64_u16(lanes);
-    return {
-        vgetq_lane_u64(packed, 0),
-        vgetq_lane_u64(packed, 1)
-    };
-}
-
-uint8x16_t packByteLanes(const EeGpr128& value) noexcept {
-    const uint64x2_t packed = vcombine_u64(
-        vcreate_u64(value.low), vcreate_u64(value.high));
-    return vreinterpretq_u8_u64(packed);
-}
-
-EeGpr128 unpackByteLanes(uint8x16_t lanes) noexcept {
-    const uint64x2_t packed = vreinterpretq_u64_u8(lanes);
-    return {
-        vgetq_lane_u64(packed, 0),
-        vgetq_lane_u64(packed, 1)
-    };
-}
-
-bool executeMmi0WordOperationNeon(const EeGpr128& lhs,
-                                  const EeGpr128& rhs,
-                                  std::uint32_t subOpcode,
-                                  EeGpr128& result) noexcept {
-    const uint32x4_t left = packWordLanes(lhs);
-    const uint32x4_t right = packWordLanes(rhs);
-    const int32x4_t signedLeft = vreinterpretq_s32_u32(left);
-    const int32x4_t signedRight = vreinterpretq_s32_u32(right);
-    const uint16x8_t leftHalf = packHalfLanes(lhs);
-    const uint16x8_t rightHalf = packHalfLanes(rhs);
-    const int16x8_t signedLeftHalf = vreinterpretq_s16_u16(leftHalf);
-    const int16x8_t signedRightHalf = vreinterpretq_s16_u16(rightHalf);
-    const uint8x16_t leftByte = packByteLanes(lhs);
-    const uint8x16_t rightByte = packByteLanes(rhs);
-    const int8x16_t signedLeftByte = vreinterpretq_s8_u8(leftByte);
-    const int8x16_t signedRightByte = vreinterpretq_s8_u8(rightByte);
-
-    switch (subOpcode) {
-    case 4U: // PADDH: wrapping 16-bit lane addition.
-        result = unpackHalfLanes(vaddq_u16(leftHalf, rightHalf));
-        return true;
-    case 5U: // PSUBH: wrapping 16-bit lane subtraction.
-        result = unpackHalfLanes(vsubq_u16(leftHalf, rightHalf));
-        return true;
-    case 6U: // PCGTH: signed 16-bit lane comparison.
-        result = unpackHalfLanes(
-            vreinterpretq_u16_s16(vcgtq_s16(signedLeftHalf, signedRightHalf)));
-        return true;
-    case 7U: // PMAXH: signed 16-bit lane maximum.
-        result = unpackHalfLanes(
-            vreinterpretq_u16_s16(vmaxq_s16(signedLeftHalf, signedRightHalf)));
-        return true;
-    case 8U: // PADDB: wrapping byte lane addition.
-        result = unpackByteLanes(vaddq_u8(leftByte, rightByte));
-        return true;
-    case 9U: // PSUBB: wrapping byte lane subtraction.
-        result = unpackByteLanes(vsubq_u8(leftByte, rightByte));
-        return true;
-    case 10U: // PCGTB: signed byte lane comparison.
-        result = unpackByteLanes(
-            vreinterpretq_u8_s8(vcgtq_s8(signedLeftByte, signedRightByte)));
-        return true;
-    case 0U: // PADDW: wrapping unsigned lane addition.
-        result = unpackWordLanes(vaddq_u32(left, right));
-        return true;
-    case 1U: // PSUBW: wrapping unsigned lane subtraction.
-        result = unpackWordLanes(vsubq_u32(left, right));
-        return true;
-    case 2U: // PCGTW: signed lane comparison.
-        result = unpackWordLanes(
-            vreinterpretq_u32_s32(vcgtq_s32(signedLeft, signedRight)));
-        return true;
-    case 3U: // PMAXW: signed lane maximum.
-        result = unpackWordLanes(
-            vreinterpretq_u32_s32(vmaxq_s32(signedLeft, signedRight)));
-        return true;
-    case 16U: // PADDSW: signed saturating lane addition.
-        result = unpackWordLanes(
-            vreinterpretq_u32_s32(vqaddq_s32(signedLeft, signedRight)));
-        return true;
-    case 17U: // PSUBSW: signed saturating lane subtraction.
-        result = unpackWordLanes(
-            vreinterpretq_u32_s32(vqsubq_s32(signedLeft, signedRight)));
-        return true;
-    case 20U: // PADDSH: signed saturating halfword addition.
-        result = unpackHalfLanes(vreinterpretq_u16_s16(
-            vqaddq_s16(signedLeftHalf, signedRightHalf)));
-        return true;
-    case 21U: // PSUBSH: signed saturating halfword subtraction.
-        result = unpackHalfLanes(vreinterpretq_u16_s16(
-            vqsubq_s16(signedLeftHalf, signedRightHalf)));
-        return true;
-    case 24U: // PADDSB: signed saturating byte addition.
-        result = unpackByteLanes(vreinterpretq_u8_s8(
-            vqaddq_s8(signedLeftByte, signedRightByte)));
-        return true;
-    case 25U: // PSUBSB: signed saturating byte subtraction.
-        result = unpackByteLanes(vreinterpretq_u8_s8(
-            vqsubq_s8(signedLeftByte, signedRightByte)));
-        return true;
-    default:
-        return false;
-    }
-}
-#endif
-
 bool executeMmi0WordOperation(const EeGpr128& lhs,
                               const EeGpr128& rhs,
                               std::uint32_t subOpcode,
@@ -452,7 +318,7 @@ bool executeMmi0WordOperation(const EeGpr128& lhs,
         return executeMmi0ShuffleOperation(lhs, rhs, subOpcode, result);
     }
 #if defined(__aarch64__)
-    if (executeMmi0WordOperationNeon(lhs, rhs, subOpcode, result)) {
+    if (EeMmiAluArm64::executeMmi0Packed(lhs, rhs, subOpcode, result)) {
         return true;
     }
 #endif
@@ -539,68 +405,11 @@ bool executeMmi1PackedOperation(const EeGpr128& lhs,
                                 std::uint32_t subOpcode,
                                 EeGpr128& result) noexcept {
 #if defined(__aarch64__)
-    const uint32x4_t left = packWordLanes(lhs);
-    const uint32x4_t right = packWordLanes(rhs);
-    const int32x4_t signedLeft = vreinterpretq_s32_u32(left);
-    const int32x4_t signedRight = vreinterpretq_s32_u32(right);
-    const uint16x8_t leftHalf = packHalfLanes(lhs);
-    const uint16x8_t rightHalf = packHalfLanes(rhs);
-    const int16x8_t signedLeftHalf = vreinterpretq_s16_u16(leftHalf);
-    const int16x8_t signedRightHalf = vreinterpretq_s16_u16(rightHalf);
-    const uint8x16_t leftByte = packByteLanes(lhs);
-    const uint8x16_t rightByte = packByteLanes(rhs);
-
-    switch (subOpcode) {
-    case 1U: // PABSW: saturating absolute value of RT.
-        result = unpackWordLanes(vreinterpretq_u32_s32(
-            vqabsq_s32(vreinterpretq_s32_u32(right))));
+    if (EeMmiAluArm64::executeMmi1Packed(lhs, rhs, subOpcode, result)) {
         return true;
-    case 2U: // PCEQW
-        result = unpackWordLanes(vceqq_u32(left, right));
-        return true;
-    case 3U: // PMINW: signed minimum.
-        result = unpackWordLanes(
-            vreinterpretq_u32_s32(vminq_s32(signedLeft, signedRight)));
-        return true;
-    case 4U: // PADSBH: subtract low halfwords, add high halfwords.
-        result = unpackHalfLanes(vcombine_u16(
-            vsub_u16(vget_low_u16(leftHalf), vget_low_u16(rightHalf)),
-            vadd_u16(vget_high_u16(leftHalf), vget_high_u16(rightHalf))));
-        return true;
-    case 5U: // PABSH: saturating absolute value of RT.
-        result = unpackHalfLanes(vreinterpretq_u16_s16(
-            vqabsq_s16(vreinterpretq_s16_u16(rightHalf))));
-        return true;
-    case 6U: // PCEQH
-        result = unpackHalfLanes(vceqq_u16(leftHalf, rightHalf));
-        return true;
-    case 7U: // PMINH: signed minimum.
-        result = unpackHalfLanes(
-            vreinterpretq_u16_s16(vminq_s16(signedLeftHalf, signedRightHalf)));
-        return true;
-    case 10U: // PCEQB
-        result = unpackByteLanes(vceqq_u8(leftByte, rightByte));
-        return true;
-    case 17U: // PSUBUW: unsigned saturating word subtraction.
-        result = unpackWordLanes(vqsubq_u32(left, right));
-        return true;
-    case 20U: // PADDUH: unsigned saturating halfword addition.
-        result = unpackHalfLanes(vqaddq_u16(leftHalf, rightHalf));
-        return true;
-    case 21U: // PSUBUH: unsigned saturating halfword subtraction.
-        result = unpackHalfLanes(vqsubq_u16(leftHalf, rightHalf));
-        return true;
-    case 24U: // PADDUB: unsigned saturating byte addition.
-        result = unpackByteLanes(vqaddq_u8(leftByte, rightByte));
-        return true;
-    case 25U: // PSUBUB: unsigned saturating byte subtraction.
-        result = unpackByteLanes(vqsubq_u8(leftByte, rightByte));
-        return true;
-    default:
-        return false;
     }
-#else
-    // Portable semantics are owned by EeMmiAlu. ARM64 keeps the NEON fast
+#endif
+// Portable semantics are owned by EeMmiAlu. ARM64 keeps the NEON fast
     // path above; this path is the scalar behavior oracle used by host tests.
     if (subOpcode == 1U || subOpcode == 2U || subOpcode == 3U ||
         subOpcode == 17U) {
@@ -690,7 +499,6 @@ bool executeMmi1PackedOperation(const EeGpr128& lhs,
         return true;
     }
     return false;
-#endif
 }
 
 // MMI2/MMI3 logical instructions operate on the complete 128-bit GPR.
@@ -701,32 +509,11 @@ bool executeMmiLogicalOperation(const EeGpr128& lhs,
                                 std::uint32_t operation,
                                 EeGpr128& result) noexcept {
 #if defined(__aarch64__)
-    const uint64x2_t left = vcombine_u64(
-        vcreate_u64(lhs.low), vcreate_u64(lhs.high));
-    const uint64x2_t right = vcombine_u64(
-        vcreate_u64(rhs.low), vcreate_u64(rhs.high));
-    uint64x2_t output{};
-    switch (operation) {
-    case 18U: // PAND
-        output = vandq_u64(left, right);
-        break;
-    case 19U: // PXOR
-        output = veorq_u64(left, right);
-        break;
-    case 20U: // PNOR
-        output = veorq_u64(vorrq_u64(left, right), vdupq_n_u64(~std::uint64_t{0}));
-        break;
-    case 21U: // POR
-        output = vorrq_u64(left, right);
-        break;
-    default:
-        return false;
+    if (EeMmiAluArm64::executeLogical(lhs, rhs, operation, result)) {
+        return true;
     }
-    result.low = vgetq_lane_u64(output, 0);
-    result.high = vgetq_lane_u64(output, 1);
-    return true;
-#else
-    switch (operation) {
+#endif
+switch (operation) {
     case 18U: // PAND
         result.low = lhs.low & rhs.low;
         result.high = lhs.high & rhs.high;
@@ -746,7 +533,6 @@ bool executeMmiLogicalOperation(const EeGpr128& lhs,
     default:
         return false;
     }
-#endif
 }
 
 // QFSRV shifts the 256-bit concatenation Rt:Rs right by SA*8 bits,
@@ -1134,41 +920,23 @@ bool executeMmi3ShuffleOperation(const EeGpr128& lhs,
 EeGpr128 addUnsignedSaturatingWords(const EeGpr128& lhs,
                                     const EeGpr128& rhs) noexcept {
 #if defined(__aarch64__)
-    const uint64x2_t lhsPacked = vcombine_u64(
-        vcreate_u64(lhs.low), vcreate_u64(lhs.high));
-    const uint64x2_t rhsPacked = vcombine_u64(
-        vcreate_u64(rhs.low), vcreate_u64(rhs.high));
-    const uint32x4_t sum = vqaddq_u32(
-        vreinterpretq_u32_u64(lhsPacked),
-        vreinterpretq_u32_u64(rhsPacked));
-    const uint64x2_t packedResult = vreinterpretq_u64_u32(sum);
-    return {
-        vgetq_lane_u64(packedResult, 0),
-        vgetq_lane_u64(packedResult, 1)
-    };
+    return EeMmiAluArm64::addUnsignedSaturatingWords(lhs, rhs);
 #else
     const std::uint32_t lhsLanes[4] = {
-        static_cast<std::uint32_t>(lhs.low),
-        static_cast<std::uint32_t>(lhs.low >> 32U),
-        static_cast<std::uint32_t>(lhs.high),
-        static_cast<std::uint32_t>(lhs.high >> 32U)
+        static_cast<std::uint32_t>(lhs.low), static_cast<std::uint32_t>(lhs.low >> 32U),
+        static_cast<std::uint32_t>(lhs.high), static_cast<std::uint32_t>(lhs.high >> 32U)
     };
     const std::uint32_t rhsLanes[4] = {
-        static_cast<std::uint32_t>(rhs.low),
-        static_cast<std::uint32_t>(rhs.low >> 32U),
-        static_cast<std::uint32_t>(rhs.high),
-        static_cast<std::uint32_t>(rhs.high >> 32U)
+        static_cast<std::uint32_t>(rhs.low), static_cast<std::uint32_t>(rhs.low >> 32U),
+        static_cast<std::uint32_t>(rhs.high), static_cast<std::uint32_t>(rhs.high >> 32U)
     };
     std::uint32_t resultLanes[4]{};
     for (std::size_t lane = 0U; lane < 4U; ++lane) {
-        resultLanes[lane] = EeMmiAlu::addSaturatingUnsignedWord(
-            lhsLanes[lane], rhsLanes[lane]);
+        resultLanes[lane] = EeMmiAlu::addSaturatingUnsignedWord(lhsLanes[lane], rhsLanes[lane]);
     }
     return {
-        static_cast<std::uint64_t>(resultLanes[0]) |
-            (static_cast<std::uint64_t>(resultLanes[1]) << 32U),
-        static_cast<std::uint64_t>(resultLanes[2]) |
-            (static_cast<std::uint64_t>(resultLanes[3]) << 32U)
+        static_cast<std::uint64_t>(resultLanes[0]) | (static_cast<std::uint64_t>(resultLanes[1]) << 32U),
+        static_cast<std::uint64_t>(resultLanes[2]) | (static_cast<std::uint64_t>(resultLanes[3]) << 32U)
     };
 #endif
 }

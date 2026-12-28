@@ -18,6 +18,7 @@ add_library(droids2-original STATIC
     src/ps2/gs_clut.cpp
     src/ps2/ee_timers.cpp
     src/ps2/ee_interpreter.cpp
+    src/ps2/ee_mmi_alu_arm64.cpp
     src/ps2/ps2_system.cpp
     src/ps2/ee_arm64_block_compiler.cpp
     src/ps2/ee_arm64_executable_cache.cpp
