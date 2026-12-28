@@ -1222,8 +1222,6 @@ EeGpr128 addUnsignedSaturatingWords(const EeGpr128& lhs,
     };
     std::uint32_t resultLanes[4]{};
     for (std::size_t lane = 0U; lane < 4U; ++lane) {
-        const std::uint64_t sum =
-            static_cast<std::uint64_t>(lhsLanes[lane]) + rhsLanes[lane];
         resultLanes[lane] = EeMmiAlu::addSaturatingUnsignedWord(
             lhsLanes[lane], rhsLanes[lane]);
     }
