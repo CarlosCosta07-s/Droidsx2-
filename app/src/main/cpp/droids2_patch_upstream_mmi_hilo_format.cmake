@@ -76,7 +76,7 @@ string(REPLACE
     [=[// DROIDSX2_MMI_LANE_EXTRACT_MIGRATION_V1]=]
     [=[// DROIDSX2_MMI_LANE_EXTRACT_MIGRATION_V1
 // DROIDSX2_MMI_HILO_FORMAT_MIGRATION_V1]=]
-    _droids2_mmi_source "${_droids2_mmi_source}" _droids2_mmi_source)
+    _droids2_mmi_source "${_droids2_mmi_source}")
 
 file(WRITE "${_droids2_upstream_mmi}" "${_droids2_mmi_source}")
 message(STATUS "Droidsx2 MMI HI/LO format migration V1 applied.")
