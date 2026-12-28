@@ -73,7 +73,7 @@ string(REPLACE
     [=[// DROIDSX2_MMI_HALFWORD_INTERLEAVE_MIGRATION_V1]=]
     [=[// DROIDSX2_MMI_HALFWORD_INTERLEAVE_MIGRATION_V1
 // DROIDSX2_MMI_QWORD_COPY_MIGRATION_V1]=]
-    _droids2_mmi_source "${_droids2_mmi_source}" _droids2_mmi_source)
+    _droids2_mmi_source "${_droids2_mmi_source}")
 
 file(WRITE "${_droids2_upstream_mmi}" "${_droids2_mmi_source}")
 message(STATUS "Droidsx2 MMI qword copy migration V1 applied.")
