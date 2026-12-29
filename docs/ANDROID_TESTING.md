@@ -53,7 +53,7 @@ Para CHD, CSO e ZSO, o aplicativo preserva o URI SAF original e cria internament
 
 ### Resultado já observado
 
-Em 21/12/2026, o usuário confirmou em aparelho real que **Scooby-Doo! First Frights** iniciou e exibiu a tela de créditos iniciais. Isso valida um primeiro boot de jogo e a apresentação de vídeo nesse teste específico. Não comprova gameplay completo, áudio, estabilidade prolongada, bom desempenho ou compatibilidade com outros títulos.
+Em 21/12/2026, foi confirmado em aparelho real que **Scooby-Doo! First Frights** iniciou e exibiu a tela de créditos iniciais. No teste mais recente, porém, o aplicativo encerrou durante a primeira transição de carregamento após essa sequência. Portanto, o primeiro vídeo funciona, mas a continuidade até o gameplay ainda não está estável nem validada. Não classifique o título como compatível até concluir várias transições de área e uma sessão prolongada.
 
 A tela de jogo agora expõe os FPS medidos pelo próprio núcleo. O ajuste experimental ADPF fica desativado por padrão e pode ser ativado em Ajustes; ele só atua em Android 13 ou superior e não garante aumento de FPS.
 
@@ -76,11 +76,21 @@ Não interprete a presença do jogo na biblioteca ou o sucesso do build como pro
 
 ## Diagnóstico e logs
 
-Ao relatar uma falha, informe o modelo do aparelho, versão do Android, formato da imagem e a etapa em que o problema ocorreu. Copie a mensagem apresentada pelo aplicativo e, quando possível, os logs:
+Ao relatar uma falha, informe o modelo do aparelho, versão do Android, formato da imagem (ISO, CHD, CSO ou ZSO), renderer selecionado e a etapa exata em que o processo encerrou. Os registros Kotlin usam as etiquetas `Droidsx2Session` e `Droidsx2Surface`; o host nativo também redireciona saída para `STDOUT`. Falhas nativas aparecem ainda em etiquetas do sistema, como `libc` e `DEBUG`.
+
+**Captura completa (não filtre por etiquetas):**
 
 ```bash
 adb logcat -c
-adb logcat -v time -s Droidsx2Session Droidsx2Media SDL
+adb logcat -b all -v threadtime > droidsx2-crash.txt
+```
+
+Inicie a captura antes de abrir o Droidsx2, reproduza a falha uma vez e, depois que o aplicativo fechar, interrompa o comando com `Ctrl+C`. Envie o arquivo `droidsx2-crash.txt`. Não use `-s` nem filtros por tag: eles podem ocultar o tombstone, o motivo de encerramento do Android e a pilha nativa que precisamos analisar.
+
+Em Android 11 ou superior, também é possível consultar o motivo registrado para a última saída:
+
+```bash
+adb shell dumpsys activity exit-info org.droidsx2
 ```
 
 Não envie nem publique o arquivo da BIOS ou imagens de jogos protegidas por direitos autorais.
