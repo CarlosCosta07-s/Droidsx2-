@@ -10,41 +10,111 @@ set(_native_file "${_native_dir}/MMI.cpp")
 file(MAKE_DIRECTORY "${_native_dir}")
 file(WRITE "${_native_file}" [=[#include "Common.h"
 namespace MMI {
-void PADDW() { old_scalar_handler(); }
-void PSUBW() { old_scalar_handler(); }
-void PCGTW() { old_scalar_handler(); }
-void PMAXW() { old_scalar_handler(); }
-void PADDH() { old_scalar_handler(); }
-void PSUBH() { old_scalar_handler(); }
-void PCGTH() { old_scalar_handler(); }
-void PMAXH() { old_scalar_handler(); }
-void PADDB() { old_scalar_handler(); }
-void PSUBB() { old_scalar_handler(); }
-void PCGTB() { old_scalar_handler(); }
-void PADDSW() { old_scalar_handler(); }
-void PSUBSW() { old_scalar_handler(); }
-void PADDSH() { old_scalar_handler(); }
-void PSUBSH() { old_scalar_handler(); }
-void PADDSB() { old_scalar_handler(); }
-void PSUBSB() { old_scalar_handler(); }
-void PABSW() { old_scalar_handler(); }
-void PCEQW() { old_scalar_handler(); }
-void PMINW() { old_scalar_handler(); }
-void PADSBH() { old_scalar_handler(); }
-void PABSH() { old_scalar_handler(); }
-void PCEQH() { old_scalar_handler(); }
-void PMINH() { old_scalar_handler(); }
-void PCEQB() { old_scalar_handler(); }
-void PADDUW () { old_scalar_handler(); }
-void PSUBUW() { old_scalar_handler(); }
-void PADDUH() { old_scalar_handler(); }
-void PSUBUH() { old_scalar_handler(); }
-void PADDUB() { old_scalar_handler(); }
-void PSUBUB() { old_scalar_handler(); }
-void PAND() { old_scalar_handler(); }
-void PXOR() { old_scalar_handler(); }
-void PNOR () { old_scalar_handler(); }
-void POR() { old_scalar_handler(); }
+void PADDW() {
+    old_scalar_handler();
+}
+void PSUBW() {
+    old_scalar_handler();
+}
+void PCGTW() {
+    old_scalar_handler();
+}
+void PMAXW() {
+    old_scalar_handler();
+}
+void PADDH() {
+    old_scalar_handler();
+}
+void PSUBH() {
+    old_scalar_handler();
+}
+void PCGTH() {
+    old_scalar_handler();
+}
+void PMAXH() {
+    old_scalar_handler();
+}
+void PADDB() {
+    old_scalar_handler();
+}
+void PSUBB() {
+    old_scalar_handler();
+}
+void PCGTB() {
+    old_scalar_handler();
+}
+void PADDSW() {
+    old_scalar_handler();
+}
+void PSUBSW() {
+    old_scalar_handler();
+}
+void PADDSH() {
+    old_scalar_handler();
+}
+void PSUBSH() {
+    old_scalar_handler();
+}
+void PADDSB() {
+    old_scalar_handler();
+}
+void PSUBSB() {
+    old_scalar_handler();
+}
+void PABSW() {
+    old_scalar_handler();
+}
+void PCEQW() {
+    old_scalar_handler();
+}
+void PMINW() {
+    old_scalar_handler();
+}
+void PADSBH() {
+    old_scalar_handler();
+}
+void PABSH() {
+    old_scalar_handler();
+}
+void PCEQH() {
+    old_scalar_handler();
+}
+void PMINH() {
+    old_scalar_handler();
+}
+void PCEQB() {
+    old_scalar_handler();
+}
+void PADDUW () {
+    old_scalar_handler();
+}
+void PSUBUW() {
+    old_scalar_handler();
+}
+void PADDUH() {
+    old_scalar_handler();
+}
+void PSUBUH() {
+    old_scalar_handler();
+}
+void PADDUB() {
+    old_scalar_handler();
+}
+void PSUBUB() {
+    old_scalar_handler();
+}
+void PAND() {
+    old_scalar_handler();
+}
+void PXOR() {
+    old_scalar_handler();
+}
+void PNOR () {
+    old_scalar_handler();
+}
+void POR() {
+    old_scalar_handler();
+}
 }
 
 ]=])
@@ -114,6 +184,8 @@ _assert_handler("${_after_first}" "PABSW" "_DROIDSX2_MMI1_FAST(1U)")
 _assert_handler("${_after_first}" "PCEQW" "_DROIDSX2_MMI1_FAST(2U)")
 _assert_handler("${_after_first}" "PMINW" "_DROIDSX2_MMI1_FAST(3U)")
 _assert_handler("${_after_first}" "PADSBH" "_DROIDSX2_MMI1_FAST(4U)")
+_assert_handler("${_after_first}" "PADSBH" "_PSUBH(0);")
+_assert_handler("${_after_first}" "PADSBH" "_PADDH(4);")
 _assert_handler("${_after_first}" "PABSH" "_DROIDSX2_MMI1_FAST(5U)")
 _assert_handler("${_after_first}" "PCEQH" "_DROIDSX2_MMI1_FAST(6U)")
 _assert_handler("${_after_first}" "PMINH" "_DROIDSX2_MMI1_FAST(7U)")
