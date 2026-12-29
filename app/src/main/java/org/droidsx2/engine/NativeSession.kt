@@ -3,6 +3,7 @@ package org.droidsx2.engine
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -105,16 +106,23 @@ object NativeSession {
 
     fun onNativeSurfaceReady() {
         nativeSurfaceReady.set(true)
+        Log.i(TAG, "Superfície GS Android pronta.")
         mainHandler.post { isSurfaceReady.value = true }
     }
 
     fun onNativeSurfaceUnavailable() {
         nativeSurfaceReady.set(false)
+        Log.w(TAG, "Superfície GS Android indisponível.")
         mainHandler.post { isSurfaceReady.value = false }
     }
 
     fun boot(context: Context, biosFile: File, gameUri: String?, gameFileName: String?) {
         if (!operationActive.compareAndSet(false, true)) return
+        Log.i(
+            TAG,
+            "Sessão solicitada: jogo=${gameFileName?.takeIf { it.isNotBlank() } ?: "Menu do sistema"}; " +
+                "aparelho=${Build.MANUFACTURER} ${Build.MODEL}; Android API=${Build.VERSION.SDK_INT}"
+        )
         stopRequested.set(false)
         val markSessionStarting = {
             status.value = "Preparando o núcleo Android/ARM64..."
@@ -205,6 +213,11 @@ object NativeSession {
                 gameUri?.takeIf { it.isNotBlank() }?.let {
                     Log.i(TAG, "Montando mídia PS2 pelo Storage Access Framework.")
                 }
+                Log.i(
+                    TAG,
+                    "Preparação concluída: mídia=${if (nativeGameUri.isBlank()) "NoDisc" else "Android SAF"}; " +
+                        "serial=${selectedSerial.ifBlank { "desconhecido" }}."
+                )
             }
 
             preparation.onFailure { error ->
@@ -240,8 +253,18 @@ object NativeSession {
 
             vmWorker.execute {
                 val result = runCatching {
+                    Log.i(
+                        TAG,
+                        "Entrando em runVMThread; fonte=${if (nativeGameUri.isBlank()) "NoDisc" else "mídia Android SAF"}."
+                    )
                     val started = NativeApp.runVMThread(nativeGameUri)
                     val bootError = NativeApp.getLastBootError()
+                    val bootResult = NativeApp.getLastBootResult()
+                    Log.i(
+                        TAG,
+                        "runVMThread retornou: started=$started; bootResult=$bootResult; " +
+                            "erro=${bootError?.takeIf { it.isNotBlank() } ?: "nenhum"}."
+                    )
                     if (!bootError.isNullOrBlank()) {
                         throw IOException(bootError)
                     }
@@ -263,6 +286,7 @@ object NativeSession {
     }
 
     private fun finishSession(message: String) {
+        Log.i(TAG, "Sessão finalizada: $message")
         runCatching { NativeApp.gameIniClearStage() }
             .onFailure { Log.w(TAG, "Falha ao limpar opções pendentes do jogo.", it) }
         mainHandler.post {
