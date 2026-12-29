@@ -6,6 +6,7 @@ import android.hardware.input.InputManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -25,6 +26,7 @@ class NativeEmulationSurface(
         context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
     private val inputManager = context.getSystemService(InputManager::class.java)
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val logTag = "Droidsx2Surface"
     private var displayListenerRegistered = false
     private var inputDeviceListenerRegistered = false
     private val controllerInputState = AndroidControllerInputState()
@@ -305,6 +307,7 @@ class NativeEmulationSurface(
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
+        Log.i(logTag, "surfaceCreated")
         reportDisplayRefreshRate()
         requestFocus()
         NativeApp.onNativeSurfaceCreated()
@@ -318,6 +321,7 @@ class NativeEmulationSurface(
         height: Int
     ) {
         if (width > 0 && height > 0 && holder.surface.isValid) {
+            Log.i(logTag, "surfaceChanged: ${width}x${height}; superfície válida.")
             reportDisplayRefreshRate()
             NativeApp.onNativeSurfaceChanged(holder.surface, width, height)
             NativeSession.onNativeSurfaceReady()
@@ -325,6 +329,7 @@ class NativeEmulationSurface(
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
+        Log.w(logTag, "surfaceDestroyed")
         releaseAllControllerInputs()
         AndroidRumbleFeedback.clearControllerInput()
         // Uma superfície nova não herda o pedido feito à anterior.
