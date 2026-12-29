@@ -183,7 +183,7 @@ _droidsx2_replace_mmi_vector_handler(_droids2_mmi_source [=[void PCEQW()]=] "${_
 _droids2_build_mmi_vector_handler(_droids2_new_handler "PMINW" "MMI1" "3U" [=[_PMINW(0); _PMINW(1); _PMINW(2); _PMINW(3);]=])
 _droidsx2_replace_mmi_vector_handler(_droids2_mmi_source [=[void PMINW()]=] "${_droids2_new_handler}" "PMINW")
 
-_droids2_build_mmi_vector_handler(_droids2_new_handler "PADSBH" "MMI1" "4U" [=[_PADSBH(0); _PADSBH(1); _PADSBH(2); _PADSBH(3);]=])
+_droids2_build_mmi_vector_handler(_droids2_new_handler "PADSBH" "MMI1" "4U" [=[_PSUBH(0); _PSUBH(1); _PSUBH(2); _PSUBH(3); _PADDH(4); _PADDH(5); _PADDH(6); _PADDH(7);]=])
 _droidsx2_replace_mmi_vector_handler(_droids2_mmi_source [=[void PADSBH()]=] "${_droids2_new_handler}" "PADSBH")
 
 _droids2_build_mmi_vector_handler(_droids2_new_handler "PABSH" "MMI1" "5U" [=[_PABSH(0); _PABSH(1); _PABSH(2); _PABSH(3); _PABSH(4); _PABSH(5); _PABSH(6); _PABSH(7);]=])
